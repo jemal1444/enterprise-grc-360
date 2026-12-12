@@ -1,0 +1,12 @@
+create table app_user(id bigserial primary key,username varchar(160) unique not null,password_hash varchar(255) not null,enabled boolean not null default true,locked boolean not null default false,created_at timestamptz not null default now());
+create table app_role(id bigserial primary key,code varchar(60) unique not null);
+create table user_role(user_id bigint references app_user(id),role_id bigint references app_role(id),primary key(user_id,role_id));
+create table app_permission(id bigserial primary key,code varchar(100) unique not null);
+create table role_permission(role_id bigint references app_role(id),permission_id bigint references app_permission(id),primary key(role_id,permission_id));
+create table refresh_session(id bigserial primary key,token_hash varchar(64) unique not null,user_id bigint not null references app_user(id),expires_at timestamptz not null,revoked_at timestamptz);
+create index ix_refresh_session_user on refresh_session(user_id);
+create table work_item(id bigserial primary key,module varchar(80) not null,title varchar(200) not null,description varchar(4000),status varchar(30) not null default 'OPEN',priority varchar(20) not null default 'MEDIUM',owner varchar(160),due_date timestamptz,created_at timestamptz not null default now());
+create index ix_work_item_module on work_item(module);create index ix_work_item_status on work_item(status);
+create table audit_event(id bigserial primary key,actor varchar(160),action varchar(40) not null,entity_type varchar(80) not null,entity_id varchar(80),detail text,occurred_at timestamptz not null default now());
+create table notification_outbox(id bigserial primary key,recipient varchar(200),subject varchar(250),body text,channel varchar(30) default 'EMAIL',status varchar(30) default 'PENDING',scheduled_at timestamptz default now(),sent_at timestamptz);
+insert into app_role(code) values ('GRC_ADMIN'),('RISK_MANAGER'),('COMPLIANCE_OFFICER'),('AUDIT_MANAGER'),('AUDITOR'),('CONTROL_OWNER'),('ACTION_OWNER'),('PRIVACY_OFFICER'),('THIRD_PARTY_MANAGER'),('EXECUTIVE_VIEWER'),('READ_ONLY');

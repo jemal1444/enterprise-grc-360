@@ -1,0 +1,23 @@
+[Unit]
+Description=Enterprise GRC 360 API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=grcsvc
+Group=grcsvc
+WorkingDirectory=/opt/grc360/api
+EnvironmentFile=/etc/grc360/grc-api.env
+ExecStart=/usr/bin/java -XX:MaxRAMPercentage=75 -jar /opt/grc360/api/grc-api.jar
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/grc360
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

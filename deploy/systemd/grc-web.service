@@ -1,0 +1,21 @@
+[Unit]
+Description=Enterprise GRC 360 Web
+After=network-online.target grc-api.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=grcweb
+Group=grcweb
+WorkingDirectory=/opt/grc360/web
+EnvironmentFile=/etc/grc360/grc-web.env
+ExecStart=/usr/bin/npm run start
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

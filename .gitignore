@@ -1,0 +1,30 @@
+# Editor / tool output
+.history/
+.vscode/
+.idea/
+.github/modernize/
+services/api/.github/modernize/
+
+# Local test artifacts
+login.json
+bad.json
+refresh.json
+
+# Java extras
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+target/
+
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Build output
+.next/
+dist/
+build/
+out/
+coverage/
+

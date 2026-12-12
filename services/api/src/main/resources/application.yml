@@ -1,0 +1,37 @@
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /api
+  forward-headers-strategy: framework
+spring:
+  application:
+    name: enterprise-grc-360
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/grc360}
+    username: ${DB_USERNAME:grc_app}
+    password: ${DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
+management:
+  endpoints.web.exposure.include: health,info,metrics,prometheus
+  endpoint.health.show-details: never
+app:
+  jwt:
+    secret: ${JWT_SECRET:}
+    access-minutes: ${JWT_ACCESS_MINUTES:10}
+    refresh-days: ${JWT_REFRESH_DAYS:7}
+  cors:
+    origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  storage:
+    evidence-path: ${EVIDENCE_STORAGE_PATH:./data/evidence}
+    max-upload-bytes: ${EVIDENCE_MAX_UPLOAD_BYTES:10485760}
