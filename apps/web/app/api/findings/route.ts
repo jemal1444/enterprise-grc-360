@@ -1,0 +1,39 @@
+import { NextRequest, NextResponse } from "next/server";
+import { authenticate, getStore, nextId } from "@/lib/grc-store";
+
+export async function GET(req: NextRequest) {
+  const auth = authenticate(req);
+  if (auth instanceof NextResponse) return auth;
+  const status = req.nextUrl.searchParams.get("status");
+  const rows = status
+    ? getStore().findings.filter((f) => f.status === status)
+    : getStore().findings;
+  return NextResponse.json(rows);
+}
+
+export async function POST(req: NextRequest) {
+  const auth = authenticate(req);
+  if (auth instanceof NextResponse) return auth;
+  const body = await req.json();
+  if (!body?.findingCode || !body?.title || !body?.severity) {
+    return NextResponse.json(
+      { error: "bad_request", message: "findingCode, title, and severity are required" },
+      { status: 400 }
+    );
+  }
+  const created = {
+    id: nextId(),
+    finding_code: String(body.findingCode),
+    title: String(body.title),
+    description: body.description ? String(body.description) : null,
+    severity: String(body.severity),
+    root_cause: body.rootCause ? String(body.rootCause) : null,
+    recommendation: body.recommendation ? String(body.recommendation) : null,
+    engagement_id: body.engagementId != null ? Number(body.engagementId) : null,
+    status: body.status ? String(body.status) : "OPEN",
+    owner: body.owner ? String(body.owner) : null,
+    created_at: new Date().toISOString(),
+  };
+  getStore().findings.unshift(created);
+  return NextResponse.json(created, { status: 201 });
+}
