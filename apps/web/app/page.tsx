@@ -122,6 +122,7 @@ export default function Home() {
   const [priority, setPriority] = useState("MEDIUM");
   const [mobileNav, setMobileNav] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [toast, setToast] = useState("");
   const [infraDomains, setInfraDomains] = useState<InfraDomain[]>([]);
   const [analyticsStatus, setAnalyticsStatus] = useState("ALL");
@@ -134,20 +135,57 @@ export default function Home() {
   async function login(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setLoggingIn(true);
+
+    const endpoints = API !== "/api" ? [`${API}/auth/login`, "/api/auth/login"] : ["/api/auth/login"];
+    let lastError = "Unable to reach authentication service. Please try again.";
+
     try {
-      const r = await fetch(API + "/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username, password }),
-      });
-      if (!r.ok) throw new Error("Login failed. Check credentials or account status.");
-      const d = await r.json();
-      setToken(d.accessToken);
-      setRefresh(d.refreshToken);
-      setLogged(true);
-      setPassword("");
+      for (const endpoint of endpoints) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const r = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "same-origin",
+              body: JSON.stringify({ username: username.trim(), password }),
+            });
+            if (r.status >= 502 && r.status <= 504 && attempt < 2) {
+              await new Promise((res) => setTimeout(res, 400 * (attempt + 1)));
+              continue;
+            }
+            if (!r.ok) {
+              const errBody = await r.json().catch(() => null);
+              throw new Error(
+                errBody?.message || "Login failed. Check credentials or account status."
+              );
+            }
+            const d = await r.json();
+            setToken(d.accessToken);
+            setRefresh(d.refreshToken);
+            setLogged(true);
+            setPassword("");
+            return;
+          } catch (err) {
+            const msg = (err as Error).message || lastError;
+            lastError = msg;
+            const isNetworkErr =
+              err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(msg);
+            if (isNetworkErr && attempt < 2) {
+              await new Promise((res) => setTimeout(res, 450 * (attempt + 1)));
+              continue;
+            }
+            if (!isNetworkErr) {
+              throw err;
+            }
+          }
+        }
+      }
+      throw new Error(lastError);
     } catch (x) {
       setError((x as Error).message);
+    } finally {
+      setLoggingIn(false);
     }
   }
 
@@ -307,10 +345,12 @@ export default function Home() {
             />
           </label>
           {error && <div className="error">{error}</div>}
-          <button className="primary full" suppressHydrationWarning>
-            Sign in securely <ArrowUpRight size={16} />
+          <button className="primary full" disabled={loggingIn} suppressHydrationWarning>
+            {loggingIn ? "Signing in..." : "Sign in securely"} <ArrowUpRight size={16} />
           </button>
-          <small>Contact your GRC administrator if you need access.</small>
+          <small>
+            Preview workspace: enter any non-empty username &amp; password (e.g., admin / admin123).
+          </small>
         </form>
         <div className="login-decoration">
           <div className="orb orb1" />
@@ -870,7 +910,11 @@ export default function Home() {
                   </button>
                 </div>
               </div>
-              <div className="tablewrap">
+              <div
+                className={
+                  active === "Enterprise Risk" ? "tablewrap enterprise-risk-queue" : "tablewrap"
+                }
+              >
                 <table>
                   <thead>
                     <tr>
