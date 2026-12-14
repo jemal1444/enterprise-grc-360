@@ -19,14 +19,26 @@ export async function POST(req: NextRequest) {
   }
   const created = {
     id: nextId(),
-    audit_code: String(body.auditCode),
-    title: String(body.title),
-    audit_type: body.auditType ? String(body.auditType) : null,
+    audit_code: String(body.auditCode).trim(),
+    title: String(body.title).trim(),
+    audit_type: body.auditType ? String(body.auditType) : "Internal Audit",
+    entity_name: body.entityName ? String(body.entityName) : null,
+    risk_rating: (["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(String(body.riskRating || "").toUpperCase())
+      ? String(body.riskRating).toUpperCase()
+      : "HIGH") as "CRITICAL" | "HIGH" | "MEDIUM" | "LOW",
     scope: body.scope ? String(body.scope) : null,
-    lead_auditor: body.leadAuditor ? String(body.leadAuditor) : null,
-    start_date: null,
-    end_date: null,
-    status: body.status ? String(body.status) : "PLANNED",
+    objectives: body.objectives ? String(body.objectives) : null,
+    audit_program: body.auditProgram ? String(body.auditProgram) : null,
+    lead_auditor: body.leadAuditor ? String(body.leadAuditor) : auth,
+    start_date: body.startDate ? String(body.startDate) : null,
+    end_date: body.endDate ? String(body.endDate) : null,
+    status: body.status ? String(body.status).toUpperCase() : "PLANNED",
+    overall_rating: (["SATISFACTORY", "NEEDS_IMPROVEMENT", "UNSATISFACTORY", "UNRATED"].includes(
+      String(body.overallRating || "").toUpperCase()
+    )
+      ? String(body.overallRating).toUpperCase()
+      : "UNRATED") as "SATISFACTORY" | "NEEDS_IMPROVEMENT" | "UNSATISFACTORY" | "UNRATED",
+    updated_at: new Date().toISOString(),
   };
   getStore().engagements.unshift(created);
   return NextResponse.json(created, { status: 201 });

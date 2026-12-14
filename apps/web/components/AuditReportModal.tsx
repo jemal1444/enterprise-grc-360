@@ -1,0 +1,950 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardCheck,
+  Download,
+  FileCode2,
+  FileSpreadsheet,
+  FileText,
+  Printer,
+  RefreshCw,
+  X,
+} from "lucide-react";
+
+export interface ReportChecklistItem {
+  id: number;
+  itemRef: string;
+  question: string;
+  expectedEvidence: string;
+  result: string;
+  auditorComment: string;
+  testedBy: string;
+  testedAt: string;
+}
+
+export interface ReportChecklist {
+  id: number;
+  name: string;
+  sourceFilename: string;
+  engagementCode: string;
+  engagementTitle: string;
+  reviewedBy: string;
+  completedAt: string;
+  itemCount: number;
+  testedCount: number;
+  passCount: number;
+  failCount: number;
+  naCount: number;
+  passRate: number;
+  items: ReportChecklistItem[];
+}
+
+export interface ReportFinding {
+  id: number;
+  findingCode: string;
+  title: string;
+  description: string;
+  severity: string;
+  rootCause: string;
+  recommendation: string;
+  engagementCode: string;
+  status: string;
+  owner: string;
+  createdAt: string;
+}
+
+export interface ReportFollowUp {
+  id: number;
+  actionCode: string | null;
+  actionTitle: string;
+  actionOwner: string;
+  dueDate: string | null;
+  status: string;
+  verificationStatus: string;
+  managementResponse: string | null;
+}
+
+export interface AuditReportPayload {
+  generatedAt: string;
+  generatedBy: string;
+  organization: string;
+  metrics: {
+    completedChecklists: number;
+    itemsTested: number;
+    itemsPassed: number;
+    itemsFailed: number;
+    passRate: number;
+    totalFindings: number;
+    openFindings: number;
+    highOrCriticalFindings: number;
+  };
+  completedChecklists: ReportChecklist[];
+  findings: ReportFinding[];
+  followUps: ReportFollowUp[];
+}
+
+interface AuditReportModalProps {
+  apiBase: string;
+  token: string;
+  open: boolean;
+  onClose: () => void;
+  onNotify: (message: string) => void;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  const str = String(value ?? "");
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+function formatDateShort(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return iso.slice(0, 10);
+}
+
+function downloadBlob(content: string, mimeType: string, filename: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export default function AuditReportModal({
+  apiBase,
+  token,
+  open,
+  onClose,
+  onNotify,
+}: AuditReportModalProps) {
+  const [report, setReport] = useState<AuditReportPayload | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [selectedChecklistId, setSelectedChecklistId] = useState<string>("ALL");
+  const [findingStatusFilter, setFindingStatusFilter] = useState<string>("ALL");
+  const [findingSeverityFilter, setFindingSeverityFilter] = useState<string>("ALL");
+  const [includeItemDetails, setIncludeItemDetails] = useState(true);
+  const [includeFollowUps, setIncludeFollowUps] = useState(true);
+  const [boardSubmission, setBoardSubmission] = useState(true);
+  const [boardCycle, setBoardCycle] = useState("Q4 2026 Board Audit & Risk Committee");
+
+  const loadReport = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch(`${apiBase}/audit/reports/summary`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        throw new Error("Could not load audit summary report data.");
+      }
+      const data = (await res.json()) as AuditReportPayload;
+      setReport(data);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [apiBase, token]);
+
+  useEffect(() => {
+    if (!open) return;
+    const id = setTimeout(() => {
+      void loadReport();
+    }, 0);
+    return () => clearTimeout(id);
+  }, [open, loadReport]);
+
+  const filteredChecklists = useMemo(() => {
+    if (!report) return [];
+    if (selectedChecklistId === "ALL") return report.completedChecklists;
+    return report.completedChecklists.filter((c) => String(c.id) === selectedChecklistId);
+  }, [report, selectedChecklistId]);
+
+  const filteredFindings = useMemo(() => {
+    if (!report) return [];
+    return report.findings.filter((f) => {
+      const st = f.status.toUpperCase();
+      const sev = f.severity.toUpperCase();
+      if (findingStatusFilter === "OPEN" && ["CLOSED", "VERIFIED"].includes(st)) {
+        return false;
+      }
+      if (findingStatusFilter === "CLOSED" && !["CLOSED", "VERIFIED"].includes(st)) {
+        return false;
+      }
+      if (findingSeverityFilter === "PRIORITY" && !["CRITICAL", "HIGH"].includes(sev)) {
+        return false;
+      }
+      if (findingSeverityFilter === "STANDARD" && ["CRITICAL", "HIGH"].includes(sev)) {
+        return false;
+      }
+      return true;
+    });
+  }, [report, findingStatusFilter, findingSeverityFilter]);
+
+  const scopedMetrics = useMemo(() => {
+    const tested = filteredChecklists.reduce((s, c) => s + c.testedCount, 0);
+    const passed = filteredChecklists.reduce((s, c) => s + c.passCount, 0);
+    const failed = filteredChecklists.reduce((s, c) => s + c.failCount, 0);
+    const openCount = filteredFindings.filter(
+      (f) => !["CLOSED", "VERIFIED"].includes(f.status.toUpperCase())
+    ).length;
+    return {
+      completedChecklists: filteredChecklists.length,
+      itemsTested: tested,
+      itemsPassed: passed,
+      itemsFailed: failed,
+      passRate: tested > 0 ? Math.round((passed / tested) * 100) : 0,
+      findingsCount: filteredFindings.length,
+      openFindings: openCount,
+    };
+  }, [filteredChecklists, filteredFindings]);
+
+  if (!open) return null;
+
+  const dateStamp = (report?.generatedAt || new Date().toISOString()).slice(0, 10);
+
+  function exportHtml() {
+    if (!report) return;
+    const checklistRows = filteredChecklists
+      .map(
+        (c) => `
+      <div class="section-block">
+        <div class="checklist-header">
+          <div>
+            <h3>${escapeHtml(c.name)}</h3>
+            <p class="meta">${escapeHtml(c.engagementCode)} · ${escapeHtml(c.engagementTitle)} · Reviewed by ${escapeHtml(c.reviewedBy)} · Completed ${escapeHtml(formatDateShort(c.completedAt))}</p>
+          </div>
+          <div class="score-box">${c.passRate}% Pass (${c.passCount}/${c.testedCount})</div>
+        </div>
+        ${
+          includeItemDetails
+            ? `<table>
+          <thead><tr><th>Ref</th><th>Audit Control Question</th><th>Result</th><th>Auditor Observation</th><th>Tested By</th></tr></thead>
+          <tbody>
+            ${c.items
+              .map(
+                (i) => `<tr>
+              <td class="mono">${escapeHtml(i.itemRef)}</td>
+              <td><strong>${escapeHtml(i.question)}</strong>${i.expectedEvidence ? `<br><span class="muted">Evidence: ${escapeHtml(i.expectedEvidence)}</span>` : ""}</td>
+              <td><span class="tag ${escapeHtml(i.result.toLowerCase())}">${escapeHtml(i.result)}</span></td>
+              <td>${escapeHtml(i.auditorComment || "—")}</td>
+              <td>${escapeHtml(i.testedBy)}</td>
+            </tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>`
+            : ""
+        }
+      </div>`
+      )
+      .join("");
+
+    const findingRows = filteredFindings
+      .map(
+        (f) => `<tr>
+      <td class="mono">${escapeHtml(f.findingCode)}</td>
+      <td><strong>${escapeHtml(f.title)}</strong>${f.description ? `<br><span class="muted">${escapeHtml(f.description)}</span>` : ""}</td>
+      <td><span class="tag ${escapeHtml(f.severity.toLowerCase())}">${escapeHtml(f.severity)}</span></td>
+      <td>${escapeHtml(f.status.replace(/_/g, " "))}</td>
+      <td>${escapeHtml(f.owner)}</td>
+      <td>${escapeHtml(f.rootCause || "—")}</td>
+      <td>${escapeHtml(f.recommendation || "—")}</td>
+    </tr>`
+      )
+      .join("");
+
+    const followUpSection =
+      includeFollowUps && report.followUps.length
+        ? `<section>
+      <h2>3. Remediation Follow-Up Actions</h2>
+      <table>
+        <thead><tr><th>Code</th><th>Remediation Action</th><th>Owner</th><th>Due Date</th><th>Status</th><th>Verification</th></tr></thead>
+        <tbody>
+          ${report.followUps
+            .map(
+              (u) => `<tr>
+            <td class="mono">${escapeHtml(u.actionCode || `FUP-${u.id}`)}</td>
+            <td><strong>${escapeHtml(u.actionTitle)}</strong>${u.managementResponse ? `<br><span class="muted">Response: ${escapeHtml(u.managementResponse)}</span>` : ""}</td>
+            <td>${escapeHtml(u.actionOwner)}</td>
+            <td>${escapeHtml(u.dueDate || "—")}</td>
+            <td>${escapeHtml(u.status.replace(/_/g, " "))}</td>
+            <td>${escapeHtml(u.verificationStatus)}</td>
+          </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </section>`
+        : "";
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Audit Checklist & Findings Summary Report - ${escapeHtml(dateStamp)}</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #18243a; margin: 0; padding: 36px; background: #f5f7fb; font-size: 12px; line-height: 1.5; }
+  .sheet { max-width: 1040px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 36px; }
+  .report-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #182e4b; padding-bottom: 18px; margin-bottom: 22px; }
+  .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: 1.4px; color: #c46834; text-transform: uppercase; }
+  h1 { margin: 6px 0 4px; font-size: 24px; color: #182e4b; }
+  h2 { font-size: 15px; color: #182e4b; margin: 26px 0 12px; border-bottom: 1px solid #e8edf3; padding-bottom: 6px; }
+  h3 { font-size: 13px; margin: 0; color: #26384e; }
+  .meta { color: #68788c; font-size: 11px; margin: 4px 0 0; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .kpi { border: 1px solid #e8edf3; border-radius: 8px; padding: 12px 14px; background: #fafbfd; }
+  .kpi small { display: block; font-size: 10px; color: #78859a; }
+  .kpi strong { display: block; font-size: 22px; color: #18243a; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .section-block { margin-bottom: 20px; }
+  .checklist-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .score-box { font-weight: 700; font-size: 12px; color: #249d91; font-variant-numeric: tabular-nums; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }
+  th { text-align: left; background: #f5f7fb; color: #5f7085; font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; padding: 9px 10px; border-bottom: 1px solid #e2e8f0; }
+  td { padding: 9px 10px; border-bottom: 1px solid #eff2f6; vertical-align: top; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; white-space: nowrap; }
+  .muted { color: #78859a; font-size: 10px; }
+  .tag { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 700; }
+  .tag.pass { background: #e6f6ef; color: #248a66; }
+  .tag.fail, .tag.critical { background: #ffeaeb; color: #c9404f; }
+  .tag.high { background: #fff0e3; color: #c46d2b; }
+  .tag.medium { background: #edf3ff; color: #4070ad; }
+  .tag.low { background: #e8f6ef; color: #2f8a67; }
+  footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #e8edf3; font-size: 10px; color: #8491a2; display: flex; justify-content: space-between; }
+  @media print { body { background: #fff; padding: 0; } .sheet { border: 0; padding: 0; } }
+</style>
+</head>
+<body>
+<div class="sheet">
+  <div class="report-head">
+    <div>
+      <div class="eyebrow">Enterprise GRC 360 · Assurance Report</div>
+      <h1>Audit Checklist &amp; Findings Summary Report</h1>
+      <p class="meta">${escapeHtml(report.organization)} · Prepared by ${escapeHtml(report.generatedBy)}</p>
+    </div>
+    <div class="meta">Generated: ${escapeHtml(dateStamp)}</div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><small>Completed Checklists</small><strong>${scopedMetrics.completedChecklists}</strong></div>
+    <div class="kpi"><small>Controls Tested</small><strong>${scopedMetrics.itemsTested}</strong></div>
+    <div class="kpi"><small>Control Pass Rate</small><strong>${scopedMetrics.passRate}%</strong></div>
+    <div class="kpi"><small>Audit Findings (${scopedMetrics.openFindings} open)</small><strong>${scopedMetrics.findingsCount}</strong></div>
+  </div>
+  <section>
+    <h2>1. Completed Audit Checklists</h2>
+    ${checklistRows || '<p class="meta">No completed checklists in the selected scope.</p>'}
+  </section>
+  <section>
+    <h2>2. Audit Findings &amp; Management Recommendations</h2>
+    ${
+      filteredFindings.length
+        ? `<table>
+      <thead><tr><th>Code</th><th>Finding</th><th>Severity</th><th>Status</th><th>Owner</th><th>Root Cause</th><th>Recommendation</th></tr></thead>
+      <tbody>${findingRows}</tbody>
+    </table>`
+        : '<p class="meta">No audit findings match the selected filter.</p>'
+    }
+  </section>
+  ${followUpSection}
+  <footer>
+    <span>Enterprise GRC 360 · Internal Audit &amp; Assurance</span>
+    <span>Confidential — Internal Governance Use</span>
+  </footer>
+</div>
+</body>
+</html>`;
+
+    downloadBlob(html, "text/html;charset=utf-8", `audit-summary-report-${dateStamp}.html`);
+    onNotify("Formatted HTML summary report exported");
+  }
+
+  function exportMarkdown() {
+    if (!report) return;
+    const lines: string[] = [
+      "# Audit Checklist & Findings Summary Report",
+      "",
+      `- **Organization:** ${report.organization}`,
+      `- **Prepared By:** ${report.generatedBy}`,
+      `- **Generated:** ${dateStamp}`,
+      "",
+      "## Executive Summary",
+      "",
+      `| Metric | Value |`,
+      `| --- | --- |`,
+      `| Completed Checklists | ${scopedMetrics.completedChecklists} |`,
+      `| Checklist Items Tested | ${scopedMetrics.itemsTested} |`,
+      `| Control Pass Rate | ${scopedMetrics.passRate}% (${scopedMetrics.itemsPassed} passed / ${scopedMetrics.itemsFailed} failed) |`,
+      `| Audit Findings | ${scopedMetrics.findingsCount} (${scopedMetrics.openFindings} open) |`,
+      "",
+      "## 1. Completed Audit Checklists",
+      "",
+    ];
+
+    if (!filteredChecklists.length) {
+      lines.push("_No completed checklists in the selected scope._", "");
+    } else {
+      for (const c of filteredChecklists) {
+        lines.push(
+          `### ${c.name}`,
+          `Engagement: \`${c.engagementCode}\` (${c.engagementTitle}) · Reviewed by: ${c.reviewedBy} · Completed: ${formatDateShort(c.completedAt)} · Pass Rate: **${c.passRate}%** (${c.passCount}/${c.testedCount})`,
+          ""
+        );
+        if (includeItemDetails) {
+          lines.push("| Ref | Question | Result | Observation | Tested By |");
+          lines.push("| --- | --- | --- | --- | --- |");
+          for (const item of c.items) {
+            lines.push(
+              `| ${item.itemRef} | ${item.question.replace(/\|/g, "\\|")} | ${item.result} | ${(item.auditorComment || "—").replace(/\|/g, "\\|")} | ${item.testedBy} |`
+            );
+          }
+          lines.push("");
+        }
+      }
+    }
+
+    lines.push("## 2. Audit Findings & Recommendations", "");
+    if (!filteredFindings.length) {
+      lines.push("_No audit findings match the selected filter._", "");
+    } else {
+      lines.push("| Code | Title | Severity | Status | Owner | Root Cause | Recommendation |");
+      lines.push("| --- | --- | --- | --- | --- | --- | --- |");
+      for (const f of filteredFindings) {
+        lines.push(
+          `| ${f.findingCode} | ${f.title.replace(/\|/g, "\\|")} | ${f.severity} | ${f.status} | ${f.owner} | ${(f.rootCause || "—").replace(/\|/g, "\\|")} | ${(f.recommendation || "—").replace(/\|/g, "\\|")} |`
+        );
+      }
+      lines.push("");
+    }
+
+    if (includeFollowUps && report.followUps.length) {
+      lines.push("## 3. Remediation Follow-Ups", "");
+      lines.push("| Code | Action | Owner | Due Date | Status | Verification |");
+      lines.push("| --- | --- | --- | --- | --- | --- |");
+      for (const u of report.followUps) {
+        lines.push(
+          `| ${u.actionCode || `FUP-${u.id}`} | ${u.actionTitle.replace(/\|/g, "\\|")} | ${u.actionOwner} | ${u.dueDate || "—"} | ${u.status} | ${u.verificationStatus} |`
+        );
+      }
+      lines.push("");
+    }
+
+    downloadBlob(
+      lines.join("\n"),
+      "text/markdown;charset=utf-8",
+      `audit-summary-report-${dateStamp}.md`
+    );
+    onNotify("Markdown summary report exported");
+  }
+
+  function exportCsv() {
+    if (!report) return;
+    const rows: string[][] = [
+      [
+        "Section",
+        "Reference",
+        "Parent / Engagement",
+        "Title / Question",
+        "Severity / Result",
+        "Status",
+        "Owner / Tested By",
+        "Date",
+        "Details / Recommendation",
+      ],
+    ];
+
+    for (const c of filteredChecklists) {
+      if (includeItemDetails && c.items.length) {
+        for (const item of c.items) {
+          rows.push([
+            "CHECKLIST_ITEM",
+            item.itemRef,
+            `${c.name} (${c.engagementCode})`,
+            item.question,
+            item.result,
+            c.passRate + "% checklist pass",
+            item.testedBy,
+            formatDateShort(item.testedAt),
+            item.auditorComment,
+          ]);
+        }
+      } else {
+        rows.push([
+          "COMPLETED_CHECKLIST",
+          `CHK-${c.id}`,
+          c.engagementCode,
+          c.name,
+          `${c.passRate}% PASS`,
+          "COMPLETED",
+          c.reviewedBy,
+          formatDateShort(c.completedAt),
+          `${c.passCount} passed, ${c.failCount} failed of ${c.testedCount} tested`,
+        ]);
+      }
+    }
+
+    for (const f of filteredFindings) {
+      rows.push([
+        "FINDING",
+        f.findingCode,
+        f.engagementCode,
+        f.title,
+        f.severity,
+        f.status,
+        f.owner,
+        formatDateShort(f.createdAt),
+        [f.rootCause, f.recommendation].filter(Boolean).join(" | "),
+      ]);
+    }
+
+    if (includeFollowUps) {
+      for (const u of report.followUps) {
+        rows.push([
+          "FOLLOW_UP",
+          u.actionCode || `FUP-${u.id}`,
+          "REMEDIATION",
+          u.actionTitle,
+          u.verificationStatus,
+          u.status,
+          u.actionOwner,
+          u.dueDate || "",
+          u.managementResponse || "",
+        ]);
+      }
+    }
+
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
+    downloadBlob(csv, "text/csv;charset=utf-8", `audit-summary-report-${dateStamp}.csv`);
+    onNotify("CSV audit summary exported");
+  }
+
+  function exportBoardPdf() {
+    if (typeof window === "undefined" || !report) return;
+    if (!boardSubmission) {
+      setBoardSubmission(true);
+    }
+    const previousTitle = document.title;
+    document.title = `Board-Audit-Summary-Report-${dateStamp}`;
+    document.body.classList.add("printing-board-report");
+
+    const restore = () => {
+      document.title = previousTitle;
+      document.body.classList.remove("printing-board-report");
+      window.removeEventListener("afterprint", restore);
+    };
+    window.addEventListener("afterprint", restore);
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.print();
+        setTimeout(restore, 1500);
+      });
+    });
+    onNotify("Formal board PDF print dialog opened — select 'Save as PDF' to export");
+  }
+
+  return (
+    <div className="overlay report-overlay" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+      <div className="report-modal">
+        <div className="report-modal-head no-print">
+          <div>
+            <div className="eyebrow">AUDIT ASSURANCE REPORTING</div>
+            <h2 id="report-modal-title">Export completed audit checklists &amp; findings</h2>
+            <p>Review the formatted summary report below and download it in your preferred format.</p>
+          </div>
+          <div className="report-head-actions">
+            <button type="button" className="iconbtn" title="Refresh report data" onClick={loadReport} disabled={loading}>
+              <RefreshCw size={16} />
+            </button>
+            <button type="button" className="iconbtn" title="Close" onClick={onClose}>
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        <div className="report-controls no-print">
+          <label className="report-field">
+            <span>Checklist scope</span>
+            <select
+              value={selectedChecklistId}
+              onChange={(e) => setSelectedChecklistId(e.target.value)}
+            >
+              <option value="ALL">
+                All completed checklists ({report?.completedChecklists.length ?? 0})
+              </option>
+              {report?.completedChecklists.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.name} ({c.passCount}/{c.testedCount} pass)
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="report-field">
+            <span>Findings status</span>
+            <select
+              value={findingStatusFilter}
+              onChange={(e) => setFindingStatusFilter(e.target.value)}
+            >
+              <option value="ALL">All statuses</option>
+              <option value="OPEN">Open &amp; in progress</option>
+              <option value="CLOSED">Closed &amp; verified</option>
+            </select>
+          </label>
+
+          <label className="report-field">
+            <span>Findings severity</span>
+            <select
+              value={findingSeverityFilter}
+              onChange={(e) => setFindingSeverityFilter(e.target.value)}
+            >
+              <option value="ALL">All severities</option>
+              <option value="PRIORITY">Critical &amp; high only</option>
+              <option value="STANDARD">Medium &amp; low only</option>
+            </select>
+          </label>
+
+          <div className="report-toggles">
+            <label className="report-check">
+              <input
+                type="checkbox"
+                checked={includeItemDetails}
+                onChange={(e) => setIncludeItemDetails(e.target.checked)}
+              />
+              <span>Include checklist item results</span>
+            </label>
+            <label className="report-check">
+              <input
+                type="checkbox"
+                checked={includeFollowUps}
+                onChange={(e) => setIncludeFollowUps(e.target.checked)}
+              />
+              <span>Include remediation follow-ups</span>
+            </label>
+          </div>
+        </div>
+
+        <div className="report-board-bar no-print">
+          <label className="report-check">
+            <input
+              type="checkbox"
+              checked={boardSubmission}
+              onChange={(e) => setBoardSubmission(e.target.checked)}
+            />
+            <span>Formal board submission formatting (committee header &amp; sign-off block)</span>
+          </label>
+          {boardSubmission && (
+            <input
+              type="text"
+              className="report-board-input"
+              aria-label="Board submission cycle label"
+              value={boardCycle}
+              onChange={(e) => setBoardCycle(e.target.value)}
+              placeholder="e.g., Q4 2026 Board Audit & Risk Committee"
+            />
+          )}
+        </div>
+
+        <div className="report-preview-scroll">
+          {loading ? (
+            <div className="report-state">
+              <RefreshCw size={22} />
+              <b>Preparing audit summary report...</b>
+              <small>Aggregating completed checklists, test results, and findings.</small>
+            </div>
+          ) : error ? (
+            <div className="report-state">
+              <AlertTriangle size={22} />
+              <b>Unable to generate report</b>
+              <small>{error}</small>
+              <button type="button" className="secondary" onClick={loadReport}>
+                Retry
+              </button>
+            </div>
+          ) : report ? (
+            <article className="report-sheet" id="printable-audit-report">
+              <div className="report-sheet-banner">
+                <div>
+                  <span className="report-kicker">
+                    Enterprise GRC 360 · {boardSubmission ? "Formal Board Submission" : "Internal Audit Summary"}
+                  </span>
+                  <h3>Audit Checklist &amp; Findings Summary Report</h3>
+                  <p>
+                    {report.organization} · Prepared by {report.generatedBy}
+                  </p>
+                </div>
+                <div className="report-date tabular-nums">
+                  Generated {formatDateShort(report.generatedAt)}
+                </div>
+              </div>
+
+              {boardSubmission && (
+                <div className="report-board-banner">
+                  <div>
+                    <small>Governance Forum</small>
+                    <b>{boardCycle.trim() || "Board Audit & Risk Committee"}</b>
+                  </div>
+                  <div>
+                    <small>Document Classification</small>
+                    <b>Confidential · Board Assurance Pack</b>
+                  </div>
+                  <div>
+                    <small>Assurance Scope</small>
+                    <b className="tabular-nums">
+                      {scopedMetrics.completedChecklists} checklists · {scopedMetrics.openFindings} open findings
+                    </b>
+                  </div>
+                </div>
+              )}
+
+              <div className="report-kpi-row">
+                <div className="report-kpi">
+                  <small>Completed checklists</small>
+                  <strong className="tabular-nums">{scopedMetrics.completedChecklists}</strong>
+                </div>
+                <div className="report-kpi">
+                  <small>Controls tested</small>
+                  <strong className="tabular-nums">{scopedMetrics.itemsTested}</strong>
+                </div>
+                <div className="report-kpi">
+                  <small>Control pass rate</small>
+                  <strong className="tabular-nums">{scopedMetrics.passRate}%</strong>
+                </div>
+                <div className="report-kpi">
+                  <small>Audit findings</small>
+                  <strong className="tabular-nums">
+                    {scopedMetrics.findingsCount}{" "}
+                    <span>({scopedMetrics.openFindings} open)</span>
+                  </strong>
+                </div>
+              </div>
+
+              <section className="report-block">
+                <div className="report-block-head">
+                  <ClipboardCheck size={16} />
+                  <h4>1. Completed Audit Checklists</h4>
+                </div>
+                {!filteredChecklists.length ? (
+                  <p className="muted">
+                    No completed audit checklists available yet. Mark an imported checklist as completed in Internal Audit to include it here.
+                  </p>
+                ) : (
+                  filteredChecklists.map((c) => (
+                    <div className="report-checklist-card" key={c.id}>
+                      <div className="report-checklist-top">
+                        <div>
+                          <b>{c.name}</b>
+                          <small>
+                            {c.engagementCode} · {c.engagementTitle} · Reviewed by {c.reviewedBy} · Completed {formatDateShort(c.completedAt)}
+                          </small>
+                        </div>
+                        <div className="report-pass-metric tabular-nums">
+                          <CheckCircle2 size={14} />
+                          <span>
+                            {c.passRate}% pass ({c.passCount}/{c.testedCount})
+                          </span>
+                        </div>
+                      </div>
+
+                      {includeItemDetails && c.items.length > 0 && (
+                        <div className="report-table-wrap">
+                          <table>
+                            <thead>
+                              <tr>
+                                <th>REF</th>
+                                <th>CONTROL QUESTION</th>
+                                <th>RESULT</th>
+                                <th>AUDITOR OBSERVATION</th>
+                                <th>TESTED BY</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {c.items.map((item) => (
+                                <tr key={item.id}>
+                                  <td className="mono-cell">{item.itemRef}</td>
+                                  <td>
+                                    <b>{item.question}</b>
+                                    {item.expectedEvidence && (
+                                      <small>Expected evidence: {item.expectedEvidence}</small>
+                                    )}
+                                  </td>
+                                  <td>
+                                    <span
+                                      className={`result-tag ${item.result.toLowerCase().replace("/", "")}`}
+                                    >
+                                      {item.result}
+                                    </span>
+                                  </td>
+                                  <td>{item.auditorComment || "—"}</td>
+                                  <td>{item.testedBy}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </section>
+
+              <section className="report-block">
+                <div className="report-block-head">
+                  <AlertTriangle size={16} />
+                  <h4>2. Audit Findings &amp; Recommendations</h4>
+                </div>
+                {!filteredFindings.length ? (
+                  <p className="muted">No audit findings match the selected filters.</p>
+                ) : (
+                  <div className="report-table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>CODE</th>
+                          <th>FINDING</th>
+                          <th>SEVERITY</th>
+                          <th>STATUS</th>
+                          <th>OWNER</th>
+                          <th>RECOMMENDATION</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredFindings.map((f) => (
+                          <tr key={f.id}>
+                            <td className="mono-cell">{f.findingCode}</td>
+                            <td>
+                              <b>{f.title}</b>
+                              {f.description && <small>{f.description}</small>}
+                            </td>
+                            <td>
+                              <span className={`priority ${f.severity.toLowerCase()}`}>
+                                {f.severity}
+                              </span>
+                            </td>
+                            <td>
+                              <span className={`status ${f.status.toLowerCase()}`}>
+                                {f.status.replaceAll("_", " ")}
+                              </span>
+                            </td>
+                            <td>{f.owner}</td>
+                            <td>{f.recommendation || "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              {includeFollowUps && (
+                <section className="report-block">
+                  <div className="report-block-head">
+                    <FileText size={16} />
+                    <h4>3. Remediation Follow-Up Actions</h4>
+                  </div>
+                  {!report.followUps.length ? (
+                    <p className="muted">No remediation follow-up actions recorded.</p>
+                  ) : (
+                    <div className="report-table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>CODE</th>
+                            <th>REMEDIATION ACTION</th>
+                            <th>OWNER</th>
+                            <th>DUE DATE</th>
+                            <th>STATUS</th>
+                            <th>VERIFICATION</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {report.followUps.map((u) => (
+                            <tr key={u.id}>
+                              <td className="mono-cell">{u.actionCode || `FUP-${u.id}`}</td>
+                              <td>
+                                <b>{u.actionTitle}</b>
+                                {u.managementResponse && (
+                                  <small>Response: {u.managementResponse}</small>
+                                )}
+                              </td>
+                              <td>{u.actionOwner}</td>
+                              <td className="tabular-nums">{u.dueDate || "—"}</td>
+                              <td>
+                                <span className={`status ${u.status.toLowerCase()}`}>
+                                  {u.status.replaceAll("_", " ")}
+                                </span>
+                              </td>
+                              <td>{u.verificationStatus}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+              {boardSubmission && (
+                <section className="report-signoff-grid" aria-label="Formal board submission sign-off">
+                  <div className="report-signoff-box">
+                    <small>Prepared By · Internal Audit</small>
+                    <b>{report.generatedBy}</b>
+                    <div className="report-signoff-line">Signature &amp; Date: _______________________</div>
+                  </div>
+                  <div className="report-signoff-box">
+                    <small>Reviewed By · Chief Audit Executive</small>
+                    <b>Internal Audit Assurance Lead</b>
+                    <div className="report-signoff-line">Signature &amp; Date: _______________________</div>
+                  </div>
+                  <div className="report-signoff-box">
+                    <small>Tabled For · Governance Approval</small>
+                    <b>{boardCycle.trim() || "Board Audit & Risk Committee"}</b>
+                    <div className="report-signoff-line">Chair Endorsement: _____________________</div>
+                  </div>
+                </section>
+              )}
+            </article>
+          ) : null}
+        </div>
+
+        <div className="report-modal-foot no-print">
+          <button type="button" className="secondary" onClick={onClose}>
+            Close
+          </button>
+          <div className="report-export-actions">
+            <button type="button" className="secondary" onClick={exportCsv} disabled={!report}>
+              <FileSpreadsheet size={15} /> Export CSV
+            </button>
+            <button type="button" className="secondary" onClick={exportMarkdown} disabled={!report}>
+              <FileText size={15} /> Export Markdown
+            </button>
+            <button type="button" className="secondary" onClick={exportHtml} disabled={!report}>
+              <FileCode2 size={15} /> Export HTML <Download size={14} />
+            </button>
+            <button type="button" className="primary" onClick={exportBoardPdf} disabled={!report}>
+              <Printer size={15} /> Export Board PDF
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

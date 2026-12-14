@@ -6,9 +6,16 @@ export async function GET(req: NextRequest) {
   const auth = authenticate(req);
   if (auth instanceof NextResponse) return auth;
   const entityType = req.nextUrl.searchParams.get("entityType");
-  const entityId = Number(req.nextUrl.searchParams.get("entityId"));
+  const entityIdParam = req.nextUrl.searchParams.get("entityId");
+  const hasEntityId = entityIdParam !== null && entityIdParam !== "";
+  const entityId = hasEntityId ? Number(entityIdParam) : null;
+
   const rows = getStore().evidence
-    .filter((e) => e.entity_type === entityType && e.entity_id === entityId)
+    .filter((e) => {
+      if (entityType && e.entity_type !== entityType) return false;
+      if (entityId !== null && e.entity_id !== entityId) return false;
+      return true;
+    })
     .map((e) => ({
       id: e.id,
       entity_type: e.entity_type,
@@ -18,6 +25,7 @@ export async function GET(req: NextRequest) {
       byte_size: e.byte_size,
       sha256: e.sha256,
       classification: e.classification,
+      version_label: e.version_label || "v1.0",
       uploaded_by: e.uploaded_by,
       uploaded_at: e.uploaded_at,
     }));
@@ -32,6 +40,7 @@ export async function POST(req: NextRequest) {
   const entityType = String(form.get("entityType") || "");
   const entityId = Number(form.get("entityId"));
   const classification = String(form.get("classification") || "INTERNAL");
+  const versionLabel = String(form.get("versionLabel") || "v1.0");
   const uploadedBy = String(form.get("uploadedBy") || auth || "system");
 
   if (!(file instanceof File) || file.size === 0 || file.size > 10485760) {
@@ -52,12 +61,13 @@ export async function POST(req: NextRequest) {
     byte_size: file.size,
     sha256,
     classification,
+    version_label: versionLabel,
     uploaded_by: uploadedBy,
     uploaded_at: new Date().toISOString(),
     data: buf,
   });
   return NextResponse.json(
-    { id, filename: file.name, size: file.size, sha256, classification },
+    { id, filename: file.name, size: file.size, sha256, classification, versionLabel },
     { status: 201 }
   );
 }

@@ -23,16 +23,23 @@ export async function POST(req: NextRequest) {
   }
   const created = {
     id: nextId(),
-    finding_code: String(body.findingCode),
-    title: String(body.title),
+    finding_code: String(body.findingCode).trim(),
+    title: String(body.title).trim(),
     description: body.description ? String(body.description) : null,
-    severity: String(body.severity),
+    severity: String(body.severity).toUpperCase(),
     root_cause: body.rootCause ? String(body.rootCause) : null,
     recommendation: body.recommendation ? String(body.recommendation) : null,
     engagement_id: body.engagementId != null ? Number(body.engagementId) : null,
-    status: body.status ? String(body.status) : "OPEN",
+    status: body.status ? String(body.status).toUpperCase() : "OPEN",
     owner: body.owner ? String(body.owner) : null,
     created_at: new Date().toISOString(),
+    due_date: body.dueDate ? String(body.dueDate) : null,
+    management_response: body.managementResponse ? String(body.managementResponse) : null,
+    action_plan: body.actionPlan ? String(body.actionPlan) : null,
+    escalated: Boolean(body.escalated),
+    verification_status: "PENDING" as const,
+    verified_by: null,
+    reopen_reason: null,
   };
   getStore().findings.unshift(created);
   return NextResponse.json(created, { status: 201 });
