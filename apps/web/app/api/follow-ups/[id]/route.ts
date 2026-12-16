@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, getStore } from "@/lib/grc-store";
+import { getStore, requireRoles } from "@/lib/grc-store";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = authenticate(req);
-  if (auth instanceof NextResponse) return auth;
+  const session = requireRoles(
+    req,
+    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
+    "Executive Viewers cannot modify audit follow-up actions."
+  );
+  if (session instanceof NextResponse) return session;
   const { id } = await context.params;
   const followUp = getStore().followUps.find((f) => f.id === Number(id));
   if (!followUp) {

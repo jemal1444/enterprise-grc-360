@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, getStore } from "@/lib/grc-store";
+import { getStore, requireRoles } from "@/lib/grc-store";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = authenticate(req);
-  if (auth instanceof NextResponse) return auth;
+  const session = requireRoles(
+    req,
+    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
+    "Executive Viewers cannot modify NBE audit requirements or submission packs."
+  );
+  if (session instanceof NextResponse) return session;
+  const auth = session.username;
   const { id } = await context.params;
   const store = getStore();
   const body = await req.json();

@@ -33,7 +33,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     /** Paths are relative to the context path (/api), so login is "/auth/login". */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return request.getServletPath().startsWith("/auth/");
+        String path = request.getServletPath();
+        return path.equals("/auth/login") || path.equals("/auth/refresh") || path.equals("/auth/logout");
     }
 
     @Override
@@ -49,9 +50,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 // Re-check the account on every request so disabling/locking takes effect immediately
                 var user = users.findByUsernameIgnoreCase(username).orElse(null);
                 if (user != null && user.isEnabled() && !user.isLocked()) {
+                    List<String> roleCodes = users.findRoleCodesByUserId(user.getId());
+                    List<SimpleGrantedAuthority> authorities = mapAuthorities(roleCodes);
                     var auth = new UsernamePasswordAuthenticationToken(
-                            user.getUsername(), null,
-                            List.of(new SimpleGrantedAuthority("ROLE_GRC_USER")));
+                            user.getUsername(), null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 } else {
                     log.debug("Token rejected: user '{}' missing, disabled or locked", username);
@@ -62,5 +64,32 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
         }
         chain.doFilter(req, res);
+    }
+
+    public static List<SimpleGrantedAuthority> mapAuthorities(List<String> roleCodes) {
+        var out = new java.util.LinkedHashSet<SimpleGrantedAuthority>();
+        boolean hasMappedRole = false;
+        if (roleCodes != null) {
+            for (String code : roleCodes) {
+                if (code == null || code.isBlank()) continue;
+                String normalized = code.trim().toUpperCase(java.util.Locale.ROOT);
+                out.add(new SimpleGrantedAuthority("ROLE_" + normalized));
+                if ("GRC_ADMIN".equals(normalized)) {
+                    hasMappedRole = true;
+                } else if ("INTERNAL_AUDITOR".equals(normalized)
+                        || "AUDITOR".equals(normalized)
+                        || "AUDIT_MANAGER".equals(normalized)) {
+                    out.add(new SimpleGrantedAuthority("ROLE_INTERNAL_AUDITOR"));
+                    hasMappedRole = true;
+                } else if ("EXECUTIVE_VIEWER".equals(normalized) || "READ_ONLY".equals(normalized)) {
+                    out.add(new SimpleGrantedAuthority("ROLE_EXECUTIVE_VIEWER"));
+                    hasMappedRole = true;
+                }
+            }
+        }
+        if (!hasMappedRole) {
+            out.add(new SimpleGrantedAuthority("ROLE_EXECUTIVE_VIEWER"));
+        }
+        return java.util.List.copyOf(out);
     }
 }

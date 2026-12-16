@@ -207,6 +207,7 @@ interface Props {
   onOpenReport: () => void;
   onNotify: (message: string) => void;
   onRefreshParent: () => void;
+  canEdit?: boolean;
 }
 
 const emptySubscribe = () => () => {};
@@ -231,6 +232,7 @@ export default function InternalAuditWorkspace({
   onOpenReport,
   onNotify,
   onRefreshParent,
+  canEdit = true,
 }: Props) {
   const isClient = useSyncExternalStore(
     emptySubscribe,
@@ -379,6 +381,10 @@ export default function InternalAuditWorkspace({
 
   async function createEngagement(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify Internal Audit records.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/audit/engagements`, {
         method: "POST",
@@ -414,6 +420,10 @@ export default function InternalAuditWorkspace({
   }
 
   async function updateEngagement(id: number, patch: Record<string, unknown>) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify Internal Audit records.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/audit/engagements/${id}`, {
         method: "PATCH",
@@ -430,6 +440,10 @@ export default function InternalAuditWorkspace({
 
   async function createUniverseEntity(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify Internal Audit records.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/audit/universe`, {
         method: "POST",
@@ -456,6 +470,10 @@ export default function InternalAuditWorkspace({
   }
 
   async function updateUniverseCoverage(id: number, coverageStatus: string) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify Internal Audit records.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/audit/universe/${id}`, {
         method: "PATCH",
@@ -470,6 +488,11 @@ export default function InternalAuditWorkspace({
   }
 
   async function uploadAuditChecklist(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot import checklists.");
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     const form = new FormData();
@@ -498,6 +521,10 @@ export default function InternalAuditWorkspace({
   }
 
   async function updateChecklistItem(itemId: number, result?: string) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot update checklist items.");
+      return;
+    }
     try {
       const body: Record<string, unknown> = {};
       if (result) body.result = result;
@@ -517,6 +544,10 @@ export default function InternalAuditWorkspace({
   }
 
   async function completeChecklist(id: number) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot complete checklists.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/checklists/templates/${id}/complete`, {
         method: "POST",
@@ -534,6 +565,10 @@ export default function InternalAuditWorkspace({
 
   async function createWorkingPaper(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot create working papers.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/audit/working-papers`, {
         method: "POST",
@@ -558,6 +593,10 @@ export default function InternalAuditWorkspace({
   }
 
   async function updateWorkingPaper(id: number, status: string) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify working papers.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/audit/working-papers/${id}`, {
         method: "PATCH",
@@ -576,6 +615,11 @@ export default function InternalAuditWorkspace({
   }
 
   async function uploadWorkingPaperEvidence(wpId: number, e: React.ChangeEvent<HTMLInputElement>) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot upload evidence.");
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     const form = new FormData();
@@ -601,6 +645,10 @@ export default function InternalAuditWorkspace({
 
   async function createFinding(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot create audit findings.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/findings`, {
         method: "POST",
@@ -633,6 +681,10 @@ export default function InternalAuditWorkspace({
   }
 
   async function updateFinding(id: number, patch: Record<string, unknown>, message: string) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot update audit findings.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/findings/${id}`, {
         method: "PATCH",
@@ -657,6 +709,18 @@ export default function InternalAuditWorkspace({
 
   return (
     <div className="ia-workspace">
+      {!canEdit && (
+        <div className="cat-notice" role="note" style={{ marginBottom: 12 }}>
+          <ShieldAlert size={16} />
+          <div>
+            <b>View-Only Mode:</b>{" "}
+            <span>
+              You are viewing Internal Audit data in read-only mode. Audit plans, checklists, working
+              papers, and findings can only be edited by Internal Auditors and GRC Administrators.
+            </span>
+          </div>
+        </div>
+      )}
       {view === "Audit Dashboard" && (
         <>
           <div className="ia-header-bar">
@@ -668,9 +732,11 @@ export default function InternalAuditWorkspace({
               <button type="button" className="secondary" onClick={onOpenReport}>
                 <Download size={15} /> Export summary report
               </button>
-              <button type="button" className="primary ia-navy-btn" onClick={() => setNewAuditOpen(true)}>
-                <Plus size={15} /> New Audit
-              </button>
+              {canEdit && (
+                <button type="button" className="primary ia-navy-btn" onClick={() => setNewAuditOpen(true)}>
+                  <Plus size={15} /> New Audit
+                </button>
+              )}
             </div>
           </div>
 

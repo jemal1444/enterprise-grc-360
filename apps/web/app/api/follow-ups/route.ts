@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, getStore, nextId } from "@/lib/grc-store";
+import { authenticate, getStore, nextId, requireRoles } from "@/lib/grc-store";
 
 export async function GET(req: NextRequest) {
   const auth = authenticate(req);
@@ -24,8 +24,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = authenticate(req);
-  if (auth instanceof NextResponse) return auth;
+  const session = requireRoles(
+    req,
+    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
+    "Executive Viewers cannot create audit follow-up actions."
+  );
+  if (session instanceof NextResponse) return session;
   try {
     const body = await req.json();
     const actionTitle = typeof body?.actionTitle === "string" ? body.actionTitle.trim() : "";

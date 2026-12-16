@@ -1,6 +1,17 @@
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  buildCatalogControlsSeed,
+  buildInitialMappingsSeed,
+  CONTROL_DOMAINS_SEED,
+  GRC_FRAMEWORKS_SEED,
+  type ControlDomainRecord,
+  type ControlFrequency,
+  type ControlType,
+  type FrameworkControlMappingRecord,
+  type GrcFrameworkRecord,
+} from "./ifb-catalog-seed";
 
 export interface WorkItem {
   id: number;
@@ -66,6 +77,15 @@ export interface ChecklistItemRecord {
   tested_at: string | null;
 }
 
+export interface RiskMilestone {
+  id: number;
+  title: string;
+  task_owner: string;
+  target_date: string;
+  status: "PENDING" | "IN_PROGRESS" | "COMPLETED";
+  completed_at?: string | null;
+}
+
 export interface RiskRecord {
   id: number;
   risk_code: string;
@@ -79,6 +99,33 @@ export interface RiskRecord {
   residual_impact: number | null;
   treatment: string;
   status: string;
+  remediation_owner?: string | null;
+  remediation_target_date?: string | null;
+  remediation_milestones?: RiskMilestone[];
+  created_at: string;
+}
+
+export type RiskAuditEventType =
+  | "CREATED"
+  | "SCORE_CHANGE"
+  | "OWNER_CHANGE"
+  | "STATUS_CHANGE"
+  | "TREATMENT_CHANGE"
+  | "REMEDIATION_UPDATE"
+  | "DETAILS_UPDATE";
+
+export interface RiskAuditLogRecord {
+  id: number;
+  risk_id: number;
+  risk_code: string;
+  risk_title: string;
+  event_type: RiskAuditEventType;
+  field_label: string;
+  old_value: string | null;
+  new_value: string;
+  changed_by: string;
+  actor_role?: GrcRole;
+  reason: string | null;
   created_at: string;
 }
 
@@ -87,6 +134,12 @@ export interface ControlRecord {
   control_code: string;
   title: string;
   domain: string;
+  domain_code?: string;
+  control_objective?: string;
+  control_type?: ControlType;
+  review_frequency?: ControlFrequency;
+  evidence_expectations?: string;
+  shariah_relevant?: boolean;
   description: string | null;
   owner: string | null;
   criticality: string;
@@ -258,17 +311,70 @@ export interface EvidenceRecord {
   data: Buffer;
 }
 
+export type GrcRole = "GRC_ADMIN" | "INTERNAL_AUDITOR" | "EXECUTIVE_VIEWER";
+
+export interface RolePermissions {
+  canViewExecutiveDashboard: boolean;
+  canEditAudit: boolean;
+  canEditNonAuditGrc: boolean;
+  canManageUsersAndConfig: boolean;
+  editableWorkItemModules: "ALL" | string[];
+}
+
+export interface UserAccountRecord {
+  id: number;
+  username: string;
+  displayName: string;
+  email: string;
+  department: string;
+  role: GrcRole;
+  passwordHash: string;
+  enabled: boolean;
+  locked: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface PublicUserAccount {
+  id: number;
+  username: string;
+  displayName: string;
+  email: string;
+  department: string;
+  role: GrcRole;
+  enabled: boolean;
+  locked: boolean;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface AuthSession {
+  userId: number;
+  username: string;
+  displayName: string;
+  role: GrcRole;
+  permissions: RolePermissions;
+}
+
 interface GrcStore {
   nextId: number;
-  accessTokens: Map<string, { username: string; expiresAt: number }>;
-  refreshSessions: Map<string, { username: string; expiresAt: number; revoked: boolean }>;
+  users: UserAccountRecord[];
+  accessTokens: Map<string, { userId: number; username: string; role: GrcRole; expiresAt: number }>;
+  refreshSessions: Map<
+    string,
+    { userId: number; username: string; role: GrcRole; expiresAt: number; revoked: boolean }
+  >;
   workItems: WorkItem[];
   followUps: FollowUp[];
   infraDomains: InfraDomain[];
   checklistTemplates: ChecklistTemplate[];
   checklistItems: ChecklistItemRecord[];
   risks: RiskRecord[];
+  riskAuditLogs: RiskAuditLogRecord[];
+  controlDomains: ControlDomainRecord[];
   controls: ControlRecord[];
+  grcFrameworks: GrcFrameworkRecord[];
+  frameworkMappings: FrameworkControlMappingRecord[];
   findings: FindingRecord[];
   engagements: AuditEngagementRecord[];
   auditUniverse: AuditUniverseEntity[];
@@ -291,8 +397,12 @@ function daysAgoIso(days: number): string {
 
 function createInitialStore(): GrcStore {
   const now = new Date().toISOString();
+  const seededControls = buildCatalogControlsSeed();
+  const seededFrameworks = GRC_FRAMEWORKS_SEED.map((f) => ({ ...f }));
+  const seededMappings = buildInitialMappingsSeed(seededControls, seededFrameworks);
   return {
-    nextId: 100,
+    nextId: 6000,
+    users: [],
     accessTokens: new Map(),
     refreshSessions: new Map(),
     workItems: [
@@ -622,6 +732,34 @@ function createInitialStore(): GrcStore {
         residual_impact: 4,
         treatment: "MITIGATE",
         status: "OPEN",
+        remediation_owner: "IAM Operations Lead",
+        remediation_target_date: "2027-01-15",
+        remediation_milestones: [
+          {
+            id: 901,
+            title: "Enforce FIDO2 hardware MFA for all privileged admin consoles",
+            task_owner: "IAM Operations Lead",
+            target_date: "2026-12-10",
+            status: "COMPLETED",
+            completed_at: daysAgoIso(4),
+          },
+          {
+            id: 902,
+            title: "Automate 30-day inactive service account disablement job",
+            task_owner: "Identity Engineering",
+            target_date: "2026-12-28",
+            status: "IN_PROGRESS",
+            completed_at: null,
+          },
+          {
+            id: 903,
+            title: "Complete Q1 privileged entitlement recertification sign-off",
+            task_owner: "IAM Operations Lead",
+            target_date: "2027-01-15",
+            status: "PENDING",
+            completed_at: null,
+          },
+        ],
         created_at: now,
       },
       {
@@ -637,6 +775,26 @@ function createInitialStore(): GrcStore {
         residual_impact: 4,
         treatment: "MITIGATE",
         status: "OPEN",
+        remediation_owner: "DR & Resilience Architect",
+        remediation_target_date: "2027-01-31",
+        remediation_milestones: [
+          {
+            id: 904,
+            title: "Validate synchronous database replication lag below 5s",
+            task_owner: "Database Engineering",
+            target_date: "2026-12-20",
+            status: "COMPLETED",
+            completed_at: daysAgoIso(2),
+          },
+          {
+            id: 905,
+            title: "Run unannounced core banking DR failover drill within 2h RTO",
+            task_owner: "DR & Resilience Architect",
+            target_date: "2027-01-31",
+            status: "IN_PROGRESS",
+            completed_at: null,
+          },
+        ],
         created_at: now,
       },
       {
@@ -652,6 +810,26 @@ function createInitialStore(): GrcStore {
         residual_impact: 4,
         treatment: "MITIGATE",
         status: "OPEN",
+        remediation_owner: "SOC & Endpoint Lead",
+        remediation_target_date: "2027-01-20",
+        remediation_milestones: [
+          {
+            id: 906,
+            title: "Isolate payment switch VLANs with zero-trust microsegmentation",
+            task_owner: "Network Security Team",
+            target_date: "2026-12-22",
+            status: "IN_PROGRESS",
+            completed_at: null,
+          },
+          {
+            id: 907,
+            title: "Verify immutable air-gapped snapshot recovery for switch ledger",
+            task_owner: "Storage & Backup Lead",
+            target_date: "2027-01-20",
+            status: "PENDING",
+            completed_at: null,
+          },
+        ],
         created_at: daysAgoIso(12),
       },
       {
@@ -667,6 +845,26 @@ function createInitialStore(): GrcStore {
         residual_impact: 3,
         treatment: "MITIGATE",
         status: "OPEN",
+        remediation_owner: "Regulatory Reporting Lead",
+        remediation_target_date: "2027-01-10",
+        remediation_milestones: [
+          {
+            id: 908,
+            title: "Automate T-5 calendar alerts for all NBE monthly returns",
+            task_owner: "Regulatory Reporting Lead",
+            target_date: "2026-12-18",
+            status: "COMPLETED",
+            completed_at: daysAgoIso(1),
+          },
+          {
+            id: 909,
+            title: "Implement maker-checker pre-submission reconciliation sheet",
+            task_owner: "Financial Control Team",
+            target_date: "2027-01-10",
+            status: "IN_PROGRESS",
+            completed_at: null,
+          },
+        ],
         created_at: daysAgoIso(19),
       },
       {
@@ -682,6 +880,26 @@ function createInitialStore(): GrcStore {
         residual_impact: 3,
         treatment: "TRANSFER",
         status: "OPEN",
+        remediation_owner: "Cloud Governance Lead",
+        remediation_target_date: "2027-02-28",
+        remediation_milestones: [
+          {
+            id: 910,
+            title: "Document fourth-party subprocessor dependency map and SLA exit clauses",
+            task_owner: "Vendor Risk Manager",
+            target_date: "2027-01-15",
+            status: "IN_PROGRESS",
+            completed_at: null,
+          },
+          {
+            id: 911,
+            title: "Validate secondary region container portability runbook",
+            task_owner: "Cloud Governance Lead",
+            target_date: "2027-02-28",
+            status: "PENDING",
+            completed_at: null,
+          },
+        ],
         created_at: daysAgoIso(25),
       },
       {
@@ -697,6 +915,18 @@ function createInitialStore(): GrcStore {
         residual_impact: 3,
         treatment: "MITIGATE",
         status: "MONITORING",
+        remediation_owner: "Treasury Liquidity Desk",
+        remediation_target_date: "2027-01-12",
+        remediation_milestones: [
+          {
+            id: 912,
+            title: "Deploy real-time clearing buffer threshold alerts at 110% floor",
+            task_owner: "Treasury Liquidity Desk",
+            target_date: "2026-12-05",
+            status: "COMPLETED",
+            completed_at: daysAgoIso(8),
+          },
+        ],
         created_at: daysAgoIso(32),
       },
       {
@@ -712,6 +942,18 @@ function createInitialStore(): GrcStore {
         residual_impact: 2,
         treatment: "MITIGATE",
         status: "OPEN",
+        remediation_owner: "Branch Controls Supervisor",
+        remediation_target_date: "2027-01-25",
+        remediation_milestones: [
+          {
+            id: 913,
+            title: "Roll out standardized dual-custody cash count template to all branches",
+            task_owner: "Branch Controls Supervisor",
+            target_date: "2027-01-25",
+            status: "IN_PROGRESS",
+            completed_at: null,
+          },
+        ],
         created_at: daysAgoIso(40),
       },
       {
@@ -727,21 +969,25 @@ function createInitialStore(): GrcStore {
         residual_impact: 1,
         treatment: "ACCEPT",
         status: "CLOSED",
+        remediation_owner: "Records Manager",
+        remediation_target_date: "2026-11-30",
+        remediation_milestones: [
+          {
+            id: 914,
+            title: "Decommission optical media archive after retention check",
+            task_owner: "Records Manager",
+            target_date: "2026-11-25",
+            status: "COMPLETED",
+            completed_at: daysAgoIso(20),
+          },
+        ],
         created_at: daysAgoIso(55),
       },
     ],
-    controls: [
-      {
-        id: 1,
-        control_code: "CTL-IAM-01",
-        title: "Quarterly Privileged Access Recertification",
-        domain: "Access Control",
-        description: "Managers review and certify all privileged entitlements quarterly.",
-        owner: "IAM Team",
-        criticality: "HIGH",
-        active: true,
-      },
-    ],
+    controlDomains: CONTROL_DOMAINS_SEED.map((d) => ({ ...d })),
+    controls: seededControls,
+    grcFrameworks: seededFrameworks,
+    frameworkMappings: seededMappings,
     findings: [
       {
         id: 1,
@@ -1118,6 +1364,106 @@ function createInitialStore(): GrcStore {
       },
     ],
     evidence: [],
+    riskAuditLogs: [
+      {
+        id: 1,
+        risk_id: 1,
+        risk_code: "RSK-001",
+        risk_title: "Unauthorized Privileged Access",
+        event_type: "SCORE_CHANGE",
+        field_label: "Residual Risk Score",
+        old_value: "L3×I5 (15 · High)",
+        new_value: "L2×I4 (8 · Moderate)",
+        changed_by: "CISO",
+        actor_role: "GRC_ADMIN",
+        reason: "FIDO2 MFA and privileged session recording enforced across core tier",
+        created_at: daysAgoIso(3),
+      },
+      {
+        id: 2,
+        risk_id: 3,
+        risk_code: "RSK-003",
+        risk_title: "Ransomware Disruption on Payment Switch",
+        event_type: "SCORE_CHANGE",
+        field_label: "Inherent Risk Score",
+        old_value: "L4×I5 (20 · Critical)",
+        new_value: "L5×I5 (25 · Critical)",
+        changed_by: "Enterprise Risk Manager",
+        actor_role: "GRC_ADMIN",
+        reason: "Elevated sector ransomware threat advisory for real-time clearing networks",
+        created_at: daysAgoIso(6),
+      },
+      {
+        id: 3,
+        risk_id: 2,
+        risk_code: "RSK-002",
+        risk_title: "Core Banking Failover Delay",
+        event_type: "OWNER_CHANGE",
+        field_label: "Risk Owner",
+        old_value: "IT Operations",
+        new_value: "Head of IT Infrastructure",
+        changed_by: "Chief Audit Executive",
+        actor_role: "INTERNAL_AUDITOR",
+        reason: "Audit recommendation aligned DR resilience accountability under Infrastructure leadership",
+        created_at: daysAgoIso(9),
+      },
+      {
+        id: 7,
+        risk_id: 4,
+        risk_code: "RSK-004",
+        risk_title: "NBE Directive Reporting Delay",
+        event_type: "REMEDIATION_UPDATE",
+        field_label: "Audit Challenge Note",
+        old_value: "Manual reporting check",
+        new_value: "Automated NBE sign-off gate verified",
+        changed_by: "Senior Internal Auditor",
+        actor_role: "INTERNAL_AUDITOR",
+        reason: "Internal Audit follow-up review tagged remediation evidence for Q4 NBE cycle",
+        created_at: daysAgoIso(11),
+      },
+      {
+        id: 4,
+        risk_id: 6,
+        risk_code: "RSK-006",
+        risk_title: "Intraday Liquidity Buffer Compression",
+        event_type: "STATUS_CHANGE",
+        field_label: "Mitigation Status",
+        old_value: "OPEN",
+        new_value: "MONITORING",
+        changed_by: "Head of Treasury",
+        actor_role: "GRC_ADMIN",
+        reason: "Automated intraday buffer alerts deployed; monitoring over Q4",
+        created_at: daysAgoIso(14),
+      },
+      {
+        id: 5,
+        risk_id: 5,
+        risk_code: "RSK-005",
+        risk_title: "Third-Party Cloud Subprocessor Concentration",
+        event_type: "OWNER_CHANGE",
+        field_label: "Risk Owner",
+        old_value: "IT Procurement",
+        new_value: "Vendor Risk Manager",
+        changed_by: "Chief Compliance Officer",
+        actor_role: "GRC_ADMIN",
+        reason: "Transferred oversight to Third-Party Risk Management function",
+        created_at: daysAgoIso(18),
+      },
+      {
+        id: 6,
+        risk_id: 8,
+        risk_code: "RSK-008",
+        risk_title: "Legacy Marketing Archive Format Obsolescence",
+        event_type: "STATUS_CHANGE",
+        field_label: "Mitigation Status",
+        old_value: "OPEN",
+        new_value: "CLOSED",
+        changed_by: "Records Manager",
+        actor_role: "GRC_ADMIN",
+        reason: "Risk accepted and legacy optical archive decommissioned",
+        created_at: daysAgoIso(22),
+      },
+    ],
   };
 }
 
@@ -1126,44 +1472,397 @@ const globalForStore = globalThis as unknown as { __grcStore?: GrcStore };
 export function getStore(): GrcStore {
   if (!globalForStore.__grcStore) {
     globalForStore.__grcStore = createInitialStore();
+  } else {
+    const s = globalForStore.__grcStore;
+    if (!s.users) {
+      s.users = [];
+    }
+    if (!s.riskAuditLogs) {
+      s.riskAuditLogs = createInitialStore().riskAuditLogs;
+    }
+    if (!s.controlDomains || s.controlDomains.length < 13 || !s.grcFrameworks || s.controls.length < 104) {
+      const fresh = createInitialStore();
+      s.controlDomains = fresh.controlDomains;
+      s.controls = fresh.controls;
+      s.grcFrameworks = fresh.grcFrameworks;
+      s.frameworkMappings = fresh.frameworkMappings;
+      if (s.nextId < 6000) s.nextId = 6000;
+    }
   }
+  syncEnvUsers(globalForStore.__grcStore);
   return globalForStore.__grcStore;
 }
 
-export function issueTokens(username: string) {
+export const AUDIT_WORK_ITEM_MODULES = new Set(["internal audit", "nbe audit"]);
+
+export const AUDIT_EVIDENCE_ENTITY_TYPES = new Set([
+  "AUDIT_ENGAGEMENT",
+  "WORKING_PAPER",
+  "CHECKLIST_ITEM",
+  "FINDING",
+  "FOLLOW_UP",
+  "NBE_REQUIREMENT",
+  "NBE_FOLLOW_UP",
+  "NBE_EXAM_REQUEST",
+  "NBE_SUBMISSION_PACK",
+]);
+
+export function isAuditWorkItemModule(moduleName: string | null | undefined): boolean {
+  return AUDIT_WORK_ITEM_MODULES.has((moduleName || "").trim().toLowerCase());
+}
+
+export function isAuditEvidenceEntity(entityType: string | null | undefined): boolean {
+  return AUDIT_EVIDENCE_ENTITY_TYPES.has((entityType || "").trim().toUpperCase());
+}
+
+export function getRolePermissions(role: GrcRole): RolePermissions {
+  if (role === "GRC_ADMIN") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: true,
+      canEditNonAuditGrc: true,
+      canManageUsersAndConfig: true,
+      editableWorkItemModules: "ALL",
+    };
+  }
+  if (role === "INTERNAL_AUDITOR") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: true,
+      canEditNonAuditGrc: false,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Internal Audit", "NBE Audit"],
+    };
+  }
+  return {
+    canViewExecutiveDashboard: true,
+    canEditAudit: false,
+    canEditNonAuditGrc: false,
+    canManageUsersAndConfig: false,
+    editableWorkItemModules: [],
+  };
+}
+
+export function getRoleLabel(role: GrcRole): string {
+  if (role === "GRC_ADMIN") return "GRC Administrator";
+  if (role === "INTERNAL_AUDITOR") return "Internal Auditor";
+  return "Executive Viewer";
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const [, salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  const actualBuf = crypto.scryptSync(password, salt, 64);
+  const expectedBuf = Buffer.from(expectedHex, "hex");
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export function toPublicUser(u: UserAccountRecord): PublicUserAccount {
+  return {
+    id: u.id,
+    username: u.username,
+    displayName: u.displayName,
+    email: u.email,
+    department: u.department,
+    role: u.role,
+    enabled: u.enabled,
+    locked: u.locked,
+    createdAt: u.createdAt,
+    lastLoginAt: u.lastLoginAt,
+  };
+}
+
+function syncEnvUsers(store: GrcStore) {
+  const envAdminPass = process.env.GRC_ADMIN_PASSWORD?.trim();
+  const envAuditorPass = process.env.GRC_AUDITOR_PASSWORD?.trim();
+  const now = new Date().toISOString();
+
+  if (envAdminPass) {
+    const existing = store.users.find((u) => u.username.toLowerCase() === "admin");
+    if (!existing) {
+      store.users.push({
+        id: ++store.nextId,
+        username: "admin",
+        displayName: "GRC System Administrator",
+        email: "grc-admin@hijrabank.et",
+        department: "Enterprise GRC Administration",
+        role: "GRC_ADMIN",
+        passwordHash: hashPassword(envAdminPass),
+        enabled: true,
+        locked: false,
+        createdAt: now,
+        lastLoginAt: null,
+      });
+    } else if (!verifyPassword(envAdminPass, existing.passwordHash)) {
+      existing.passwordHash = hashPassword(envAdminPass);
+      existing.role = "GRC_ADMIN";
+      existing.enabled = true;
+      existing.locked = false;
+    }
+  }
+
+  if (envAuditorPass) {
+    const existing = store.users.find((u) => u.username.toLowerCase() === "auditor");
+    if (!existing) {
+      store.users.push({
+        id: ++store.nextId,
+        username: "auditor",
+        displayName: "Senior Internal Auditor",
+        email: "internal-audit@hijrabank.et",
+        department: "Internal Audit",
+        role: "INTERNAL_AUDITOR",
+        passwordHash: hashPassword(envAuditorPass),
+        enabled: true,
+        locked: false,
+        createdAt: now,
+        lastLoginAt: null,
+      });
+    } else if (!verifyPassword(envAuditorPass, existing.passwordHash)) {
+      existing.passwordHash = hashPassword(envAuditorPass);
+    }
+  }
+}
+
+export function isSetupRequired(): boolean {
+  const store = getStore();
+  if (process.env.GRC_ADMIN_PASSWORD?.trim()) return false;
+  return store.users.length === 0;
+}
+
+export function bootstrapWorkspaceAccounts(input: {
+  adminUsername: string;
+  adminPassword: string;
+  adminDisplayName?: string;
+  auditorUsername?: string;
+  auditorPassword?: string;
+  auditorDisplayName?: string;
+}): { admin: UserAccountRecord; auditor?: UserAccountRecord } {
+  const store = getStore();
+  if (store.users.length > 0 || process.env.GRC_ADMIN_PASSWORD?.trim()) {
+    throw new Error("Workspace security is already initialized");
+  }
+  const now = new Date().toISOString();
+  const cleanAdminUser = input.adminUsername.trim();
+  const admin: UserAccountRecord = {
+    id: nextId(),
+    username: cleanAdminUser,
+    displayName: input.adminDisplayName?.trim() || "GRC Administrator",
+    email: `${cleanAdminUser.toLowerCase()}@hijrabank.et`,
+    department: "Enterprise GRC Administration",
+    role: "GRC_ADMIN",
+    passwordHash: hashPassword(input.adminPassword),
+    enabled: true,
+    locked: false,
+    createdAt: now,
+    lastLoginAt: now,
+  };
+  store.users.push(admin);
+
+  let auditor: UserAccountRecord | undefined;
+  const cleanAuditorUser = input.auditorUsername?.trim();
+  if (cleanAuditorUser && input.auditorPassword) {
+    if (cleanAuditorUser.toLowerCase() !== cleanAdminUser.toLowerCase()) {
+      auditor = {
+        id: nextId(),
+        username: cleanAuditorUser,
+        displayName: input.auditorDisplayName?.trim() || "Internal Auditor",
+        email: `${cleanAuditorUser.toLowerCase()}@hijrabank.et`,
+        department: "Internal Audit",
+        role: "INTERNAL_AUDITOR",
+        passwordHash: hashPassword(input.auditorPassword),
+        enabled: true,
+        locked: false,
+        createdAt: now,
+        lastLoginAt: null,
+      };
+      store.users.push(auditor);
+    }
+  }
+
+  return { admin, auditor };
+}
+
+export function authenticateUserCredentials(
+  username: string,
+  password: string
+): { ok: true; user: UserAccountRecord } | { ok: false; status: number; message: string } {
+  const store = getStore();
+  const clean = username.trim().toLowerCase();
+  const user = store.users.find((u) => u.username.toLowerCase() === clean);
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    return { ok: false, status: 401, message: "Invalid username or password" };
+  }
+  if (!user.enabled) {
+    return { ok: false, status: 403, message: "Account is disabled by GRC Administrator" };
+  }
+  if (user.locked) {
+    return { ok: false, status: 403, message: "Account is locked. Contact GRC Administrator." };
+  }
+  user.lastLoginAt = new Date().toISOString();
+  return { ok: true, user };
+}
+
+export function formatRiskScoreLabel(likelihood: number | null, impact: number | null): string {
+  const l = Math.min(5, Math.max(1, Math.round(likelihood ?? 3)));
+  const i = Math.min(5, Math.max(1, Math.round(impact ?? 3)));
+  const score = l * i;
+  const band = score >= 17 ? "Critical" : score >= 10 ? "High" : score >= 5 ? "Moderate" : "Low";
+  return `L${l}×I${i} (${score} · ${band})`;
+}
+
+export function resolveAuditActorRole(
+  entry: Pick<RiskAuditLogRecord, "changed_by" | "actor_role">
+): GrcRole {
+  if (entry.actor_role) return entry.actor_role;
+  const store = getStore();
+  const matched = store.users.find(
+    (u) => u.username.toLowerCase() === (entry.changed_by || "").trim().toLowerCase()
+  );
+  if (matched) return matched.role;
+  if (/audit|auditor/i.test(entry.changed_by || "")) return "INTERNAL_AUDITOR";
+  return "GRC_ADMIN";
+}
+
+export function appendRiskAuditLog(entry: Omit<RiskAuditLogRecord, "id" | "created_at">): RiskAuditLogRecord {
+  const store = getStore();
+  const record: RiskAuditLogRecord = {
+    id: nextId(),
+    created_at: new Date().toISOString(),
+    ...entry,
+    actor_role: entry.actor_role || resolveAuditActorRole({ changed_by: entry.changed_by }),
+  };
+  store.riskAuditLogs.unshift(record);
+  return record;
+}
+
+export function issueTokens(user: UserAccountRecord) {
   const store = getStore();
   const accessToken = crypto.randomBytes(32).toString("base64url");
   const refreshToken = crypto.randomBytes(48).toString("base64url");
   const now = Date.now();
   store.accessTokens.set(accessToken, {
-    username,
+    userId: user.id,
+    username: user.username,
+    role: user.role,
     expiresAt: now + 60 * 60 * 1000,
   });
   store.refreshSessions.set(refreshToken, {
-    username,
+    userId: user.id,
+    username: user.username,
+    role: user.role,
     expiresAt: now + 7 * 24 * 60 * 60 * 1000,
     revoked: false,
   });
-  return { accessToken, refreshToken, username };
+  return {
+    accessToken,
+    refreshToken,
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    permissions: getRolePermissions(user.role),
+  };
 }
 
-export function authenticate(req: NextRequest): string | NextResponse {
+export const AUTH_COOKIE_NAME = "grc360_access";
+
+export function extractBearerOrCookieToken(req: NextRequest): {
+  token: string;
+  viaCookie: boolean;
+} {
   const header = req.headers.get("authorization") || "";
-  if (!header.startsWith("Bearer ")) {
+  if (header.startsWith("Bearer ")) {
+    return { token: header.slice(7).trim(), viaCookie: false };
+  }
+  const cookieToken = req.cookies.get(AUTH_COOKIE_NAME)?.value?.trim() || "";
+  return { token: cookieToken, viaCookie: Boolean(cookieToken) };
+}
+
+export function authenticateSession(req: NextRequest): AuthSession | NextResponse {
+  const { token, viaCookie } = extractBearerOrCookieToken(req);
+  if (!token) {
     return NextResponse.json(
       { error: "unauthorized", message: "Authentication required" },
       { status: 401 }
     );
   }
-  const token = header.slice(7).trim();
-  const session = getStore().accessTokens.get(token);
+  if (viaCookie && !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase())) {
+    const origin = req.headers.get("origin");
+    const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+    if (origin && host) {
+      try {
+        if (new URL(origin).host !== host) {
+          return NextResponse.json(
+            { error: "forbidden", message: "Cross-origin state-changing request rejected" },
+            { status: 403 }
+          );
+        }
+      } catch {
+        return NextResponse.json(
+          { error: "forbidden", message: "Invalid request origin" },
+          { status: 403 }
+        );
+      }
+    }
+  }
+  const store = getStore();
+  const session = store.accessTokens.get(token);
   if (!session || session.expiresAt < Date.now()) {
     return NextResponse.json(
       { error: "unauthorized", message: "Invalid or expired token" },
       { status: 401 }
     );
   }
+  const user = store.users.find((u) => u.id === session.userId);
+  if (!user || !user.enabled || user.locked) {
+    store.accessTokens.delete(token);
+    return NextResponse.json(
+      { error: "unauthorized", message: "Account disabled, locked, or missing" },
+      { status: 401 }
+    );
+  }
+  return {
+    userId: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    permissions: getRolePermissions(user.role),
+  };
+}
+
+export function authenticate(req: NextRequest): string | NextResponse {
+  const session = authenticateSession(req);
+  if (session instanceof NextResponse) return session;
   return session.username;
+}
+
+export function requireRoles(
+  req: NextRequest,
+  allowedRoles: GrcRole[],
+  deniedMessage?: string
+): AuthSession | NextResponse {
+  const session = authenticateSession(req);
+  if (session instanceof NextResponse) return session;
+  if (!allowedRoles.includes(session.role)) {
+    return NextResponse.json(
+      {
+        error: "forbidden",
+        message:
+          deniedMessage ||
+          `Access denied for role ${getRoleLabel(session.role)}. Required role: ${allowedRoles.join(" or ")}.`,
+      },
+      { status: 403 }
+    );
+  }
+  return session;
 }
 
 export function nextId(): number {

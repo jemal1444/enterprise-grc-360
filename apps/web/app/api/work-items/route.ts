@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, getStore, nextId } from "@/lib/grc-store";
+import {
+  authenticate,
+  getStore,
+  isAuditWorkItemModule,
+  nextId,
+  requireRoles,
+} from "@/lib/grc-store";
 
 export async function GET(req: NextRequest) {
   const auth = authenticate(req);
@@ -13,8 +19,12 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = authenticate(req);
-  if (auth instanceof NextResponse) return auth;
+  const session = requireRoles(
+    req,
+    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
+    "Executive Viewers have read-only access and cannot create work items."
+  );
+  if (session instanceof NextResponse) return session;
   try {
     const body = await req.json();
     const title = typeof body?.title === "string" ? body.title.trim() : "";
@@ -23,6 +33,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "bad_request", message: "module and title are required" },
         { status: 400 }
+      );
+    }
+    if (session.role === "INTERNAL_AUDITOR" && !isAuditWorkItemModule(mod)) {
+      return NextResponse.json(
+        {
+          error: "forbidden",
+          message:
+            "Internal Auditors can only create work items under Internal Audit or NBE Audit.",
+        },
+        { status: 403 }
       );
     }
     const item = {

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
@@ -6,6 +7,7 @@ import {
   ArrowUpRight,
   BarChart3,
   Bell,
+  BookOpenCheck,
   Building2,
   CalendarDays,
   CheckCircle2,
@@ -15,10 +17,12 @@ import {
   Clock3,
   Database,
   Download,
+  Eye,
   FileCheck2,
   FileText,
   Filter,
   Globe2,
+  KeyRound,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -31,19 +35,43 @@ import {
   Scale,
   Search,
   Settings,
-  ShieldAlert,
   ShieldCheck,
-  Target,
   Users,
   X,
 } from "lucide-react";
 import AnalyticsCharts, { AnalyticsFilter } from "@/components/AnalyticsCharts";
 import AuditReportModal from "@/components/AuditReportModal";
 import EnterpriseRiskMatrix from "@/components/EnterpriseRiskMatrix";
+import ExecutiveGrcDashboard, {
+  type DashboardFilters,
+  type ExecutiveDashboardData,
+} from "@/components/ExecutiveGrcDashboard";
+import IfbGrcCatalog from "@/components/IfbGrcCatalog";
 import InternalAuditWorkspace, { InternalAuditView } from "@/components/InternalAuditWorkspace";
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
+import UserRoleAdminPanel from "@/components/UserRoleAdminPanel";
+import {
+  clearClientSession,
+  loadClientSession,
+  saveClientSession,
+} from "@/lib/client-session";
+import type { GrcRole, RolePermissions } from "@/lib/grc-store";
 
 const API = process.env.NEXT_PUBLIC_API_BASE_URL || "/api";
+
+const DEFAULT_VIEWER_PERMISSIONS: RolePermissions = {
+  canViewExecutiveDashboard: true,
+  canEditAudit: false,
+  canEditNonAuditGrc: false,
+  canManageUsersAndConfig: false,
+  editableWorkItemModules: [],
+};
+
+function formatRoleLabel(role: GrcRole): string {
+  if (role === "GRC_ADMIN") return "GRC Administrator";
+  if (role === "INTERNAL_AUDITOR") return "Internal Auditor";
+  return "Executive Viewer";
+}
 
 const modules: [string, string, string][] = [
   ["Governance", "Policies, approvals and RACI", "#7257d5"],
@@ -108,9 +136,25 @@ export default function Home() {
   const [token, setToken] = useState("");
   const [refresh, setRefresh] = useState("");
   const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [role, setRole] = useState<GrcRole>("EXECUTIVE_VIEWER");
+  const [permissions, setPermissions] = useState<RolePermissions>(DEFAULT_VIEWER_PERMISSIONS);
   const [password, setPassword] = useState("");
   const [logged, setLogged] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [setupRequired, setSetupRequired] = useState(false);
   const [error, setError] = useState("");
+
+  // First-run security initialization state
+  const [adminUsername, setAdminUsername] = useState("admin");
+  const [adminDisplayName, setAdminDisplayName] = useState("Chief GRC Administrator");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [createAuditorToo, setCreateAuditorToo] = useState(true);
+  const [auditorUsername, setAuditorUsername] = useState("auditor");
+  const [auditorDisplayName, setAuditorDisplayName] = useState("Senior Internal Auditor");
+  const [auditorPassword, setAuditorPassword] = useState("");
+  const [bootstrapping, setBootstrapping] = useState(false);
+
   const [items, setItems] = useState<Item[]>([]);
   const [summary, setSummary] = useState<Summary>({ workItems: 0, open: 0, inProgress: 0, closed: 0 });
   const [active, setActive] = useState("Overview");
@@ -128,9 +172,216 @@ export default function Home() {
   const [analyticsStatus, setAnalyticsStatus] = useState("ALL");
   const [analyticsFilter, setAnalyticsFilter] = useState<AnalyticsFilter>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [dashboardData, setDashboardData] = useState<ExecutiveDashboardData | null>(null);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [dashboardFilters, setDashboardFilters] = useState<DashboardFilters>({
+    year: "2026",
+    category: "ALL",
+    department: "ALL",
+    status: "ALL",
+  });
 
-  const isInternalAuditView = INTERNAL_AUDIT_VIEWS.some((v) => v.key === active);
-  const isNbeAuditView = NBE_AUDIT_VIEWS.some((v) => v.key === active);
+  const applySessionState = useCallback(
+    (session: {
+      accessToken: string;
+      refreshToken?: string;
+      username: string;
+      displayName?: string;
+      role: GrcRole;
+      permissions: RolePermissions;
+    }) => {
+      const nextSession = {
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken || "",
+        username: session.username,
+        displayName: session.displayName || session.username,
+        role: session.role,
+        permissions: session.permissions,
+      };
+      saveClientSession(nextSession);
+      setToken(nextSession.accessToken);
+      setRefresh(nextSession.refreshToken);
+      setUsername(nextSession.username);
+      setDisplayName(nextSession.displayName || nextSession.username);
+      setRole(nextSession.role);
+      setPermissions(nextSession.permissions);
+      setSetupRequired(false);
+      setLogged(true);
+      if (nextSession.permissions.editableWorkItemModules === "ALL") {
+        setModule("Enterprise Risk");
+      } else if (nextSession.permissions.editableWorkItemModules.length > 0) {
+        setModule(nextSession.permissions.editableWorkItemModules[0]);
+      }
+    },
+    []
+  );
+
+  const effectiveActive =
+    !permissions.canManageUsersAndConfig &&
+    (active === "User & Role Management" || active === "Configuration")
+      ? "Overview"
+      : active;
+
+  const isInternalAuditView = INTERNAL_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
+  const isNbeAuditView = NBE_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
+  const canCreateAnyWorkItem = permissions.canEditNonAuditGrc || permissions.canEditAudit;
+
+  const allowedWorkItemModules = useMemo(() => {
+    if (permissions.editableWorkItemModules === "ALL") {
+      return [...modules.map(([n]) => n), "NBE Audit"];
+    }
+    return permissions.editableWorkItemModules;
+  }, [permissions.editableWorkItemModules]);
+
+  const openWorkItemModal = useCallback(() => {
+    if (!canCreateAnyWorkItem) return;
+    if (allowedWorkItemModules.length > 0 && !allowedWorkItemModules.includes(module)) {
+      setModule(allowedWorkItemModules[0]);
+    }
+    setShow(true);
+  }, [canCreateAnyWorkItem, allowedWorkItemModules, module]);
+
+  useEffect(() => {
+    let mounted = true;
+    const id = setTimeout(async () => {
+      try {
+        const statusRes = await fetch(`${API}/auth/setup-status`, {
+          credentials: "same-origin",
+        });
+        const statusData = statusRes.ok ? await statusRes.json().catch(() => null) : null;
+        if (statusData?.setupRequired) {
+          clearClientSession();
+          if (mounted) {
+            setSetupRequired(true);
+            setLogged(false);
+            setCheckingSession(false);
+          }
+          return;
+        }
+
+        const saved = loadClientSession();
+        const meHeaders: HeadersInit = saved?.accessToken
+          ? { Authorization: `Bearer ${saved.accessToken}` }
+          : {};
+        const meRes = await fetch(`${API}/auth/me`, {
+          headers: meHeaders,
+          credentials: "same-origin",
+        });
+
+        if (meRes.ok && mounted) {
+          const meData = await meRes.json();
+          applySessionState({
+            accessToken: meData.accessToken || saved?.accessToken || "",
+            refreshToken: saved?.refreshToken || "",
+            username: meData.username,
+            displayName: meData.displayName,
+            role: meData.role,
+            permissions: meData.permissions,
+          });
+          return;
+        }
+
+        const refreshRes = await fetch(`${API}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(saved?.refreshToken ? { refreshToken: saved.refreshToken } : {}),
+        });
+        if (refreshRes.ok && mounted) {
+          const refData = await refreshRes.json();
+          applySessionState({
+            accessToken: refData.accessToken,
+            refreshToken: refData.refreshToken,
+            username: refData.username,
+            displayName: refData.displayName,
+            role: refData.role,
+            permissions: refData.permissions,
+          });
+        } else {
+          clearClientSession();
+        }
+      } catch {
+        clearClientSession();
+      } finally {
+        if (mounted) setCheckingSession(false);
+      }
+    }, 0);
+    return () => {
+      mounted = false;
+      clearTimeout(id);
+    };
+  }, [applySessionState]);
+
+  async function bootstrapSecurity(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    if (adminUsername.trim().length < 3) {
+      setError("Admin username must be at least 3 characters.");
+      return;
+    }
+    if (adminPassword.length < 6) {
+      setError("Admin password must be at least 6 characters.");
+      return;
+    }
+    if (createAuditorToo) {
+      if (auditorUsername.trim().length < 3) {
+        setError("Internal Auditor username must be at least 3 characters.");
+        return;
+      }
+      if (auditorUsername.trim().toLowerCase() === adminUsername.trim().toLowerCase()) {
+        setError("Internal Auditor username must be different from the Admin username.");
+        return;
+      }
+      if (auditorPassword.length < 6) {
+        setError("Internal Auditor password must be at least 6 characters.");
+        return;
+      }
+    }
+
+    setBootstrapping(true);
+    try {
+      const res = await fetch(`${API}/auth/bootstrap`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          adminUsername: adminUsername.trim(),
+          adminDisplayName: adminDisplayName.trim(),
+          adminPassword,
+          ...(createAuditorToo
+            ? {
+                auditorUsername: auditorUsername.trim(),
+                auditorDisplayName: auditorDisplayName.trim(),
+                auditorPassword,
+              }
+            : {}),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.message || "Failed to initialize workspace security.");
+      }
+      applySessionState({
+        accessToken: data.accessToken,
+        refreshToken: data.refreshToken,
+        username: data.username,
+        displayName: data.displayName,
+        role: data.role,
+        permissions: data.permissions,
+      });
+      setAdminPassword("");
+      setAuditorPassword("");
+      setToast(
+        data.auditorCreated
+          ? "Workspace initialized with Admin and Internal Auditor accounts."
+          : "Workspace initialized with Admin account."
+      );
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBootstrapping(false);
+    }
+  }
 
   async function login(e: React.FormEvent) {
     e.preventDefault();
@@ -156,14 +407,23 @@ export default function Home() {
             }
             if (!r.ok) {
               const errBody = await r.json().catch(() => null);
+              if (r.status === 409 && errBody?.error === "setup_required") {
+                setSetupRequired(true);
+              }
               throw new Error(
                 errBody?.message || "Login failed. Check credentials or account status."
               );
             }
             const d = await r.json();
-            setToken(d.accessToken);
-            setRefresh(d.refreshToken);
-            setLogged(true);
+            applySessionState({
+              accessToken: d.accessToken,
+              refreshToken: d.refreshToken,
+              username: d.username || username.trim(),
+              displayName: d.displayName || d.username || username.trim(),
+              role: d.role,
+              permissions: d.permissions,
+            });
+            setActive("Overview");
             setPassword("");
             return;
           } catch (err) {
@@ -190,15 +450,27 @@ export default function Home() {
   }
 
   const load = useCallback(async () => {
-    if (!token) return;
+    if (!logged) return;
+    setDashboardLoading(true);
+    const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
     try {
+      const qs = new URLSearchParams({
+        year: dashboardFilters.year,
+        category: dashboardFilters.category,
+        department: dashboardFilters.department,
+        status: dashboardFilters.status,
+      }).toString();
       const [a, b] = await Promise.all([
-        fetch(API + "/work-items", { headers: { Authorization: "Bearer " + token } }),
-        fetch(API + "/dashboard/executive", { headers: { Authorization: "Bearer " + token } }),
+        fetch(API + "/work-items", { headers, credentials: "same-origin" }),
+        fetch(`${API}/dashboard/executive?${qs}`, {
+          headers,
+          credentials: "same-origin",
+        }),
       ]);
       if (a.ok) setItems(await a.json());
       if (b.ok) {
-        const s = await b.json();
+        const s = (await b.json()) as ExecutiveDashboardData;
+        setDashboardData(s);
         setSummary({
           workItems: s.workItems || 0,
           open: s.open || 0,
@@ -208,8 +480,10 @@ export default function Home() {
       }
     } catch {
       setToast("Unable to reach the GRC API");
+    } finally {
+      setDashboardLoading(false);
     }
-  }, [token]);
+  }, [logged, token, dashboardFilters]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -219,20 +493,26 @@ export default function Home() {
   }, [load]);
 
   useEffect(() => {
-    if (token && active === "IT Infrastructure Assessment") {
-      fetch(API + "/infrastructure/domains", { headers: { Authorization: "Bearer " + token } })
+    if (logged && effectiveActive === "IT Infrastructure Assessment") {
+      const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+      fetch(API + "/infrastructure/domains", { headers, credentials: "same-origin" })
         .then((r) => (r.ok ? r.json() : []))
         .then(setInfraDomains)
         .catch(() => setInfraDomains([]));
     }
-  }, [token, active]);
+  }, [logged, token, effectiveActive]);
 
   async function create() {
+    if (!canCreateAnyWorkItem) return;
     setBusy(true);
     try {
       const r = await fetch(API + "/work-items", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: "same-origin",
         body: JSON.stringify({
           module,
           title,
@@ -242,7 +522,10 @@ export default function Home() {
           description: "Created in GRC 360",
         }),
       });
-      if (!r.ok) throw new Error("Could not create work item");
+      if (!r.ok) {
+        const errBody = await r.json().catch(() => null);
+        throw new Error(errBody?.message || "Could not create work item");
+      }
       setShow(false);
       setTitle("");
       setToast("Work item created");
@@ -258,22 +541,40 @@ export default function Home() {
     try {
       await fetch(API + "/auth/logout", {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: "same-origin",
         body: JSON.stringify({ refreshToken: refresh }),
       });
     } finally {
+      clearClientSession();
       setToken("");
       setRefresh("");
+      setUsername("");
+      setDisplayName("");
+      setRole("EXECUTIVE_VIEWER");
+      setPermissions(DEFAULT_VIEWER_PERMISSIONS);
       setLogged(false);
+      setActive("Overview");
       setItems([]);
+      setDashboardData(null);
       setSummary({ workItems: 0, open: 0, inProgress: 0, closed: 0 });
+      try {
+        const res = await fetch(`${API}/auth/setup-status`, { credentials: "same-origin" });
+        const d = res.ok ? await res.json().catch(() => null) : null;
+        if (d) setSetupRequired(Boolean(d.setupRequired));
+      } catch {
+        // ignore status check error
+      }
     }
   }
 
   const filtered = useMemo(
     () =>
       items.filter((i) => {
-        if (active === "Dashboards & Analytics") {
+        if (effectiveActive === "Dashboards & Analytics") {
           if (analyticsStatus !== "ALL" && (i.status || "OPEN").toUpperCase() !== analyticsStatus) {
             return false;
           }
@@ -298,18 +599,153 @@ export default function Home() {
             }
           }
         } else if (
-          active !== "Overview" &&
-          active !== "Workflow Center" &&
-          !i.module.toLowerCase().includes(active.toLowerCase().split(" ")[0])
+          effectiveActive !== "Overview" &&
+          effectiveActive !== "Workflow Center" &&
+          !i.module.toLowerCase().includes(effectiveActive.toLowerCase().split(" ")[0])
         ) {
           return false;
         }
         return `${i.title} ${i.module} ${i.owner || ""}`.toLowerCase().includes(query.toLowerCase());
       }),
-    [items, active, query, analyticsStatus, analyticsFilter]
+    [items, effectiveActive, query, analyticsStatus, analyticsFilter]
   );
 
   const pct = summary.workItems ? Math.round((summary.closed / summary.workItems) * 100) : 0;
+
+  if (checkingSession) {
+    return (
+      <div className="login">
+        <div style={{ alignSelf: "center", justifySelf: "center", color: "#53667d", fontSize: 13 }}>
+          Verifying workspace security session...
+        </div>
+        <div className="login-decoration">
+          <div className="orb orb1" />
+          <div className="orb orb2" />
+          <div className="login-copy">
+            <b>Govern with confidence.</b>
+            <span>Measure risk. Prove control. Improve continuously.</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!logged && setupRequired) {
+    return (
+      <div className="login">
+        <form onSubmit={bootstrapSecurity} className="setup-form">
+          <div className="login-mark">
+            <KeyRound size={30} />
+          </div>
+          <div className="eyebrow">FIRST-RUN SECURITY INITIALIZATION</div>
+          <h1>
+            GRC <span>360</span>
+          </h1>
+          <p>
+            Configure your primary <b>GRC Administrator</b> and optional <b>Internal Auditor</b>{" "}
+            accounts to activate role-based access control.
+          </p>
+
+          <div className="setup-section">
+            <div className="setup-section-title">1. Primary GRC Administrator (Full Access)</div>
+            <div className="setup-two-col">
+              <label>
+                Admin Username
+                <input
+                  value={adminUsername}
+                  onChange={(e) => setAdminUsername(e.target.value)}
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label>
+                Display Name
+                <input
+                  value={adminDisplayName}
+                  onChange={(e) => setAdminDisplayName(e.target.value)}
+                />
+              </label>
+            </div>
+            <label>
+              Admin Password (min 6 characters)
+              <input
+                type="password"
+                value={adminPassword}
+                onChange={(e) => setAdminPassword(e.target.value)}
+                autoComplete="new-password"
+                placeholder="Choose a strong administrator password"
+                required
+              />
+            </label>
+          </div>
+
+          <div className="setup-section">
+            <label className="setup-checkbox-row">
+              <input
+                type="checkbox"
+                checked={createAuditorToo}
+                onChange={(e) => setCreateAuditorToo(e.target.checked)}
+              />
+              <span>2. Also provision an Internal Auditor account (Audit &amp; NBE edit only)</span>
+            </label>
+            {createAuditorToo && (
+              <>
+                <div className="setup-two-col">
+                  <label>
+                    Auditor Username
+                    <input
+                      value={auditorUsername}
+                      onChange={(e) => setAuditorUsername(e.target.value)}
+                      required
+                    />
+                  </label>
+                  <label>
+                    Display Name
+                    <input
+                      value={auditorDisplayName}
+                      onChange={(e) => setAuditorDisplayName(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <label>
+                  Auditor Password (min 6 characters)
+                  <input
+                    type="password"
+                    value={auditorPassword}
+                    onChange={(e) => setAuditorPassword(e.target.value)}
+                    autoComplete="new-password"
+                    placeholder="Choose a strong auditor password"
+                    required
+                  />
+                </label>
+              </>
+            )}
+          </div>
+
+          {error && <div className="error">{error}</div>}
+          <button className="primary full" disabled={bootstrapping}>
+            {bootstrapping ? "Initializing accounts..." : "Initialize workspace security"}{" "}
+            <ArrowUpRight size={16} />
+          </button>
+          <small>
+            Passwords are encrypted with salted scrypt hashing. Additional users can be added later
+            in User &amp; Role Management.
+          </small>
+        </form>
+        <div className="login-decoration">
+          <div className="orb orb1" />
+          <div className="orb orb2" />
+          <div className="login-copy">
+            <b>Role-scoped bank assurance.</b>
+            <span>
+              Executive visibility for leadership. Independent audit independence for Internal
+              Audit. Full governance control for GRC Administrators.
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (!logged) {
     return (
@@ -349,7 +785,8 @@ export default function Home() {
             {loggingIn ? "Signing in..." : "Sign in securely"} <ArrowUpRight size={16} />
           </button>
           <small>
-            Preview workspace: enter any non-empty username &amp; password (e.g., admin / admin123).
+            Sign in with your assigned Hijra Bank GRC username and password. Contact your GRC
+            Administrator for role access or password resets.
           </small>
         </form>
         <div className="login-decoration">
@@ -363,6 +800,15 @@ export default function Home() {
       </div>
     );
   }
+
+  const avatarInitials = (displayName || username).slice(0, 2).toUpperCase();
+  const isReadOnlyNonAuditView =
+    !permissions.canEditNonAuditGrc &&
+    !isInternalAuditView &&
+    !isNbeAuditView &&
+    effectiveActive !== "Overview" &&
+    effectiveActive !== "User & Role Management" &&
+    effectiveActive !== "Configuration";
 
   return (
     <main className="shell">
@@ -388,16 +834,24 @@ export default function Home() {
 
         <div className="navlabel">WORKSPACE</div>
         <button
-          className={active === "Overview" ? "nav active" : "nav"}
+          className={effectiveActive === "Overview" ? "nav active" : "nav"}
           onClick={() => {
             setActive("Overview");
             setMobileNav(false);
           }}
         >
-          <LayoutDashboard /> Executive Overview
+          <LayoutDashboard /> Executive Dashboard
         </button>
+        <Link
+          href="/grc-catalog"
+          className="nav"
+          style={{ textDecoration: "none" }}
+          onClick={() => setMobileNav(false)}
+        >
+          <BookOpenCheck /> IFB Control Catalog
+        </Link>
         <button
-          className={active === "Workflow Center" ? "nav active" : "nav"}
+          className={effectiveActive === "Workflow Center" ? "nav active" : "nav"}
           onClick={() => {
             setActive("Workflow Center");
             setMobileNav(false);
@@ -410,7 +864,7 @@ export default function Home() {
         {INTERNAL_AUDIT_VIEWS.map(({ key, icon: Icon }) => (
           <button
             key={key}
-            className={active === key ? "nav active" : "nav"}
+            className={effectiveActive === key ? "nav active" : "nav"}
             onClick={() => {
               setActive(key);
               setMobileNav(false);
@@ -424,7 +878,7 @@ export default function Home() {
         {NBE_AUDIT_VIEWS.map(({ key, icon: Icon }) => (
           <button
             key={key}
-            className={active === key ? "nav active" : "nav"}
+            className={effectiveActive === key ? "nav active" : "nav"}
             onClick={() => {
               setActive(key);
               setMobileNav(false);
@@ -441,7 +895,7 @@ export default function Home() {
           return (
             <button
               key={n}
-              className={active === n ? "nav active" : "nav"}
+              className={effectiveActive === n ? "nav active" : "nav"}
               onClick={() => {
                 setActive(n);
                 setMobileNav(false);
@@ -453,42 +907,52 @@ export default function Home() {
           );
         })}
 
-        <div className="navlabel navlabel-bottom">ADMINISTRATION</div>
-        <button
-          className={active === "User & Role Management" ? "nav active" : "nav"}
-          onClick={() => {
-            setActive("User & Role Management");
-            setMobileNav(false);
-          }}
-        >
-          <Users /> User &amp; Role Management
-        </button>
-        <button
-          className={active === "Configuration" ? "nav active" : "nav"}
-          onClick={() => {
-            setActive("Configuration");
-            setMobileNav(false);
-          }}
-        >
-          <Settings /> Configuration
-        </button>
+        {permissions.canManageUsersAndConfig && (
+          <>
+            <div className="navlabel navlabel-bottom">ADMINISTRATION</div>
+            <button
+              className={effectiveActive === "User & Role Management" ? "nav active" : "nav"}
+              onClick={() => {
+                setActive("User & Role Management");
+                setMobileNav(false);
+              }}
+            >
+              <Users /> User &amp; Role Management
+            </button>
+            <button
+              className={effectiveActive === "Configuration" ? "nav active" : "nav"}
+              onClick={() => {
+                setActive("Configuration");
+                setMobileNav(false);
+              }}
+            >
+              <Settings /> Configuration
+            </button>
+          </>
+        )}
 
         <div className="navbottom">
           <div className="support-card">
             <div className="support-icon">
               <ShieldCheck size={17} />
             </div>
-            <b>Assurance, always on</b>
-            <small>Connected risk and audit operations</small>
+            <b>{formatRoleLabel(role)}</b>
+            <small>
+              {role === "GRC_ADMIN"
+                ? "Full enterprise GRC & admin rights"
+                : role === "INTERNAL_AUDITOR"
+                ? "Audit edit · Non-audit GRC read-only"
+                : "Read-only executive dashboard"}
+            </small>
           </div>
           <button className="nav" onClick={logout}>
             <LogOut /> Sign out
           </button>
           <div className="profile">
-            <div className="avatar">{username.slice(0, 2).toUpperCase()}</div>
+            <div className="avatar">{avatarInitials}</div>
             <div>
-              <b>{username}</b>
-              <small>GRC user</small>
+              <b>{displayName || username}</b>
+              <small>{formatRoleLabel(role)}</small>
             </div>
           </div>
         </div>
@@ -500,11 +964,30 @@ export default function Home() {
             <button className="hamburger" onClick={() => setMobileNav(true)}>
               <Menu />
             </button>
-            <span>{isInternalAuditView ? "Internal Audit" : isNbeAuditView ? "NBE Audit" : "Workspace"}</span>
+            <span>
+              {isInternalAuditView
+                ? "Internal Audit"
+                : isNbeAuditView
+                ? "NBE Audit"
+                : effectiveActive === "User & Role Management" || effectiveActive === "Configuration"
+                ? "Administration"
+                : "Workspace"}
+            </span>
             <ChevronRight size={14} />
-            <b>{active}</b>
+            <b>{effectiveActive}</b>
           </div>
           <div className="headright">
+            <span
+              className={
+                role === "GRC_ADMIN"
+                  ? "rbac-role-badge admin"
+                  : role === "INTERNAL_AUDITOR"
+                  ? "rbac-role-badge auditor"
+                  : "rbac-role-badge viewer"
+              }
+            >
+              {formatRoleLabel(role)}
+            </span>
             <span className="secure">
               <i /> Secure session
             </span>
@@ -515,12 +998,12 @@ export default function Home() {
               <Bell size={18} />
               <i className="notification-dot" />
             </button>
-            <div className="avatar">{username.slice(0, 2).toUpperCase()}</div>
+            <div className="avatar">{avatarInitials}</div>
           </div>
         </header>
 
         <div className="page">
-          {!isInternalAuditView && !isNbeAuditView && (
+          {!isInternalAuditView && !isNbeAuditView && effectiveActive !== "Overview" && (
             <>
               <div className="welcome">
                 <div>
@@ -528,12 +1011,14 @@ export default function Home() {
                     GOVERNANCE <i /> RISK <i /> COMPLIANCE <i /> ASSURANCE
                   </div>
                   <h1>
-                    {active === "Overview" ? "Good day, " + username : active}
+                    {effectiveActive}
                     <span className="title-dot">.</span>
                   </h1>
                   <p>
-                    {active === "Overview"
-                      ? "Here is your enterprise risk and assurance position at a glance."
+                    {effectiveActive === "User & Role Management"
+                      ? "Provision users, assign least-privilege GRC roles, and control account status."
+                      : effectiveActive === "Configuration"
+                      ? "Review session security, role boundaries, and workspace governance policies."
                       : "Manage records, ownership, evidence and continuous improvement."}
                   </p>
                 </div>
@@ -541,100 +1026,101 @@ export default function Home() {
                   <button className="secondary" onClick={() => setReportOpen(true)}>
                     <Download size={16} /> Export report
                   </button>
-                  <button className="primary" onClick={() => setShow(true)}>
-                    <Plus size={16} /> New work item
-                  </button>
+                  {canCreateAnyWorkItem &&
+                    effectiveActive !== "User & Role Management" &&
+                    effectiveActive !== "Configuration" && (
+                      <button className="primary" onClick={openWorkItemModal}>
+                        <Plus size={16} />{" "}
+                        {permissions.canEditNonAuditGrc ? "New work item" : "New audit work item"}
+                      </button>
+                    )}
                 </div>
               </div>
 
-              {active === "Overview" && (
-                <div className="hero-strip">
-                  <div className="hero-text">
-                    <div className="hero-label">
-                      <ShieldCheck size={14} /> ENTERPRISE ASSURANCE
-                    </div>
-                    <h2>
-                      See risk clearly.
-                      <br />
-                      <em>Act with confidence.</em>
-                    </h2>
-                    <p>
-                      Bring policies, controls, audit findings and remediation into one accountable
-                      operating model.
-                    </p>
-                    <div className="hero-foot">
-                      <span>
-                        <CheckCircle2 size={14} /> Unified oversight
-                      </span>
-                      <span>
-                        <Activity size={14} /> Continuous monitoring
-                      </span>
-                    </div>
-                  </div>
-                  <div className="hero-art">
-                    <div className="hero-ring ring-a" />
-                    <div className="hero-ring ring-b" />
-                    <div className="hero-shield">
-                      <ShieldCheck size={62} />
-                    </div>
-                    <div className="floating-card fc-one">
-                      <span className="float-icon purple">
-                        <Target size={16} />
-                      </span>
-                      <div>
-                        <b>Risk visibility</b>
-                        <small>Enterprise-wide</small>
-                      </div>
-                    </div>
-                    <div className="floating-card fc-two">
-                      <span className="float-icon green">
-                        <FileCheck2 size={16} />
-                      </span>
-                      <div>
-                        <b>Control assurance</b>
-                        <small>Evidence-led</small>
-                      </div>
-                    </div>
-                  </div>
+              {isReadOnlyNonAuditView && (
+                <div className="rbac-readonly-banner">
+                  <Eye size={15} />
+                  <span>
+                    <b>Read-only assurance view:</b> Signed in as <b>{formatRoleLabel(role)}</b>.
+                    Non-audit GRC modules can be viewed for assurance context, while edits are
+                    restricted to <b>GRC Administrators</b>.
+                  </span>
                 </div>
               )}
 
-              <div className="stats">
-                <Stat
-                  icon={<Layers />}
-                  label="Work items"
-                  value={summary.workItems}
-                  tone="violet"
-                  note="All modules"
-                />
-                <Stat
-                  icon={<Clock3 />}
-                  label="Open actions"
-                  value={summary.open}
-                  tone="amber"
-                  note="Awaiting action"
-                />
-                <Stat
-                  icon={<Activity />}
-                  label="In progress"
-                  value={summary.inProgress}
-                  tone="blue"
-                  note="Being addressed"
-                />
-                <Stat
-                  icon={<CheckCircle2 />}
-                  label="Closed items"
-                  value={summary.closed}
-                  tone="green"
-                  note={`${pct}% of total items`}
-                />
-              </div>
+              {effectiveActive !== "User & Role Management" &&
+                effectiveActive !== "Configuration" && (
+                  <div className="stats">
+                    <Stat
+                      icon={<Layers />}
+                      label="Work items"
+                      value={summary.workItems}
+                      tone="violet"
+                      note="All modules"
+                    />
+                    <Stat
+                      icon={<Clock3 />}
+                      label="Open actions"
+                      value={summary.open}
+                      tone="amber"
+                      note="Awaiting action"
+                    />
+                    <Stat
+                      icon={<Activity />}
+                      label="In progress"
+                      value={summary.inProgress}
+                      tone="blue"
+                      note="Being addressed"
+                    />
+                    <Stat
+                      icon={<CheckCircle2 />}
+                      label="Closed items"
+                      value={summary.closed}
+                      tone="green"
+                      note={`${pct}% of total items`}
+                    />
+                  </div>
+                )}
             </>
           )}
 
-          {active === "Overview" && (
+          {effectiveActive === "Overview" && (
             <>
-              <div className="section-heading">
+              <div className="welcome" style={{ marginBottom: 14 }}>
+                <div>
+                  <div className="eyebrow">
+                    GOVERNANCE <i /> RISK <i /> COMPLIANCE <i /> ASSURANCE
+                  </div>
+                  <h1>
+                    Enterprise GRC Dashboard<span className="title-dot">.</span>
+                  </h1>
+                  <p>
+                    Real-time risk, compliance, control effectiveness, and IFB assurance posture.
+                  </p>
+                </div>
+                <div className="welcome-actions">
+                  <button className="secondary" onClick={() => setReportOpen(true)}>
+                    <Download size={16} /> Export report
+                  </button>
+                  {canCreateAnyWorkItem && (
+                    <button className="primary" onClick={openWorkItemModal}>
+                      <Plus size={16} />{" "}
+                      {permissions.canEditNonAuditGrc ? "New work item" : "New audit work item"}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <ExecutiveGrcDashboard
+                username={displayName || username}
+                data={dashboardData}
+                loading={dashboardLoading}
+                filters={dashboardFilters}
+                onFiltersChange={setDashboardFilters}
+                onNavigateModule={(mod) => setActive(mod)}
+              />
+
+              <div className="section-heading" style={{ marginTop: 6 }}>
                 <div>
                   <h2>GRC operating landscape</h2>
                   <p>Explore the connected capabilities across your assurance function.</p>
@@ -665,123 +1151,16 @@ export default function Home() {
                   );
                 })}
               </div>
-
-              <div className="insight-grid">
-                <div className="panel assurance-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h3>Work item health</h3>
-                      <p>Current portfolio status</p>
-                    </div>
-                    <span className="panel-icon">
-                      <BarChart3 size={17} />
-                    </span>
-                  </div>
-                  <div className="health-body">
-                    <div
-                      className="donut"
-                      style={{ "--progress": `${pct}%` } as React.CSSProperties}
-                    >
-                      <div>
-                        <strong>{pct}%</strong>
-                        <small>Closed</small>
-                      </div>
-                    </div>
-                    <div className="legend">
-                      <Legend color="#7b61d1" label="Open" value={summary.open} />
-                      <Legend color="#4c91d7" label="In progress" value={summary.inProgress} />
-                      <Legend color="#25a47e" label="Closed" value={summary.closed} />
-                    </div>
-                  </div>
-                  <div className="panel-foot">
-                    <span>Portfolio completion</span>
-                    <b>{pct}%</b>
-                  </div>
-                  <div className="progress">
-                    <i style={{ width: pct + "%" }} />
-                  </div>
-                </div>
-
-                <div className="panel priorities-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h3>Priority attention</h3>
-                      <p>High and critical work items</p>
-                    </div>
-                    <span className="panel-icon orange">
-                      <ShieldAlert size={17} />
-                    </span>
-                  </div>
-                  <div className="priority-total">
-                    {
-                      items.filter(
-                        (x) =>
-                          ["HIGH", "CRITICAL"].includes((x.priority || "").toUpperCase()) &&
-                          x.status !== "CLOSED"
-                      ).length
-                    }
-                    <small>active priority items</small>
-                  </div>
-                  <div className="priority-bars">
-                    <PriorityBar
-                      label="Critical"
-                      value={
-                        items.filter((x) => x.priority === "CRITICAL" && x.status !== "CLOSED")
-                          .length
-                      }
-                      max={Math.max(1, items.length)}
-                      color="#e35d68"
-                    />
-                    <PriorityBar
-                      label="High"
-                      value={
-                        items.filter((x) => x.priority === "HIGH" && x.status !== "CLOSED").length
-                      }
-                      max={Math.max(1, items.length)}
-                      color="#e9a23b"
-                    />
-                    <PriorityBar
-                      label="Medium"
-                      value={
-                        items.filter((x) => x.priority === "MEDIUM" && x.status !== "CLOSED").length
-                      }
-                      max={Math.max(1, items.length)}
-                      color="#4d91d6"
-                    />
-                  </div>
-                </div>
-
-                <div className="panel quick-panel">
-                  <div className="panel-head">
-                    <div>
-                      <h3>Quick actions</h3>
-                      <p>Start common GRC activities</p>
-                    </div>
-                    <span className="panel-icon teal">
-                      <Activity size={17} />
-                    </span>
-                  </div>
-                  <button onClick={() => setActive("Audit Dashboard")}>
-                    <LayoutDashboard size={17} /> Internal Audit Dashboard{" "}
-                    <ChevronRight size={15} />
-                  </button>
-                  <button onClick={() => setActive("NBE Audit Checklist")}>
-                    <FileCheck2 size={17} /> NBE Audit Checklist <ChevronRight size={15} />
-                  </button>
-                  <button onClick={() => setActive("IT Infrastructure Assessment")}>
-                    <Network size={17} /> Infrastructure assessment <ChevronRight size={15} />
-                  </button>
-                </div>
-              </div>
             </>
           )}
 
           {isInternalAuditView && (
             <InternalAuditWorkspace
-              view={active as InternalAuditView}
+              view={effectiveActive as InternalAuditView}
               apiBase={API}
               token={token}
               username={username}
+              canEdit={permissions.canEditAudit}
               onNavigate={setActive}
               onOpenReport={() => setReportOpen(true)}
               onNotify={(msg) => setToast(msg)}
@@ -791,27 +1170,28 @@ export default function Home() {
 
           {isNbeAuditView && (
             <NbeAuditWorkspace
-              view={active as NbeAuditView}
+              view={effectiveActive as NbeAuditView}
               apiBase={API}
               token={token}
               username={username}
+              canEdit={permissions.canEditAudit}
               onNotify={(msg) => setToast(msg)}
               onRefreshParent={load}
             />
           )}
 
-          {active === "Dashboards & Analytics" && (
+          {effectiveActive === "Dashboards & Analytics" && (
             <AnalyticsCharts
               items={items}
               statusFilter={analyticsStatus}
               onStatusFilterChange={setAnalyticsStatus}
               activeFilter={analyticsFilter}
               onSelectFilter={setAnalyticsFilter}
-              onNewWorkItem={() => setShow(true)}
+              onNewWorkItem={openWorkItemModal}
             />
           )}
 
-          {active === "IT Infrastructure Assessment" && (
+          {effectiveActive === "IT Infrastructure Assessment" && (
             <div className="ops-card infra-card">
               <div className="ops-title">
                 <span className="ops-icon infra">
@@ -843,141 +1223,182 @@ export default function Home() {
             </div>
           )}
 
-          {active === "Enterprise Risk" && (
+          {effectiveActive === "Enterprise Risk" && (
             <EnterpriseRiskMatrix
               apiBase={API}
               token={token}
+              canEdit={permissions.canEditNonAuditGrc}
               onNotify={(msg) => setToast(msg)}
             />
           )}
 
-          {(active === "User & Role Management" || active === "Configuration") && (
+          {effectiveActive === "Control Management" && (
+            <div style={{ marginBottom: 22 }}>
+              <IfbGrcCatalog
+                apiBase={API}
+                token={token}
+                username={username}
+                canEdit={permissions.canEditNonAuditGrc}
+                onNotify={(msg) => setToast(msg)}
+              />
+            </div>
+          )}
+
+          {effectiveActive === "User & Role Management" && permissions.canManageUsersAndConfig && (
+            <div style={{ marginBottom: 22 }}>
+              <UserRoleAdminPanel
+                apiBase={API}
+                token={token}
+                currentUsername={username}
+                onNotify={(msg) => setToast(msg)}
+              />
+            </div>
+          )}
+
+          {effectiveActive === "Configuration" && permissions.canManageUsersAndConfig && (
             <div className="panel" style={{ marginBottom: 20 }}>
               <div className="panel-head">
                 <div>
-                  <h3>{active}</h3>
-                  <p>Workspace governance roles, audit retention and session policies.</p>
+                  <h3>Workspace Security &amp; Governance Configuration</h3>
+                  <p>Active production security controls enforced across Next.js API and UI layers.</p>
                 </div>
               </div>
               <div className="ia-rating-grid" style={{ marginTop: 12 }}>
                 <div className="ia-rating-cell">
-                  <small>Active Operator</small>
-                  <b>{username}</b>
+                  <small>Active Administrator</small>
+                  <b>{displayName || username}</b>
                 </div>
                 <div className="ia-rating-cell">
-                  <small>Audit &amp; NBE Permissions</small>
-                  <b>Full Assurance Access</b>
+                  <small>Session Transport</small>
+                  <b>HttpOnly Cookie + Memory Token</b>
                 </div>
                 <div className="ia-rating-cell">
-                  <small>Environment Mode</small>
-                  <b>Connected Workspace</b>
+                  <small>Password Hashing</small>
+                  <b>Salted scrypt (64-byte)</b>
+                </div>
+                <div className="ia-rating-cell">
+                  <small>Auditor Edit Boundary</small>
+                  <b>Internal Audit &amp; NBE Audit Only</b>
+                </div>
+                <div className="ia-rating-cell">
+                  <small>Executive Dashboard Access</small>
+                  <b>Visible to All Authenticated Roles</b>
+                </div>
+                <div className="ia-rating-cell">
+                  <small>Last-Admin Protection</small>
+                  <b>Enabled</b>
                 </div>
               </div>
             </div>
           )}
 
-          {!isInternalAuditView && !isNbeAuditView && (
-            <>
-              <div className="listhead">
-                <div>
-                  <h2>
-                    {active === "Overview" ||
-                    active === "Dashboards & Analytics" ||
-                    active === "Workflow Center"
-                      ? "Action and follow-up queue"
-                      : active + " work queue"}
-                  </h2>
-                  <p>Assignments, remediation ownership and follow-up status.</p>
-                </div>
-                <div className="list-tools">
-                  <div className="search">
-                    <Search size={16} />
-                    <input
-                      placeholder="Search records..."
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                    />
+          {!isInternalAuditView &&
+            !isNbeAuditView &&
+            effectiveActive !== "User & Role Management" &&
+            effectiveActive !== "Configuration" && (
+              <>
+                <div className="listhead">
+                  <div>
+                    <h2>
+                      {effectiveActive === "Overview" ||
+                      effectiveActive === "Dashboards & Analytics" ||
+                      effectiveActive === "Workflow Center"
+                        ? "Action and follow-up queue"
+                        : effectiveActive + " work queue"}
+                    </h2>
+                    <p>Assignments, remediation ownership and follow-up status.</p>
                   </div>
-                  <button
-                    className="filter-btn"
-                    onClick={() => {
-                      setQuery("");
-                      setAnalyticsFilter(null);
-                      setAnalyticsStatus("ALL");
-                    }}
-                  >
-                    <Filter size={15} /> Clear
-                  </button>
+                  <div className="list-tools">
+                    <div className="search">
+                      <Search size={16} />
+                      <input
+                        placeholder="Search records..."
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      className="filter-btn"
+                      onClick={() => {
+                        setQuery("");
+                        setAnalyticsFilter(null);
+                        setAnalyticsStatus("ALL");
+                      }}
+                    >
+                      <Filter size={15} /> Clear
+                    </button>
+                  </div>
                 </div>
-              </div>
-              <div
-                className={
-                  active === "Enterprise Risk" ? "tablewrap enterprise-risk-queue" : "tablewrap"
-                }
-              >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>WORK ITEM</th>
-                      <th>MODULE</th>
-                      <th>OWNER</th>
-                      <th>PRIORITY</th>
-                      <th>STATUS</th>
-                      <th>DUE DATE</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filtered.map((x) => (
-                      <tr key={x.id}>
-                        <td>
-                          <div className="work-title">
-                            <span className="work-dot" />
-                            <div>
-                              <b>{x.title}</b>
-                              <small>{x.description}</small>
-                            </div>
-                          </div>
-                        </td>
-                        <td>{x.module}</td>
-                        <td>{x.owner || "Unassigned"}</td>
-                        <td>
-                          <span className={"priority " + (x.priority || "medium").toLowerCase()}>
-                            {x.priority}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={"status " + (x.status || "open").toLowerCase()}>
-                            {(x.status || "OPEN").replaceAll("_", " ")}
-                          </span>
-                        </td>
-                        <td>
-                          <span className="due">
-                            <CalendarDays size={13} />
-                            {x.dueDate || "—"}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                    {!filtered.length && (
+                <div
+                  className={
+                    effectiveActive === "Enterprise Risk"
+                      ? "tablewrap enterprise-risk-queue"
+                      : "tablewrap"
+                  }
+                >
+                  <table>
+                    <thead>
                       <tr>
-                        <td colSpan={6} className="empty">
-                          <ClipboardList size={24} />
-                          <b>No records found</b>
-                          <small>Try another search or create a new work item.</small>
-                        </td>
+                        <th>WORK ITEM</th>
+                        <th>MODULE</th>
+                        <th>OWNER</th>
+                        <th>PRIORITY</th>
+                        <th>STATUS</th>
+                        <th>DUE DATE</th>
                       </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              <div className="table-footer">
-                <span>
-                  Showing {filtered.length} of {items.length} work items
-                </span>
-                <span>Updated from live GRC API</span>
-              </div>
-            </>
-          )}
+                    </thead>
+                    <tbody>
+                      {filtered.map((x) => (
+                        <tr key={x.id}>
+                          <td>
+                            <div className="work-title">
+                              <span className="work-dot" />
+                              <div>
+                                <b>{x.title}</b>
+                                <small>{x.description}</small>
+                              </div>
+                            </div>
+                          </td>
+                          <td>{x.module}</td>
+                          <td>{x.owner || "Unassigned"}</td>
+                          <td>
+                            <span className={"priority " + (x.priority || "medium").toLowerCase()}>
+                              {x.priority}
+                            </span>
+                          </td>
+                          <td>
+                            <span className={"status " + (x.status || "open").toLowerCase()}>
+                              {(x.status || "OPEN").replaceAll("_", " ")}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="due">
+                              <CalendarDays size={13} />
+                              {x.dueDate || "—"}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                      {!filtered.length && (
+                        <tr>
+                          <td colSpan={6} className="empty">
+                            <ClipboardList size={24} />
+                            <b>No records found</b>
+                            <small>Try another search or review module filters.</small>
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="table-footer">
+                  <span>
+                    Showing {filtered.length} of {items.length} work items
+                  </span>
+                  <span>Updated from live GRC API</span>
+                </div>
+              </>
+            )}
 
           <footer>
             <span>GRC 360 · Enterprise Governance, Risk &amp; Compliance</span>
@@ -986,20 +1407,26 @@ export default function Home() {
         </div>
       </section>
 
-      {show && (
+      {show && canCreateAnyWorkItem && (
         <div className="overlay">
           <form
             className="modal"
             onSubmit={(e) => {
               e.preventDefault();
-              create();
+              void create();
             }}
           >
             <div className="modal-top">
               <div>
                 <div className="eyebrow">WORK MANAGEMENT</div>
-                <h2>Create work item</h2>
-                <p>Assign an accountable owner and priority.</p>
+                <h2>
+                  {permissions.canEditNonAuditGrc ? "Create work item" : "Create audit work item"}
+                </h2>
+                <p>
+                  {permissions.canEditNonAuditGrc
+                    ? "Assign an accountable owner and priority."
+                    : "Internal Auditors can log work items in Internal Audit or NBE Audit."}
+                </p>
               </div>
               <button type="button" className="iconbtn" onClick={() => setShow(false)}>
                 ×
@@ -1017,8 +1444,10 @@ export default function Home() {
             <label>
               Module
               <select value={module} onChange={(e) => setModule(e.target.value)}>
-                {modules.map(([n]) => (
-                  <option key={n}>{n}</option>
+                {allowedWorkItemModules.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
                 ))}
               </select>
             </label>
@@ -1085,42 +1514,10 @@ function Stat({
       <span className={`stat-icon ${tone}`}>{icon}</span>
       <div className="stat-main">
         <small>{label}</small>
-        <strong>{value.toLocaleString()}</strong>
+        <strong className="tabular-nums">{value.toLocaleString()}</strong>
         <em>{note}</em>
       </div>
       <ArrowUpRight className="stat-arrow" size={16} />
-    </div>
-  );
-}
-
-function Legend({ color, label, value }: { color: string; label: string; value: number }) {
-  return (
-    <div className="legend-row">
-      <i style={{ background: color }} />
-      <span>{label}</span>
-      <b>{value}</b>
-    </div>
-  );
-}
-
-function PriorityBar({
-  label,
-  value,
-  max,
-  color,
-}: {
-  label: string;
-  value: number;
-  max: number;
-  color: string;
-}) {
-  return (
-    <div className="priority-row">
-      <span>{label}</span>
-      <div>
-        <i style={{ width: `${Math.min(100, (value / max) * 100)}%`, background: color }} />
-      </div>
-      <b>{value}</b>
     </div>
   );
 }

@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, getStore } from "@/lib/grc-store";
+import { getStore, requireRoles } from "@/lib/grc-store";
 
 export async function POST(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = authenticate(req);
-  if (auth instanceof NextResponse) return auth;
+  const session = requireRoles(
+    req,
+    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
+    "Executive Viewers cannot complete or sign off audit checklists."
+  );
+  if (session instanceof NextResponse) return session;
+  const auth = session.username;
 
   const { id } = await context.params;
   const templateId = Number(id);

@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, getStore, nextId, parseSpreadsheetRows, parseXlsxChecklist } from "@/lib/grc-store";
+import { getStore, nextId, parseSpreadsheetRows, parseXlsxChecklist, requireRoles } from "@/lib/grc-store";
 
 export async function POST(req: NextRequest) {
-  const auth = authenticate(req);
-  if (auth instanceof NextResponse) return auth;
+  const session = requireRoles(
+    req,
+    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
+    "Executive Viewers cannot import audit checklists."
+  );
+  if (session instanceof NextResponse) return session;
+  const auth = session.username;
   try {
     const form = await req.formData();
     const file = form.get("file");

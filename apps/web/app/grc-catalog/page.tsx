@@ -1,0 +1,432 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  BookOpenCheck,
+  ChevronRight,
+  Landmark,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import IfbGrcCatalog from "@/components/IfbGrcCatalog";
+import {
+  clearClientSession,
+  loadClientSession,
+  saveClientSession,
+} from "@/lib/client-session";
+import type { GrcRole, RolePermissions } from "@/lib/grc-store";
+
+const API = process.env.NEXT_PUBLIC_API_BASE_URL || "/api";
+
+const DEFAULT_VIEWER_PERMISSIONS: RolePermissions = {
+  canViewExecutiveDashboard: true,
+  canEditAudit: false,
+  canEditNonAuditGrc: false,
+  canManageUsersAndConfig: false,
+  editableWorkItemModules: [],
+};
+
+function formatRoleLabel(role: GrcRole): string {
+  if (role === "GRC_ADMIN") return "GRC Administrator";
+  if (role === "INTERNAL_AUDITOR") return "Internal Auditor";
+  return "Executive Viewer";
+}
+
+export default function GrcCatalogPage() {
+  const [token, setToken] = useState("");
+  const [refresh, setRefresh] = useState("");
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [role, setRole] = useState<GrcRole>("EXECUTIVE_VIEWER");
+  const [permissions, setPermissions] = useState<RolePermissions>(DEFAULT_VIEWER_PERMISSIONS);
+  const [password, setPassword] = useState("");
+  const [logged, setLogged] = useState(false);
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [error, setError] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
+  const [toast, setToast] = useState("");
+
+  const applySession = useCallback(
+    (s: {
+      accessToken: string;
+      refreshToken?: string;
+      username: string;
+      displayName?: string;
+      role: GrcRole;
+      permissions: RolePermissions;
+    }) => {
+      const next = {
+        accessToken: s.accessToken,
+        refreshToken: s.refreshToken || "",
+        username: s.username,
+        displayName: s.displayName || s.username,
+        role: s.role,
+        permissions: s.permissions,
+      };
+      saveClientSession(next);
+      setToken(next.accessToken);
+      setRefresh(next.refreshToken);
+      setUsername(next.username);
+      setDisplayName(next.displayName || next.username);
+      setRole(next.role);
+      setPermissions(next.permissions);
+      setSetupRequired(false);
+      setLogged(true);
+    },
+    []
+  );
+
+  useEffect(() => {
+    let active = true;
+    const id = setTimeout(async () => {
+      try {
+        const statusRes = await fetch(`${API}/auth/setup-status`, {
+          credentials: "same-origin",
+        });
+        const statusData = statusRes.ok ? await statusRes.json().catch(() => null) : null;
+        if (statusData?.setupRequired) {
+          clearClientSession();
+          if (active) {
+            setSetupRequired(true);
+            setLogged(false);
+            setCheckingSession(false);
+          }
+          return;
+        }
+
+        const saved = loadClientSession();
+        const meRes = await fetch(`${API}/auth/me`, {
+          headers: saved?.accessToken ? { Authorization: `Bearer ${saved.accessToken}` } : {},
+          credentials: "same-origin",
+        });
+        if (meRes.ok && active) {
+          const meData = await meRes.json();
+          applySession({
+            accessToken: meData.accessToken || saved?.accessToken || "",
+            refreshToken: saved?.refreshToken || "",
+            username: meData.username,
+            displayName: meData.displayName,
+            role: meData.role,
+            permissions: meData.permissions,
+          });
+          return;
+        }
+
+        const refreshRes = await fetch(`${API}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(saved?.refreshToken ? { refreshToken: saved.refreshToken } : {}),
+        });
+        if (refreshRes.ok && active) {
+          const refData = await refreshRes.json();
+          applySession({
+            accessToken: refData.accessToken,
+            refreshToken: refData.refreshToken,
+            username: refData.username,
+            displayName: refData.displayName,
+            role: refData.role,
+            permissions: refData.permissions,
+          });
+        } else {
+          clearClientSession();
+        }
+      } catch {
+        clearClientSession();
+      } finally {
+        if (active) setCheckingSession(false);
+      }
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(id);
+    };
+  }, [applySession]);
+
+  async function login(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoggingIn(true);
+    try {
+      const res = await fetch(`${API}/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        if (res.status === 409 && errBody?.error === "setup_required") {
+          setSetupRequired(true);
+        }
+        throw new Error(errBody?.message || "Login failed. Check credentials.");
+      }
+      const d = await res.json();
+      applySession({
+        accessToken: d.accessToken,
+        refreshToken: d.refreshToken,
+        username: d.username || username.trim(),
+        displayName: d.displayName || d.username || username.trim(),
+        role: d.role,
+        permissions: d.permissions,
+      });
+      setPassword("");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoggingIn(false);
+    }
+  }
+
+  async function logout() {
+    try {
+      await fetch(`${API}/auth/logout`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({ refreshToken: refresh }),
+      });
+    } finally {
+      clearClientSession();
+      setToken("");
+      setRefresh("");
+      setUsername("");
+      setDisplayName("");
+      setRole("EXECUTIVE_VIEWER");
+      setPermissions(DEFAULT_VIEWER_PERMISSIONS);
+      setLogged(false);
+    }
+  }
+
+  if (checkingSession) {
+    return (
+      <div className="login">
+        <div style={{ alignSelf: "center", justifySelf: "center", color: "#53667d" }}>
+          Loading IFB GRC Control &amp; Framework Catalog...
+        </div>
+        <div className="login-decoration">
+          <div className="orb orb1" />
+          <div className="orb orb2" />
+          <div className="login-copy">
+            <b>IFB Core GRC Controls.</b>
+            <span>13 Domains · 104 Baseline Controls · 16 Frameworks.</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!logged && setupRequired) {
+    return (
+      <div className="login">
+        <div className="setup-form" style={{ display: "grid", gap: 14, alignContent: "center" }}>
+          <div className="login-mark">
+            <ShieldCheck size={32} />
+          </div>
+          <div className="eyebrow">FIRST-RUN SECURITY INITIALIZATION</div>
+          <h1>
+            GRC <span>360</span>
+          </h1>
+          <p>
+            Workspace security accounts must be initialized before opening the IFB GRC Control &amp;
+            Framework Catalog.
+          </p>
+          <Link href="/" className="primary full" style={{ textDecoration: "none" }}>
+            Complete security setup on Workspace <ArrowUpRight size={16} />
+          </Link>
+        </div>
+        <div className="login-decoration">
+          <div className="orb orb1" />
+          <div className="orb orb2" />
+          <div className="login-copy">
+            <b>IFB Core GRC Controls.</b>
+            <span>13 Domains · 104 Baseline Controls · 16 Frameworks.</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!logged) {
+    return (
+      <div className="login">
+        <form onSubmit={login}>
+          <div className="login-mark">
+            <ShieldCheck size={32} />
+          </div>
+          <div className="eyebrow">IFB GRC CATALOG · R1.8</div>
+          <h1>
+            GRC <span>360</span>
+          </h1>
+          <p>
+            Sign in to access the 13-domain, 104-control Islamic Financial Banking GRC Control &amp;
+            Framework Catalog.
+          </p>
+          <label>
+            Username
+            <input
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              required
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              required
+            />
+          </label>
+          {error && <div className="error">{error}</div>}
+          <button className="primary full" disabled={loggingIn}>
+            {loggingIn ? "Signing in..." : "Open /grc-catalog"} <ArrowUpRight size={16} />
+          </button>
+          <small>
+            Sign in with your assigned Hijra Bank GRC credentials. Control and framework edits
+            require GRC Administrator permissions.
+          </small>
+        </form>
+        <div className="login-decoration">
+          <div className="orb orb1" />
+          <div className="orb orb2" />
+          <div className="login-copy">
+            <b>IFB Core GRC Controls.</b>
+            <span>13 Domains · 104 Baseline Controls · 16 Frameworks.</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const avatarInitials = (displayName || username).slice(0, 2).toUpperCase();
+
+  return (
+    <main className="shell">
+      <aside className={`sidebar ${mobileNav ? "mobile-open" : ""}`}>
+        <div className="brand">
+          <div className="brandmark">
+            <ShieldCheck />
+          </div>
+          <div>
+            <b>
+              GRC <span>360</span>
+            </b>
+            <small>ENTERPRISE ASSURANCE</small>
+          </div>
+          <button className="mobile-close" onClick={() => setMobileNav(false)}>
+            <X />
+          </button>
+        </div>
+
+        <div className="org">
+          <Landmark size={17} /> Hijra Bank · IFB GRC
+        </div>
+
+        <div className="navlabel">NAVIGATION</div>
+        <Link href="/" className="nav" style={{ textDecoration: "none" }}>
+          <LayoutDashboard /> Executive Dashboard
+        </Link>
+        <Link href="/grc-catalog" className="nav active" style={{ textDecoration: "none" }}>
+          <BookOpenCheck /> IFB Control Catalog
+        </Link>
+
+        <div className="navbottom">
+          <div className="support-card">
+            <div className="support-icon">
+              <ShieldCheck size={17} />
+            </div>
+            <b>R1.8 IFB Taxonomy</b>
+            <small>13 domains · 104 controls · 16 frameworks</small>
+          </div>
+          <button className="nav" onClick={logout}>
+            <LogOut /> Sign out
+          </button>
+          <div className="profile">
+            <div className="avatar">{avatarInitials}</div>
+            <div>
+              <b>{displayName || username}</b>
+              <small>{formatRoleLabel(role)}</small>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <section className="content">
+        <header>
+          <div className="crumb">
+            <button className="hamburger" onClick={() => setMobileNav(true)}>
+              <Menu />
+            </button>
+            <Link
+              href="/"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                color: "#42566d",
+                textDecoration: "none",
+                fontWeight: 600,
+              }}
+            >
+              <ArrowLeft size={13} /> Workspace
+            </Link>
+            <ChevronRight size={14} />
+            <b>IFB GRC Control &amp; Framework Catalog</b>
+          </div>
+          <div className="headright">
+            <span
+              className={
+                role === "GRC_ADMIN"
+                  ? "rbac-role-badge admin"
+                  : role === "INTERNAL_AUDITOR"
+                  ? "rbac-role-badge auditor"
+                  : "rbac-role-badge viewer"
+              }
+            >
+              {formatRoleLabel(role)}
+            </span>
+            <span className="secure">
+              <i /> Secure session
+            </span>
+            <div className="avatar">{avatarInitials}</div>
+          </div>
+        </header>
+
+        <div className="page">
+          <IfbGrcCatalog
+            apiBase={API}
+            token={token}
+            username={username}
+            canEdit={permissions.canEditNonAuditGrc}
+            onNotify={(msg) => setToast(msg)}
+          />
+          <footer>
+            <span>GRC 360 · IFB Core GRC Controls &amp; Major Frameworks (R1.8)</span>
+            <span>Governance · Shariah Oversight · Evidence-Led Assurance</span>
+          </footer>
+        </div>
+      </section>
+
+      {toast && (
+        <button className="toast" onClick={() => setToast("")}>
+          {toast} <X size={14} />
+        </button>
+      )}
+    </main>
+  );
+}

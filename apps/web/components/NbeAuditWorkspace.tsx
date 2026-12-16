@@ -101,6 +101,7 @@ interface Props {
   username: string;
   onNotify: (message: string) => void;
   onRefreshParent: () => void;
+  canEdit?: boolean;
 }
 
 function formatLabel(v: string): string {
@@ -114,6 +115,7 @@ export default function NbeAuditWorkspace({
   username,
   onNotify,
   onRefreshParent,
+  canEdit = true,
 }: Props) {
   const [imported, setImported] = useState(false);
   const [filename, setFilename] = useState<string | null>(null);
@@ -263,6 +265,11 @@ export default function NbeAuditWorkspace({
   }
 
   async function importNbeChecklist(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot import NBE checklists.");
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     const form = new FormData();
@@ -308,6 +315,10 @@ export default function NbeAuditWorkspace({
 
   async function addManualRequirement(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify NBE requirements.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/nbe/requirements`, {
         method: "POST",
@@ -332,6 +343,10 @@ export default function NbeAuditWorkspace({
   }
 
   async function saveRequirementAssessment(id: number, extra?: Record<string, unknown>) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify NBE requirement assessments.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/nbe/requirements/${id}`, {
         method: "PATCH",
@@ -357,6 +372,11 @@ export default function NbeAuditWorkspace({
   }
 
   async function uploadEvidence(entityType: string, entityId: number, versionLabel: string, e: React.ChangeEvent<HTMLInputElement>) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot upload regulatory evidence.");
+      e.target.value = "";
+      return;
+    }
     const file = e.target.files?.[0];
     if (!file) return;
     const form = new FormData();
@@ -383,6 +403,10 @@ export default function NbeAuditWorkspace({
 
   async function createExamRequest(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify NBE exam requests.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/nbe/requirements`, {
         method: "POST",
@@ -407,6 +431,10 @@ export default function NbeAuditWorkspace({
   }
 
   async function updateExamStatus(id: number, status: string) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify NBE exam requests.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/nbe/requirements/${id}`, {
         method: "PATCH",
@@ -422,6 +450,10 @@ export default function NbeAuditWorkspace({
 
   async function createSubmissionPack(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot create NBE submission packs.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/nbe/requirements`, {
         method: "POST",
@@ -446,6 +478,10 @@ export default function NbeAuditWorkspace({
   }
 
   async function updateSubmissionStatus(id: number, status: string) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot update NBE submission packs.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/nbe/requirements/${id}`, {
         method: "PATCH",
@@ -462,6 +498,10 @@ export default function NbeAuditWorkspace({
 
   async function createNbeFollowUp(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot register NBE observations.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/nbe/follow-ups`, {
         method: "POST",
@@ -494,6 +534,10 @@ export default function NbeAuditWorkspace({
   }
 
   async function patchNbeFollowUp(id: number, patch: Record<string, unknown>, message: string) {
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify NBE follow-ups.");
+      return;
+    }
     try {
       const res = await fetch(`${apiBase}/nbe/follow-ups/${id}`, {
         method: "PATCH",
@@ -511,6 +555,18 @@ export default function NbeAuditWorkspace({
 
   return (
     <div className="ia-workspace">
+      {!canEdit && (
+        <div className="cat-notice" role="note" style={{ marginBottom: 12 }}>
+          <ShieldAlert size={16} />
+          <div>
+            <b>View-Only Mode:</b>{" "}
+            <span>
+              You are viewing NBE Audit data in read-only mode. NBE checklists, assessments, and
+              follow-up closures can only be edited by Internal Auditors and GRC Administrators.
+            </span>
+          </div>
+        </div>
+      )}
       {view === "NBE Audit Checklist" && (
         <>
           <div className="ia-header-bar">
@@ -524,16 +580,18 @@ export default function NbeAuditWorkspace({
               <button type="button" className="secondary" onClick={downloadSampleCsv}>
                 <Download size={14} /> Sample CSV template
               </button>
-              <label className="primary ia-navy-btn" style={{ cursor: "pointer" }}>
-                <UploadCloud size={15} /> {importing ? "Importing..." : "Import NBE checklist (.xlsx/.csv)"}
-                <input
-                  type="file"
-                  accept=".xlsx,.csv"
-                  hidden
-                  onChange={importNbeChecklist}
-                  disabled={importing}
-                />
-              </label>
+              {canEdit && (
+                <label className="primary ia-navy-btn" style={{ cursor: "pointer" }}>
+                  <UploadCloud size={15} /> {importing ? "Importing..." : "Import NBE checklist (.xlsx/.csv)"}
+                  <input
+                    type="file"
+                    accept=".xlsx,.csv"
+                    hidden
+                    onChange={importNbeChecklist}
+                    disabled={importing}
+                  />
+                </label>
+              )}
             </div>
           </div>
 

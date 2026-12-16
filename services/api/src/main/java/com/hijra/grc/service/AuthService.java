@@ -98,7 +98,54 @@ public class AuthService {
         String refresh = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         sessions.save(new RefreshSession(sha(refresh), u,
                 Instant.now().plus(refreshDays, ChronoUnit.DAYS)));
-        return new TokenPair(jwt.issue(u.getUsername()), refresh, u.getUsername());
+        String role = resolveCanonicalRole(users.findRoleCodesByUserId(u.getId()));
+        return new TokenPair(jwt.issue(u.getUsername()), refresh, u.getUsername(), role, permissionsFor(role));
+    }
+
+    public static String resolveCanonicalRole(java.util.List<String> codes) {
+        if (codes != null) {
+            for (String code : codes) {
+                if (code != null && "GRC_ADMIN".equalsIgnoreCase(code.trim())) {
+                    return "GRC_ADMIN";
+                }
+            }
+            for (String code : codes) {
+                if (code == null) continue;
+                String c = code.trim().toUpperCase(java.util.Locale.ROOT);
+                if ("INTERNAL_AUDITOR".equals(c) || "AUDITOR".equals(c) || "AUDIT_MANAGER".equals(c)) {
+                    return "INTERNAL_AUDITOR";
+                }
+            }
+        }
+        return "EXECUTIVE_VIEWER";
+    }
+
+    public static java.util.Map<String, Object> permissionsFor(String role) {
+        if ("GRC_ADMIN".equals(role)) {
+            return java.util.Map.of(
+                "canViewExecutiveDashboard", true,
+                "canEditAudit", true,
+                "canEditNonAuditGrc", true,
+                "canManageUsersAndConfig", true,
+                "editableWorkItemModules", "ALL"
+            );
+        }
+        if ("INTERNAL_AUDITOR".equals(role)) {
+            return java.util.Map.of(
+                "canViewExecutiveDashboard", true,
+                "canEditAudit", true,
+                "canEditNonAuditGrc", false,
+                "canManageUsersAndConfig", false,
+                "editableWorkItemModules", java.util.List.of("Internal Audit", "NBE Audit")
+            );
+        }
+        return java.util.Map.of(
+            "canViewExecutiveDashboard", true,
+            "canEditAudit", false,
+            "canEditNonAuditGrc", false,
+            "canManageUsersAndConfig", false,
+            "editableWorkItemModules", java.util.List.of()
+        );
     }
 
     private static String sha(String v) {
@@ -114,5 +161,11 @@ public class AuthService {
         return hash == null ? "null" : hash.substring(0, Math.min(7, hash.length())) + " (len " + hash.length() + ")";
     }
 
-    public record TokenPair(String accessToken, String refreshToken, String username) {}
+    public record TokenPair(
+        String accessToken,
+        String refreshToken,
+        String username,
+        String role,
+        java.util.Map<String, Object> permissions
+    ) {}
 }

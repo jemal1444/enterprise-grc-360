@@ -9,6 +9,8 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +29,12 @@ import java.util.*;
 @RestController
 @RequestMapping
 public class AuditOperationsController {
+    private static final Set<String> AUDIT_EVIDENCE_ENTITIES = Set.of(
+        "FINDING", "FOLLOW_UP", "AUDIT_FOLLOW_UP", "ENGAGEMENT", "AUDIT_ENGAGEMENT",
+        "WORKING_PAPER", "CHECKLIST", "CHECKLIST_ITEM", "NBE_REQUIREMENT",
+        "NBE_FOLLOW_UP", "NBE_SUBMISSION"
+    );
+
     private final JdbcTemplate jdbc;
     private final Path evidenceRoot;
     private final long maxUploadBytes;
@@ -53,6 +61,7 @@ public class AuditOperationsController {
         return jdbc.queryForList(columns + "where status=? and (not ? or (due_date < current_date and status not in ('CLOSED','VERIFIED'))) order by due_date nulls last,created_at desc", status, overdue);
     }
 
+    @PreAuthorize("hasAnyRole('GRC_ADMIN','INTERNAL_AUDITOR')")
     @PostMapping("/follow-ups")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String,Object> createFollowUp(@RequestBody FollowUpRequest r) {
@@ -63,6 +72,7 @@ public class AuditOperationsController {
         return jdbc.queryForMap("select * from audit_follow_up where id=?",id);
     }
 
+    @PreAuthorize("hasAnyRole('GRC_ADMIN','INTERNAL_AUDITOR')")
     @PatchMapping("/follow-ups/{id}")
     public Map<String,Object> updateFollowUp(@PathVariable long id,@RequestBody Map<String,Object> body) {
         if (jdbc.queryForObject("select count(*) from audit_follow_up where id=?",Integer.class,id)==0)
@@ -73,6 +83,7 @@ public class AuditOperationsController {
         return jdbc.queryForMap("select * from audit_follow_up where id=?",id);
     }
 
+    @PreAuthorize("hasAnyRole('GRC_ADMIN','INTERNAL_AUDITOR')")
     @PostMapping(value="/checklists/import", consumes="multipart/form-data")
     @Transactional
     @ResponseStatus(HttpStatus.CREATED)
@@ -109,12 +120,20 @@ public class AuditOperationsController {
     @GetMapping("/checklists/templates")
     public List<Map<String,Object>> checklistTemplates(){return jdbc.queryForList("select t.id,t.name,t.source_filename,t.created_by,t.created_at,count(i.id) item_count from checklist_template t left join checklist_item i on i.template_id=t.id group by t.id order by t.created_at desc");}
 
+    @PreAuthorize("hasAnyRole('GRC_ADMIN','INTERNAL_AUDITOR')")
     @PostMapping(value="/evidence",consumes="multipart/form-data")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String,Object> uploadEvidence(@RequestPart("file") MultipartFile file,
         @RequestParam String entityType,@RequestParam long entityId,
         @RequestParam(defaultValue="INTERNAL") String classification,
-        @RequestParam(defaultValue="system") String uploadedBy) throws Exception {
+        @RequestParam(defaultValue="system") String uploadedBy,
+        Authentication auth) throws Exception {
+        boolean isAdmin = auth != null && auth.getAuthorities().stream()
+            .anyMatch(a -> "ROLE_GRC_ADMIN".equals(a.getAuthority()));
+        if (!isAdmin && !AUDIT_EVIDENCE_ENTITIES.contains(entityType.trim().toUpperCase(Locale.ROOT))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Internal Auditors can only upload evidence for audit or NBE records");
+        }
         if(file.isEmpty()||file.getSize()>maxUploadBytes)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Empty file or upload exceeds configured limit");
         String original=StringUtils.cleanPath(Objects.requireNonNullElse(file.getOriginalFilename(),"evidence.bin"));
         if(original.contains("..")||original.contains("/")||original.contains("\\"))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid filename");

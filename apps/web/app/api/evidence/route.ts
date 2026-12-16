@@ -1,6 +1,12 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { authenticate, getStore, nextId } from "@/lib/grc-store";
+import {
+  authenticate,
+  getStore,
+  isAuditEvidenceEntity,
+  nextId,
+  requireRoles,
+} from "@/lib/grc-store";
 
 export async function GET(req: NextRequest) {
   const auth = authenticate(req);
@@ -33,15 +39,28 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = authenticate(req);
-  if (auth instanceof NextResponse) return auth;
+  const session = requireRoles(
+    req,
+    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
+    "Executive Viewers cannot upload evidence files."
+  );
+  if (session instanceof NextResponse) return session;
   const form = await req.formData();
   const file = form.get("file");
   const entityType = String(form.get("entityType") || "");
+  if (session.role === "INTERNAL_AUDITOR" && !isAuditEvidenceEntity(entityType)) {
+    return NextResponse.json(
+      {
+        error: "forbidden",
+        message: "Internal Auditors can only upload evidence for audit and NBE audit records.",
+      },
+      { status: 403 }
+    );
+  }
   const entityId = Number(form.get("entityId"));
   const classification = String(form.get("classification") || "INTERNAL");
   const versionLabel = String(form.get("versionLabel") || "v1.0");
-  const uploadedBy = String(form.get("uploadedBy") || auth || "system");
+  const uploadedBy = String(form.get("uploadedBy") || session.username || "system");
 
   if (!(file instanceof File) || file.size === 0 || file.size > 10485760) {
     return NextResponse.json(
