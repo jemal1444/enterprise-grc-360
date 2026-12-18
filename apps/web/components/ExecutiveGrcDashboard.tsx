@@ -191,31 +191,39 @@ export default function ExecutiveGrcDashboard({
     filters.department !== "ALL" ||
     filters.status !== "ALL";
 
-  const years = data?.filterOptions.years || ["2026", "2025", "ALL"];
-  const categories = data?.filterOptions.categories || [
-    "ALL",
-    "Cybersecurity",
-    "Compliance",
-    "Operational",
-    "Financial",
-    "Third Party",
-  ];
-  const departments = data?.filterOptions.departments || [
-    "ALL",
-    "IT",
-    "Finance",
-    "HR",
-    "Operations",
-    "Procurement",
-    "Legal",
-  ];
-  const statuses = data?.filterOptions.statuses || [
-    "ALL",
-    "Open",
-    "In Progress",
-    "Mitigated",
-    "Closed",
-  ];
+  const years = Array.isArray(data?.filterOptions?.years)
+    ? data.filterOptions.years
+    : ["2026", "2025", "ALL"];
+  const categories = Array.isArray(data?.filterOptions?.categories)
+    ? data.filterOptions.categories
+    : [
+        "ALL",
+        "Cybersecurity",
+        "Compliance",
+        "Operational",
+        "Financial",
+        "Third Party",
+      ];
+  const departments = Array.isArray(data?.filterOptions?.departments)
+    ? data.filterOptions.departments
+    : [
+        "ALL",
+        "IT",
+        "Finance",
+        "HR",
+        "Operations",
+        "Procurement",
+        "Legal",
+      ];
+  const statuses = Array.isArray(data?.filterOptions?.statuses)
+    ? data.filterOptions.statuses
+    : [
+        "ALL",
+        "Open",
+        "In Progress",
+        "Mitigated",
+        "Closed",
+      ];
 
   const kpis = data?.kpis || {
     totalRisks: 0,
@@ -227,8 +235,8 @@ export default function ExecutiveGrcDashboard({
   };
 
   const totalRiskInDonuts = useMemo(() => {
-    if (!data) return 0;
-    return data.riskByStatus.reduce((acc, s) => acc + s.count, 0);
+    const list = Array.isArray(data?.riskByStatus) ? data.riskByStatus : [];
+    return list.reduce((acc, s) => acc + (Number(s?.count) || 0), 0);
   }, [data]);
 
   return (
@@ -746,8 +754,9 @@ export default function ExecutiveGrcDashboard({
                 </tr>
               </thead>
               <tbody>
-                {(data?.topOpenIssues || []).map((issue) => {
-                  const prio = issue.priority.toUpperCase();
+                {(data?.topOpenIssues || []).map((issue, idx) => {
+                  const prioText = String(issue?.priority || "MEDIUM");
+                  const prio = prioText.toUpperCase();
                   const prioClass =
                     prio === "CRITICAL"
                       ? "critical"
@@ -758,22 +767,22 @@ export default function ExecutiveGrcDashboard({
                           : "medium";
                   return (
                     <tr
-                      key={issue.issueId}
+                      key={issue?.issueId || idx}
                       onClick={() =>
                         onNavigateModule(
-                          issue.source === "Audit Finding" ? "Findings Register" : "Workflow Center"
+                          issue?.source === "Audit Finding" ? "Findings Register" : "Workflow Center"
                         )
                       }
                       style={{ cursor: "pointer" }}
                     >
-                      <td className="mono-cell tabular-nums">{issue.issueId}</td>
+                      <td className="mono-cell tabular-nums">{issue?.issueId || `GRC-${idx + 1}`}</td>
                       <td>
-                        <b className="dash-issue-desc">{issue.description}</b>
+                        <b className="dash-issue-desc">{issue?.description || "Untitled issue"}</b>
                       </td>
-                      <td>{issue.owner}</td>
-                      <td className="tabular-nums">{issue.dueDate}</td>
+                      <td>{issue?.owner || "Unassigned"}</td>
+                      <td className="tabular-nums">{issue?.dueDate || "—"}</td>
                       <td>
-                        <span className={`priority ${prioClass}`}>{issue.priority}</span>
+                        <span className={`priority ${prioClass}`}>{prioText}</span>
                       </td>
                     </tr>
                   );
@@ -813,31 +822,31 @@ export default function ExecutiveGrcDashboard({
             <div className="dash-formula-box">
               <small>CONTROL TEST PASS (%)</small>
               <strong className="tabular-nums">
-                {data?.practicalKpis.controlTestPassPct ?? 0}%
+                {data?.practicalKpis?.controlTestPassPct ?? 0}%
               </strong>
               <span>
-                {data?.practicalKpis.passedTests ?? 0} passed /{" "}
-                {data?.practicalKpis.completedTests ?? 0} completed tests × 100
+                {data?.practicalKpis?.passedTests ?? 0} passed /{" "}
+                {data?.practicalKpis?.completedTests ?? 0} completed tests × 100
               </span>
             </div>
             <div className="dash-formula-box">
               <small>OBLIGATIONS MET (%)</small>
               <strong className="tabular-nums">
-                {data?.practicalKpis.obligationsMetPct ?? 0}%
+                {data?.practicalKpis?.obligationsMetPct ?? 0}%
               </strong>
               <span>
-                {data?.practicalKpis.obligationsMet ?? 0} met /{" "}
-                {data?.practicalKpis.obligationsAssessed ?? 0} obligations assessed × 100
+                {data?.practicalKpis?.obligationsMet ?? 0} met /{" "}
+                {data?.practicalKpis?.obligationsAssessed ?? 0} obligations assessed × 100
               </span>
             </div>
             <div className="dash-formula-box">
               <small>ON-TIME CLOSURE (%)</small>
               <strong className="tabular-nums">
-                {data?.practicalKpis.onTimeClosurePct ?? 0}%
+                {data?.practicalKpis?.onTimeClosurePct ?? 0}%
               </strong>
               <span>
-                {data?.practicalKpis.closedOnTime ?? 0} closed /{" "}
-                {data?.practicalKpis.actionsDue ?? 0} actions due × 100
+                {data?.practicalKpis?.closedOnTime ?? 0} closed /{" "}
+                {data?.practicalKpis?.actionsDue ?? 0} actions due × 100
               </span>
             </div>
           </div>
@@ -859,27 +868,27 @@ export default function ExecutiveGrcDashboard({
 
           <div className="dash-catalog-metrics tabular-nums">
             <div>
-              <b>{data?.catalogSummary.domains ?? 13}</b>
+              <b>{data?.catalogSummary?.domains ?? 13}</b>
               <small>Control Domains</small>
             </div>
             <div>
-              <b>{data?.catalogSummary.controls ?? 104}</b>
+              <b>{data?.catalogSummary?.controls ?? 104}</b>
               <small>Baseline Controls</small>
             </div>
             <div>
-              <b>{data?.catalogSummary.frameworks ?? 16}</b>
+              <b>{data?.catalogSummary?.frameworks ?? 16}</b>
               <small>Frameworks</small>
             </div>
             <div>
-              <b>{data?.catalogSummary.ifbControls ?? 8}</b>
+              <b>{data?.catalogSummary?.ifbControls ?? 8}</b>
               <small>IFB Shariah Controls</small>
             </div>
             <div>
-              <b>{data?.catalogSummary.approvedCoveragePct ?? 0}%</b>
+              <b>{data?.catalogSummary?.approvedCoveragePct ?? 0}%</b>
               <small>Approved Mapping</small>
             </div>
             <div>
-              <b>{data?.catalogSummary.unmappedControls ?? 0}</b>
+              <b>{data?.catalogSummary?.unmappedControls ?? 0}</b>
               <small>Unmapped Controls</small>
             </div>
           </div>

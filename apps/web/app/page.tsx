@@ -15,6 +15,7 @@ import {
   ClipboardCheck,
   ClipboardList,
   Clock3,
+  Cpu,
   Database,
   Download,
   Eye,
@@ -26,6 +27,7 @@ import {
   Landmark,
   Layers,
   LayoutDashboard,
+  ListChecks,
   LockKeyhole,
   LogOut,
   Menu,
@@ -51,21 +53,20 @@ import InternalAuditWorkspace, { InternalAuditView } from "@/components/Internal
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
 import UserRoleAdminPanel from "@/components/UserRoleAdminPanel";
 import {
+  DEFAULT_VIEWER_PERMISSIONS,
+  normalizeArrayPayload,
+  normalizeExecutiveDashboardData,
+  normalizePermissions,
+  normalizeRole,
+} from "@/lib/api-normalize";
+import {
   clearClientSession,
   loadClientSession,
   saveClientSession,
 } from "@/lib/client-session";
 import type { GrcRole, RolePermissions } from "@/lib/grc-store";
 
-const API = process.env.NEXT_PUBLIC_API_BASE_URL || "/api";
-
-const DEFAULT_VIEWER_PERMISSIONS: RolePermissions = {
-  canViewExecutiveDashboard: true,
-  canEditAudit: false,
-  canEditNonAuditGrc: false,
-  canManageUsersAndConfig: false,
-  editableWorkItemModules: [],
-};
+const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim() || "/api";
 
 function formatRoleLabel(role: GrcRole): string {
   if (role === "GRC_ADMIN") return "GRC Administrator";
@@ -94,6 +95,8 @@ const sidebarGrcModules = modules.filter(([name]) => name !== "Internal Audit");
 const INTERNAL_AUDIT_VIEWS: Array<{ key: InternalAuditView; icon: typeof LayoutDashboard }> = [
   { key: "Audit Dashboard", icon: LayoutDashboard },
   { key: "Audit Plan & Universe", icon: Globe2 },
+  { key: "IS Audit Assessments", icon: Cpu },
+  { key: "AI Compliance Checklist", icon: ListChecks },
   { key: "Fieldwork & Checklists", icon: ClipboardCheck },
   { key: "Findings Register", icon: AlertTriangle },
 ];
@@ -181,22 +184,29 @@ export default function Home() {
     status: "ALL",
   });
 
+  const [activeApiBase, setActiveApiBase] = useState<string>(CONFIGURED_API);
+
   const applySessionState = useCallback(
     (session: {
       accessToken: string;
       refreshToken?: string;
       username: string;
       displayName?: string;
-      role: GrcRole;
-      permissions: RolePermissions;
+      role?: unknown;
+      permissions?: unknown;
     }) => {
+      const normalizedRole = normalizeRole(session.role);
+      const normalizedPermissions = normalizePermissions(
+        session.permissions,
+        normalizedRole
+      );
       const nextSession = {
-        accessToken: session.accessToken,
+        accessToken: session.accessToken || "",
         refreshToken: session.refreshToken || "",
-        username: session.username,
-        displayName: session.displayName || session.username,
-        role: session.role,
-        permissions: session.permissions,
+        username: session.username || "user",
+        displayName: session.displayName || session.username || "User",
+        role: normalizedRole,
+        permissions: normalizedPermissions,
       };
       saveClientSession(nextSession);
       setToken(nextSession.accessToken);
@@ -244,11 +254,13 @@ export default function Home() {
   useEffect(() => {
     let mounted = true;
     const id = setTimeout(async () => {
+      const targetBase = CONFIGURED_API;
       try {
-        const statusRes = await fetch(`${API}/auth/setup-status`, {
+        const statusRes = await fetch(`${targetBase}/auth/setup-status`, {
           credentials: "same-origin",
-        });
-        const statusData = statusRes.ok ? await statusRes.json().catch(() => null) : null;
+        }).catch(() => null);
+        const statusData =
+          statusRes && statusRes.ok ? await statusRes.json().catch(() => null) : null;
         if (statusData?.setupRequired) {
           clearClientSession();
           if (mounted) {
@@ -263,43 +275,54 @@ export default function Home() {
         const meHeaders: HeadersInit = saved?.accessToken
           ? { Authorization: `Bearer ${saved.accessToken}` }
           : {};
-        const meRes = await fetch(`${API}/auth/me`, {
-          headers: meHeaders,
-          credentials: "same-origin",
-        });
+        if (saved?.accessToken || targetBase === "/api") {
+          const meRes = await fetch(`${targetBase}/auth/me`, {
+            headers: meHeaders,
+            credentials: "same-origin",
+          }).catch(() => null);
 
-        if (meRes.ok && mounted) {
-          const meData = await meRes.json();
-          applySessionState({
-            accessToken: meData.accessToken || saved?.accessToken || "",
-            refreshToken: saved?.refreshToken || "",
-            username: meData.username,
-            displayName: meData.displayName,
-            role: meData.role,
-            permissions: meData.permissions,
-          });
-          return;
+          if (meRes && meRes.ok && mounted) {
+            const meData = await meRes.json().catch(() => null);
+            if (meData?.username) {
+              applySessionState({
+                accessToken: meData.accessToken || saved?.accessToken || "",
+                refreshToken: saved?.refreshToken || "",
+                username: meData.username,
+                displayName: meData.displayName,
+                role: meData.role,
+                permissions: meData.permissions,
+              });
+              return;
+            }
+          }
         }
 
-        const refreshRes = await fetch(`${API}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify(saved?.refreshToken ? { refreshToken: saved.refreshToken } : {}),
-        });
-        if (refreshRes.ok && mounted) {
-          const refData = await refreshRes.json();
-          applySessionState({
-            accessToken: refData.accessToken,
-            refreshToken: refData.refreshToken,
-            username: refData.username,
-            displayName: refData.displayName,
-            role: refData.role,
-            permissions: refData.permissions,
-          });
-        } else {
-          clearClientSession();
+        if (saved?.refreshToken || targetBase === "/api") {
+          const refreshRes = await fetch(`${targetBase}/auth/refresh`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify(
+              saved?.refreshToken ? { refreshToken: saved.refreshToken } : {}
+            ),
+          }).catch(() => null);
+          if (refreshRes && refreshRes.ok && mounted) {
+            const refData = await refreshRes.json().catch(() => null);
+            if (refData?.username && refData?.accessToken) {
+              applySessionState({
+                accessToken: refData.accessToken,
+                refreshToken: refData.refreshToken,
+                username: refData.username,
+                displayName: refData.displayName,
+                role: refData.role,
+                permissions: refData.permissions,
+              });
+              return;
+            }
+          }
         }
+
+        clearClientSession();
       } catch {
         clearClientSession();
       } finally {
@@ -340,7 +363,7 @@ export default function Home() {
 
     setBootstrapping(true);
     try {
-      const res = await fetch(`${API}/auth/bootstrap`, {
+      const res = await fetch(`${activeApiBase}/auth/bootstrap`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
@@ -388,11 +411,13 @@ export default function Home() {
     setError("");
     setLoggingIn(true);
 
-    const endpoints = API !== "/api" ? [`${API}/auth/login`, "/api/auth/login"] : ["/api/auth/login"];
+    const candidateBases =
+      CONFIGURED_API !== "/api" ? [CONFIGURED_API, "/api"] : ["/api"];
     let lastError = "Unable to reach authentication service. Please try again.";
 
     try {
-      for (const endpoint of endpoints) {
+      for (const base of candidateBases) {
+        const endpoint = `${base}/auth/login`;
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
             const r = await fetch(endpoint, {
@@ -408,13 +433,18 @@ export default function Home() {
             if (!r.ok) {
               const errBody = await r.json().catch(() => null);
               if (r.status === 409 && errBody?.error === "setup_required") {
+                setActiveApiBase(base);
                 setSetupRequired(true);
               }
               throw new Error(
                 errBody?.message || "Login failed. Check credentials or account status."
               );
             }
-            const d = await r.json();
+            const d = await r.json().catch(() => null);
+            if (!d || typeof d !== "object" || !d.accessToken) {
+              throw new Error("Authentication response did not include an access token.");
+            }
+            setActiveApiBase(base);
             applySessionState({
               accessToken: d.accessToken,
               refreshToken: d.refreshToken,
@@ -461,15 +491,19 @@ export default function Home() {
         status: dashboardFilters.status,
       }).toString();
       const [a, b] = await Promise.all([
-        fetch(API + "/work-items", { headers, credentials: "same-origin" }),
-        fetch(`${API}/dashboard/executive?${qs}`, {
+        fetch(activeApiBase + "/work-items", { headers, credentials: "same-origin" }),
+        fetch(`${activeApiBase}/dashboard/executive?${qs}`, {
           headers,
           credentials: "same-origin",
         }),
       ]);
-      if (a.ok) setItems(await a.json());
+      if (a.ok) {
+        const rawItems = await a.json().catch(() => []);
+        setItems(normalizeArrayPayload<Item>(rawItems));
+      }
       if (b.ok) {
-        const s = (await b.json()) as ExecutiveDashboardData;
+        const rawDash = await b.json().catch(() => null);
+        const s = normalizeExecutiveDashboardData(rawDash);
         setDashboardData(s);
         setSummary({
           workItems: s.workItems || 0,
@@ -483,7 +517,7 @@ export default function Home() {
     } finally {
       setDashboardLoading(false);
     }
-  }, [logged, token, dashboardFilters]);
+  }, [logged, token, dashboardFilters, activeApiBase]);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -495,18 +529,18 @@ export default function Home() {
   useEffect(() => {
     if (logged && effectiveActive === "IT Infrastructure Assessment") {
       const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
-      fetch(API + "/infrastructure/domains", { headers, credentials: "same-origin" })
+      fetch(activeApiBase + "/infrastructure/domains", { headers, credentials: "same-origin" })
         .then((r) => (r.ok ? r.json() : []))
-        .then(setInfraDomains)
+        .then((raw) => setInfraDomains(normalizeArrayPayload<InfraDomain>(raw)))
         .catch(() => setInfraDomains([]));
     }
-  }, [logged, token, effectiveActive]);
+  }, [logged, token, effectiveActive, activeApiBase]);
 
   async function create() {
     if (!canCreateAnyWorkItem) return;
     setBusy(true);
     try {
-      const r = await fetch(API + "/work-items", {
+      const r = await fetch(activeApiBase + "/work-items", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -539,7 +573,7 @@ export default function Home() {
 
   async function logout() {
     try {
-      await fetch(API + "/auth/logout", {
+      await fetch(activeApiBase + "/auth/logout", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -547,7 +581,7 @@ export default function Home() {
         },
         credentials: "same-origin",
         body: JSON.stringify({ refreshToken: refresh }),
-      });
+      }).catch(() => null);
     } finally {
       clearClientSession();
       setToken("");
@@ -562,7 +596,9 @@ export default function Home() {
       setDashboardData(null);
       setSummary({ workItems: 0, open: 0, inProgress: 0, closed: 0 });
       try {
-        const res = await fetch(`${API}/auth/setup-status`, { credentials: "same-origin" });
+        const res = await fetch(`${activeApiBase}/auth/setup-status`, {
+          credentials: "same-origin",
+        });
         const d = res.ok ? await res.json().catch(() => null) : null;
         if (d) setSetupRequired(Boolean(d.setupRequired));
       } catch {
@@ -574,6 +610,8 @@ export default function Home() {
   const filtered = useMemo(
     () =>
       items.filter((i) => {
+        const modName = i?.module || "";
+        const itemTitle = i?.title || "";
         if (effectiveActive === "Dashboards & Analytics") {
           if (analyticsStatus !== "ALL" && (i.status || "OPEN").toUpperCase() !== analyticsStatus) {
             return false;
@@ -593,7 +631,7 @@ export default function Home() {
             }
             if (
               analyticsFilter.type === "module" &&
-              (i.module?.trim() || "General") !== analyticsFilter.value
+              (modName.trim() || "General") !== analyticsFilter.value
             ) {
               return false;
             }
@@ -601,11 +639,11 @@ export default function Home() {
         } else if (
           effectiveActive !== "Overview" &&
           effectiveActive !== "Workflow Center" &&
-          !i.module.toLowerCase().includes(effectiveActive.toLowerCase().split(" ")[0])
+          !modName.toLowerCase().includes(effectiveActive.toLowerCase().split(" ")[0])
         ) {
           return false;
         }
-        return `${i.title} ${i.module} ${i.owner || ""}`.toLowerCase().includes(query.toLowerCase());
+        return `${itemTitle} ${modName} ${i.owner || ""}`.toLowerCase().includes(query.toLowerCase());
       }),
     [items, effectiveActive, query, analyticsStatus, analyticsFilter]
   );
@@ -801,7 +839,7 @@ export default function Home() {
     );
   }
 
-  const avatarInitials = (displayName || username).slice(0, 2).toUpperCase();
+  const avatarInitials = (displayName || username || "GR").slice(0, 2).toUpperCase();
   const isReadOnlyNonAuditView =
     !permissions.canEditNonAuditGrc &&
     !isInternalAuditView &&
@@ -1157,7 +1195,7 @@ export default function Home() {
           {isInternalAuditView && (
             <InternalAuditWorkspace
               view={effectiveActive as InternalAuditView}
-              apiBase={API}
+              apiBase={activeApiBase}
               token={token}
               username={username}
               canEdit={permissions.canEditAudit}
@@ -1171,7 +1209,7 @@ export default function Home() {
           {isNbeAuditView && (
             <NbeAuditWorkspace
               view={effectiveActive as NbeAuditView}
-              apiBase={API}
+              apiBase={activeApiBase}
               token={token}
               username={username}
               canEdit={permissions.canEditAudit}
@@ -1225,7 +1263,7 @@ export default function Home() {
 
           {effectiveActive === "Enterprise Risk" && (
             <EnterpriseRiskMatrix
-              apiBase={API}
+              apiBase={activeApiBase}
               token={token}
               canEdit={permissions.canEditNonAuditGrc}
               onNotify={(msg) => setToast(msg)}
@@ -1235,7 +1273,7 @@ export default function Home() {
           {effectiveActive === "Control Management" && (
             <div style={{ marginBottom: 22 }}>
               <IfbGrcCatalog
-                apiBase={API}
+                apiBase={activeApiBase}
                 token={token}
                 username={username}
                 canEdit={permissions.canEditNonAuditGrc}
@@ -1247,7 +1285,7 @@ export default function Home() {
           {effectiveActive === "User & Role Management" && permissions.canManageUsersAndConfig && (
             <div style={{ marginBottom: 22 }}>
               <UserRoleAdminPanel
-                apiBase={API}
+                apiBase={activeApiBase}
                 token={token}
                 currentUsername={username}
                 onNotify={(msg) => setToast(msg)}
@@ -1480,7 +1518,7 @@ export default function Home() {
       )}
 
       <AuditReportModal
-        apiBase={API}
+        apiBase={activeApiBase}
         token={token}
         open={reportOpen}
         onClose={() => setReportOpen(false)}

@@ -70,7 +70,7 @@ const PERMISSION_BREAKDOWN: PermissionBreakdownRow[] = [
   },
   {
     capability: "Internal Audit Workspace",
-    routeScope: "Audit Dashboard, Universe, Fieldwork, Findings, Follow-ups · /api/audit/* · /api/findings/* · /api/follow-ups/* · /api/checklists/*",
+    routeScope: "Audit Dashboard, IS Audit Assessments, Universe, Fieldwork, Findings, Follow-ups · /api/audit/* · /api/findings/* · /api/follow-ups/* · /api/checklists/*",
     admin: { level: "RW", detail: "Read & Write" },
     auditor: { level: "RW", detail: "Read & Write" },
     viewer: { level: "READ", detail: "Read Only" },

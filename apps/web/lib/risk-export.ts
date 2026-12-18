@@ -7,6 +7,12 @@ export interface RiskTrendPoint {
   avgScore: number;
 }
 
+export interface DepartmentThresholdBreachInfo {
+  department: string;
+  count: number;
+  riskCodes: string[];
+}
+
 export interface RiskExportContext {
   basis: "INHERENT" | "RESIDUAL";
   activeOnly: boolean;
@@ -14,6 +20,9 @@ export interface RiskExportContext {
   ownerLabel: string;
   searchTerm: string;
   scopeLabel: string;
+  deptCriticalLimit?: number;
+  breachedDepartments?: DepartmentThresholdBreachInfo[];
+  breachedCellKeys?: string[];
   bandCounts: {
     ALL: number;
     CRITICAL: number;
@@ -25,6 +34,103 @@ export interface RiskExportContext {
   filteredRisks: EnterpriseRiskItem[];
   trendData: RiskTrendPoint[];
 }
+
+export const PROBABILITY_SCORING_CRITERIA = [
+  {
+    level: "L5",
+    label: "Almost Certain",
+    probability: ">80% annual probability",
+    criteria:
+      "Recurring pattern or active control threat observed in the current operating cycle.",
+  },
+  {
+    level: "L4",
+    label: "Likely",
+    probability: "51% - 80% annual probability",
+    criteria:
+      "Anticipated at least once annually across core banking or branch operations.",
+  },
+  {
+    level: "L3",
+    label: "Possible",
+    probability: "21% - 50% annual probability",
+    criteria:
+      "Plausible within a 1-3 year horizon under normal business or vendor variability.",
+  },
+  {
+    level: "L2",
+    label: "Unlikely",
+    probability: "5% - 20% annual probability",
+    criteria: "Expected only under stressed scenarios (1 in 5-10 years).",
+  },
+  {
+    level: "L1",
+    label: "Rare",
+    probability: "<5% annual probability",
+    criteria: "Isolated edge event expected less than once in 10 years.",
+  },
+] as const;
+
+export const IMPACT_SCORING_CRITERIA = [
+  {
+    level: "I1",
+    label: "Negligible",
+    criteria:
+      "Minimal operational friction; <0.25% Tier-1 capital impact; no NBE or Shariah breach.",
+  },
+  {
+    level: "I2",
+    label: "Minor",
+    criteria:
+      "Localized channel/process delay; minor internal policy exception with rapid recovery.",
+  },
+  {
+    level: "I3",
+    label: "Moderate",
+    criteria:
+      "Material branch or service disruption; supervisory inquiry or contained financial loss.",
+  },
+  {
+    level: "I4",
+    label: "Major",
+    criteria:
+      "Core switch/ledger outage >4h, NBE directive breach, or significant Tier-1 capital hit.",
+  },
+  {
+    level: "I5",
+    label: "Severe",
+    criteria:
+      "Systemic operational outage, Shariah/regulatory sanction, or severe capital impairment.",
+  },
+] as const;
+
+export const SEVERITY_BAND_NOTES = [
+  {
+    range: "1 - 4",
+    band: "Low",
+    scoreSample: 2,
+    guidance: "Routine monitoring under departmental control self-assessment.",
+  },
+  {
+    range: "5 - 9",
+    band: "Moderate",
+    scoreSample: 6,
+    guidance: "Assigned control owner remediation within scheduled cycle.",
+  },
+  {
+    range: "10 - 16",
+    band: "High",
+    scoreSample: 12,
+    guidance: "Executive action plan with dated milestones and quarterly committee review.",
+  },
+  {
+    range: "17 - 25",
+    band: "Critical",
+    scoreSample: 20,
+    guidance:
+      "Immediate Executive Risk & Board Committee escalation when departmental limit exceeded.",
+  },
+] as const;
 
 function getCoords(risk: EnterpriseRiskItem, basis: "INHERENT" | "RESIDUAL") {
   const rawL =
@@ -43,7 +149,7 @@ function getCoords(risk: EnterpriseRiskItem, basis: "INHERENT" | "RESIDUAL") {
   return { likelihood, impact, score, band };
 }
 
-function triggerDownload(blob: Blob, filename: string) {
+export function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -202,7 +308,7 @@ function colLetters(colIndex: number): string {
   return out;
 }
 
-type XlsxCellInput =
+export type XlsxCellInput =
   | string
   | number
   | { value: string | number; style?: number };
@@ -353,7 +459,7 @@ function buildZipStore(files: Array<{ name: string; content: string }>): Uint8Ar
   return out;
 }
 
-function buildXlsxWorkbook(
+export function buildXlsxWorkbook(
   sheets: Array<{
     name: string;
     rows: XlsxCellInput[][];
@@ -543,7 +649,7 @@ interface ExposureSummaryBucket {
   avgResidual: number;
 }
 
-interface MatrixSummaryMetrics {
+export interface MatrixSummaryMetrics {
   totalScoped: number;
   filteredCount: number;
   avgInherent: number;
@@ -556,7 +662,7 @@ interface MatrixSummaryMetrics {
   categoryBreakdown: ExposureSummaryBucket[];
 }
 
-function computeMatrixSummaryMetrics(
+export function computeMatrixSummaryMetrics(
   ctx: RiskExportContext,
   dateStamp: string
 ): MatrixSummaryMetrics {
@@ -670,6 +776,9 @@ export function exportRiskMatrixExcel(
   dateStamp: string
 ) {
   const summary = computeMatrixSummaryMetrics(ctx, dateStamp);
+  const limit = ctx.deptCriticalLimit ?? 1;
+  const breachedDepartments = ctx.breachedDepartments ?? [];
+  const breachedCellSet = new Set(ctx.breachedCellKeys ?? []);
   const cellMap = new Map<string, EnterpriseRiskItem[]>();
   for (const r of ctx.scopedRisks) {
     const c = getCoords(r, ctx.basis);
@@ -687,6 +796,30 @@ export function exportRiskMatrixExcel(
     1: "L1 - Rare",
   };
 
+  const thresholdBannerRow: XlsxCellInput[] =
+    breachedDepartments.length > 0
+      ? [
+          { value: "THRESHOLD BREACH ALERT", style: 3 },
+          {
+            value: `${breachedDepartments.length} department(s) exceed limit (<= ${limit} active critical risk)`,
+            style: 3,
+          },
+          {
+            value: breachedDepartments
+              .map((b) => `${b.department}: ${b.count} (${b.riskCodes.join(", ")})`)
+              .join(" | "),
+            style: 3,
+          },
+        ]
+      : [
+          { value: "THRESHOLD STATUS OK", style: 6 },
+          {
+            value: `All active departments within critical risk limit (<= ${limit} per dept)`,
+            style: 6,
+          },
+          { value: "No active departmental breaches detected", style: 6 },
+        ];
+
   const matrixRows: XlsxCellInput[][] = [
     [{ value: "Enterprise GRC 360 - 5x5 Enterprise Risk Matrix", style: 2 }],
     [
@@ -703,6 +836,7 @@ export function exportRiskMatrixExcel(
       `Avg Residual: ${summary.avgResidual}`,
       `Control Reduction: ${summary.riskReductionPct}%`,
     ],
+    thresholdBannerRow,
     [],
     [
       { value: "Quadrant Summary", style: 1 },
@@ -731,21 +865,43 @@ export function exportRiskMatrixExcel(
     ],
   ];
 
-  const matrixRowHeights: Record<number, number> = { 5: 22, 8: 22 };
+  const matrixRowHeights: Record<number, number> = { 4: 26, 6: 22, 9: 22 };
   for (const l of [5, 4, 3, 2, 1]) {
     const row: XlsxCellInput[] = [{ value: likelihoodNames[l], style: 1 }];
     for (const i of [1, 2, 3, 4, 5]) {
       const score = l * i;
-      const list = cellMap.get(`${l}-${i}`) || [];
+      const cellKey = `${l}-${i}`;
+      const list = cellMap.get(cellKey) || [];
       const codes = list.map((r) => r.risk_code).join(", ");
+      const breachTag = breachedCellSet.has(cellKey) ? " | [DEPT LIMIT BREACH]" : "";
       const label =
         list.length > 0
-          ? `Score ${score} | ${list.length} risk(s): ${codes}`
+          ? `Score ${score} | ${list.length} risk(s): ${codes}${breachTag}`
           : `Score ${score} | 0 risks`;
       row.push({ value: label, style: bandStyle(score) });
     }
     matrixRows.push(row);
-    matrixRowHeights[matrixRows.length] = 42;
+    matrixRowHeights[matrixRows.length] = 44;
+  }
+
+  if (breachedDepartments.length > 0) {
+    matrixRows.push(
+      [],
+      [
+        { value: "Breached Department / Owner", style: 1 },
+        { value: "Active Critical Count", style: 1 },
+        { value: "Dept Limit", style: 1 },
+        { value: "Excess Over Limit", style: 1 },
+        { value: "Critical Risk Codes", style: 1 },
+      ],
+      ...breachedDepartments.map((b) => [
+        { value: b.department, style: 3 },
+        { value: b.count, style: 3 },
+        { value: limit, style: 3 },
+        { value: b.count - limit, style: 3 },
+        { value: b.riskCodes.join(", "), style: 3 },
+      ])
+    );
   }
 
   const summaryRows: XlsxCellInput[][] = [
@@ -767,6 +923,20 @@ export function exportRiskMatrixExcel(
     ["Average Residual Risk Score", summary.avgResidual, "Mean residual score across scoped risks (1-25 scale)"],
     ["Control Risk Reduction (%)", `${summary.riskReductionPct}%`, "Percentage reduction from average inherent to residual exposure"],
     [
+      "Departmental Critical Limit",
+      `<= ${limit} active critical risk(s)`,
+      "Maximum acceptable active critical risks per department/owner",
+    ],
+    [
+      "Active Threshold Breaches",
+      breachedDepartments.length > 0
+        ? { value: `${breachedDepartments.length} department(s) in breach`, style: 3 }
+        : { value: "0 breaches (Within appetite)", style: 6 },
+      breachedDepartments.length > 0
+        ? breachedDepartments.map((b) => `${b.department} (${b.count})`).join(", ")
+        : "No department exceeds acceptable active critical limit",
+    ],
+    [
       "Status Distribution",
       `Open: ${summary.statusCounts.open} | Monitoring/Mitigated: ${summary.statusCounts.monitoring} | Closed: ${summary.statusCounts.closed}`,
       "Lifecycle posture across scoped risks",
@@ -781,6 +951,31 @@ export function exportRiskMatrixExcel(
       `${summary.milestoneCounts.completed} / ${summary.milestoneCounts.total} Completed (${summary.milestoneCounts.overdue} Overdue)`,
       "Tracked target completion milestones across scoped risks",
     ],
+    [],
+    [
+      { value: "Active Departmental Threshold Breach Warnings", style: 1 },
+      { value: "Active Critical Count", style: 1 },
+      { value: "Acceptable Limit", style: 1 },
+      { value: "Alert Status", style: 1 },
+      { value: "Impacted Risk Codes", style: 1 },
+    ],
+    ...(breachedDepartments.length > 0
+      ? breachedDepartments.map((b) => [
+          b.department,
+          b.count,
+          limit,
+          { value: `BREACH (+${b.count - limit})`, style: 3 },
+          b.riskCodes.join(", "),
+        ])
+      : [
+          [
+            "All Active Departments",
+            0,
+            limit,
+            { value: "WITHIN APPETITE", style: 6 },
+            "None exceeding threshold",
+          ],
+        ]),
     [],
     [
       { value: "Exposure by Risk Owner / Department", style: 1 },
@@ -813,6 +1008,53 @@ export function exportRiskMatrixExcel(
     ]),
   ];
 
+  const criteriaRows: XlsxCellInput[][] = [
+    [{ value: "Probability & Impact Scoring Criteria Notes (Bank Evaluator Guide)", style: 2 }],
+    [
+      "Methodology",
+      "Bank evaluators score each risk on two dimensions from 1 to 5. Composite Score = Likelihood x Impact (1-25). Inherent Risk reflects gross exposure before controls; Residual Risk reflects net exposure after verified controls.",
+    ],
+    [],
+    [
+      { value: "Likelihood Level", style: 1 },
+      { value: "Rating", style: 1 },
+      { value: "Annual Probability", style: 1 },
+      { value: "Bank Evaluator Criteria Note", style: 1 },
+    ],
+    ...PROBABILITY_SCORING_CRITERIA.map((p) => [
+      p.level,
+      p.label,
+      p.probability,
+      p.criteria,
+    ]),
+    [],
+    [
+      { value: "Impact Level", style: 1 },
+      { value: "Rating", style: 1 },
+      { value: "Scale", style: 1 },
+      { value: "Bank Evaluator Criteria Note", style: 1 },
+    ],
+    ...IMPACT_SCORING_CRITERIA.map((imp) => [
+      imp.level,
+      imp.label,
+      "1 - 5 Severity",
+      imp.criteria,
+    ]),
+    [],
+    [
+      { value: "Score Range", style: 1 },
+      { value: "Severity Band", style: 1 },
+      { value: "Matrix Color Tier", style: 1 },
+      { value: "Governance & Escalation Note", style: 1 },
+    ],
+    ...SEVERITY_BAND_NOTES.map((b) => [
+      b.range,
+      { value: b.band, style: bandStyle(b.scoreSample) },
+      b.band.toUpperCase(),
+      b.guidance,
+    ]),
+  ];
+
   const trendRows: XlsxCellInput[][] = [
     [
       { value: "Month", style: 1 },
@@ -827,13 +1069,18 @@ export function exportRiskMatrixExcel(
     {
       name: "Risk Matrix 5x5",
       rows: matrixRows,
-      colWidths: [24, 28, 28, 28, 28, 28],
+      colWidths: [26, 30, 30, 30, 30, 30],
       rowHeights: matrixRowHeights,
     },
     {
       name: "Summary Metrics",
       rows: summaryRows,
-      colWidths: [34, 42, 48, 20, 20],
+      colWidths: [36, 42, 48, 22, 26],
+    },
+    {
+      name: "Scoring Criteria",
+      rows: criteriaRows,
+      colWidths: [18, 24, 28, 68],
     },
     {
       name: "Risk Register",
@@ -859,7 +1106,7 @@ export function exportRiskMatrixExcel(
 /* Self-contained PDF 1.4 Generator for Enterprise Risk Matrix Report         */
 /* -------------------------------------------------------------------------- */
 
-function pdfSanitize(str: string): string {
+export function pdfSanitize(str: string): string {
   return str
     .replace(/\u00d7/g, "x")
     .replace(/\u2014|\u2013/g, "-")
@@ -871,13 +1118,13 @@ function pdfSanitize(str: string): string {
     .replace(/\)/g, "\\)");
 }
 
-function truncateText(text: string, maxChars: number): string {
+export function truncateText(text: string, maxChars: number): string {
   const clean = text.trim();
   if (clean.length <= maxChars) return clean;
   return clean.slice(0, Math.max(1, maxChars - 3)) + "...";
 }
 
-function wrapText(text: string, maxChars: number, maxLines: number): string[] {
+export function wrapText(text: string, maxChars: number, maxLines: number): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return ["-"];
   const lines: string[] = [];
@@ -917,13 +1164,16 @@ export function exportRiskMatrixPdf(
   dateStamp: string
 ) {
   const summary = computeMatrixSummaryMetrics(ctx, dateStamp);
+  const limit = ctx.deptCriticalLimit ?? 1;
+  const breachedDepartments = ctx.breachedDepartments ?? [];
+  const breachedCellSet = new Set(ctx.breachedCellKeys ?? []);
   // A4 Landscape: 842 x 595 points
   const W = 842;
   const H = 595;
   const M = 32;
   const pages: string[] = [];
 
-  // ----- PAGE 1: Executive Header, Quadrant KPIs, 5x5 Heat Map, 6-Month Trend & Summary Metrics -----
+  // ----- PAGE 1: Executive Header, Quadrant KPIs, Threshold Warning Strip, 5x5 Heat Map, Trend & Summary Metrics -----
   const p1: string[] = [];
   const drawText = (
     buf: string[],
@@ -940,12 +1190,12 @@ export function exportRiskMatrixPdf(
   };
 
   // Top navy banner
-  p1.push(`0.09 0.18 0.29 rg ${M} ${H - 86} ${W - M * 2} 54 re f`);
+  p1.push(`0.09 0.18 0.29 rg ${M} ${H - 80} ${W - M * 2} 50 re f`);
   drawText(
     p1,
     "ENTERPRISE GRC 360 - ENTERPRISE RISK MATRIX REPORT",
     M + 14,
-    H - 52,
+    H - 48,
     13,
     true,
     "1 1 1"
@@ -957,7 +1207,7 @@ export function exportRiskMatrixPdf(
       128
     ),
     M + 14,
-    H - 70,
+    H - 65,
     8.5,
     false,
     "0.83 0.89 0.95"
@@ -973,24 +1223,56 @@ export function exportRiskMatrixPdf(
   ];
   const cardGap = 10;
   const cardW = (W - M * 2 - cardGap * 4) / 5;
-  const cardY = H - 146;
+  const cardY = H - 134;
   kpiCards.forEach((c, idx) => {
     const cx = M + idx * (cardW + cardGap);
-    p1.push(`0.98 0.98 0.99 rg 0.89 0.91 0.94 RG 0.8 w ${cx.toFixed(1)} ${cardY} ${cardW.toFixed(1)} 48 re B`);
-    p1.push(`${c.rgb} rg ${cx.toFixed(1)} ${cardY + 45} ${cardW.toFixed(1)} 3 re f`);
-    drawText(p1, c.label, cx + 10, cardY + 32, 8.5, true, "0.41 0.47 0.55");
-    drawText(p1, String(c.val), cx + 10, cardY + 13, 15, true, "0.09 0.18 0.29");
-    drawText(p1, c.sub, cx + cardW - 58, cardY + 14, 7.5, false, "0.52 0.57 0.64");
+    p1.push(`0.98 0.98 0.99 rg 0.89 0.91 0.94 RG 0.8 w ${cx.toFixed(1)} ${cardY} ${cardW.toFixed(1)} 44 re B`);
+    p1.push(`${c.rgb} rg ${cx.toFixed(1)} ${cardY + 41} ${cardW.toFixed(1)} 3 re f`);
+    drawText(p1, c.label, cx + 10, cardY + 29, 8.5, true, "0.41 0.47 0.55");
+    drawText(p1, String(c.val), cx + 10, cardY + 11, 14.5, true, "0.09 0.18 0.29");
+    drawText(p1, c.sub, cx + cardW - 56, cardY + 12, 7.5, false, "0.52 0.57 0.64");
   });
+
+  // Active Departmental Threshold Warning Strip
+  const warnY = H - 166;
+  if (breachedDepartments.length > 0) {
+    p1.push(`1.00 0.95 0.95 rg 0.83 0.24 0.31 RG 0.9 w ${M} ${warnY} ${W - M * 2} 24 re B`);
+    const breachSummary = breachedDepartments
+      .map((b) => `${b.department} (${b.count}/${limit}: ${b.riskCodes.join(", ")})`)
+      .join(" | ");
+    drawText(
+      p1,
+      truncateText(
+        `THRESHOLD BREACH WARNING (${breachedDepartments.length} dept > ${limit} active critical): ${breachSummary}`,
+        142
+      ),
+      M + 10,
+      warnY + 9,
+      8,
+      true,
+      "0.62 0.07 0.22"
+    );
+  } else {
+    p1.push(`0.94 0.99 0.96 rg 0.15 0.64 0.49 RG 0.8 w ${M} ${warnY} ${W - M * 2} 24 re B`);
+    drawText(
+      p1,
+      `DEPARTMENTAL THRESHOLD OK: All active departments are within acceptable critical risk limit (<= ${limit} active critical risk per dept).`,
+      M + 10,
+      warnY + 9,
+      8,
+      true,
+      "0.11 0.42 0.30"
+    );
+  }
 
   // 5x5 Matrix on Left, 6-Month Trend Table + Executive Summary Metrics on Right
   const matrixLeft = M + 48;
-  const matrixTop = H - 178;
+  const matrixTop = H - 196;
   const cellW = 86;
-  const cellH = 56;
-  const cellGap = 5;
+  const cellH = 52;
+  const cellGap = 4;
 
-  drawText(p1, `5x5 Risk Matrix Heat Map (${ctx.basis} Exposure)`, M, H - 166, 11, true);
+  drawText(p1, `5x5 Risk Matrix Heat Map (${ctx.basis} Exposure)`, M, H - 184, 11, true);
 
   const cellMap = new Map<string, EnterpriseRiskItem[]>();
   for (const r of ctx.scopedRisks) {
@@ -1023,27 +1305,44 @@ export function exportRiskMatrixPdf(
     for (let i = 1; i <= 5; i++) {
       const cx = matrixLeft + (i - 1) * (cellW + cellGap);
       const score = l * i;
+      const cellKey = `${l}-${i}`;
       const colors = bandPdfColors(score);
-      const list = cellMap.get(`${l}-${i}`) || [];
+      const list = cellMap.get(cellKey) || [];
+      const isBreachedCell = breachedCellSet.has(cellKey);
+      const borderRgb = isBreachedCell ? "0.70 0.08 0.22" : colors.border;
+      const borderWidth = isBreachedCell ? "1.8" : "0.8";
       p1.push(
-        `${colors.fill} rg ${colors.border} RG 0.8 w ${cx.toFixed(1)} ${cy.toFixed(1)} ${cellW} ${cellH} re B`
+        `${colors.fill} rg ${borderRgb} RG ${borderWidth} w ${cx.toFixed(1)} ${cy.toFixed(1)} ${cellW} ${cellH} re B`
       );
-      drawText(p1, `Score ${score}`, cx + 6, cy + cellH - 13, 8, true, colors.text);
+      drawText(p1, `Score ${score}`, cx + 6, cy + cellH - 12, 8, true, colors.text);
+      if (isBreachedCell) {
+        p1.push(`0.70 0.08 0.22 rg ${(cx + cellW - 38).toFixed(1)} ${(cy + cellH - 14).toFixed(1)} 33 10 re f`);
+        drawText(p1, "BREACH", cx + cellW - 35, cy + cellH - 11.5, 6.2, true, "1 1 1");
+      } else if (list.length > 0) {
+        drawText(
+          p1,
+          `${list.length} risk${list.length > 1 ? "s" : ""}`,
+          cx + cellW - 36,
+          cy + cellH - 12,
+          7.5,
+          true,
+          colors.text
+        );
+      }
       if (list.length > 0) {
-        drawText(p1, `${list.length} risk${list.length > 1 ? "s" : ""}`, cx + cellW - 36, cy + cellH - 13, 8, true, colors.text);
         const codesText = list.map((r) => r.risk_code).join(", ");
         const lines = wrapText(codesText, 16, 2);
         lines.forEach((ln, li) => {
-          drawText(p1, ln, cx + 6, cy + cellH - 27 - li * 10, 7.5, false, colors.text);
+          drawText(p1, ln, cx + 6, cy + cellH - 25 - li * 9.5, 7.2, false, colors.text);
         });
       } else {
-        drawText(p1, "0 risks", cx + 6, cy + 12, 7.5, false, colors.text);
+        drawText(p1, "0 risks", cx + 6, cy + 11, 7.2, false, colors.text);
       }
     }
   });
 
   // X-axis labels
-  const xLabelY = matrixTop - 5 * cellH - 4 * cellGap - 16;
+  const xLabelY = matrixTop - 5 * cellH - 4 * cellGap - 15;
   for (let i = 1; i <= 5; i++) {
     const cx = matrixLeft + (i - 1) * (cellW + cellGap);
     drawText(p1, iNames[i], cx + 10, xLabelY, 8, true, "0.37 0.44 0.52");
@@ -1052,8 +1351,8 @@ export function exportRiskMatrixPdf(
   // Right column: 6-Month Risk Trend & Executive Summary Metrics
   const rightX = matrixLeft + 5 * (cellW + cellGap) + 18;
   const rightW = W - M - rightX;
-  drawText(p1, "6-Month Historical Risk Trend", rightX, H - 166, 11, true);
-  p1.push(`0.98 0.98 0.99 rg 0.89 0.91 0.94 RG 0.8 w ${rightX.toFixed(1)} ${matrixTop - 178} ${rightW.toFixed(1)} 178 re B`);
+  drawText(p1, "6-Month Historical Risk Trend", rightX, H - 184, 11, true);
+  p1.push(`0.98 0.98 0.99 rg 0.89 0.91 0.94 RG 0.8 w ${rightX.toFixed(1)} ${matrixTop - 166} ${rightW.toFixed(1)} 166 re B`);
 
   // Trend table headers
   p1.push(`0.09 0.18 0.29 rg ${rightX.toFixed(1)} ${matrixTop - 22} ${rightW.toFixed(1)} 22 re f`);
@@ -1063,9 +1362,9 @@ export function exportRiskMatrixPdf(
   drawText(p1, "Avg Score", rightX + 194, matrixTop - 15, 8, true, "1 1 1");
 
   ctx.trendData.forEach((pt, idx) => {
-    const ry = matrixTop - 42 - idx * 24;
+    const ry = matrixTop - 40 - idx * 23;
     if (idx % 2 === 1) {
-      p1.push(`0.95 0.97 0.99 rg ${rightX + 1} ${ry - 5} ${rightW - 2} 22 re f`);
+      p1.push(`0.95 0.97 0.99 rg ${rightX + 1} ${ry - 4} ${rightW - 2} 21 re f`);
     }
     drawText(p1, pt.month, rightX + 8, ry + 3, 8.5, true);
     drawText(p1, String(pt.activeRisks), rightX + 92, ry + 3, 8.5, false);
@@ -1074,15 +1373,16 @@ export function exportRiskMatrixPdf(
   });
 
   // Executive Summary Metrics Card below trend
-  const noteY = matrixTop - 324;
-  p1.push(`0.96 0.97 0.99 rg 0.89 0.91 0.94 RG 0.8 w ${rightX.toFixed(1)} ${noteY} ${rightW.toFixed(1)} 136 re B`);
-  p1.push(`0.09 0.18 0.29 rg ${rightX.toFixed(1)} ${noteY + 114} ${rightW.toFixed(1)} 22 re f`);
-  drawText(p1, "Executive Summary Metrics", rightX + 10, noteY + 121, 9, true, "1 1 1");
+  const noteY = 76;
+  const noteH = 144;
+  p1.push(`0.96 0.97 0.99 rg 0.89 0.91 0.94 RG 0.8 w ${rightX.toFixed(1)} ${noteY} ${rightW.toFixed(1)} ${noteH} re B`);
+  p1.push(`0.09 0.18 0.29 rg ${rightX.toFixed(1)} ${noteY + noteH - 22} ${rightW.toFixed(1)} 22 re f`);
+  drawText(p1, "Executive Summary Metrics", rightX + 10, noteY + noteH - 15, 9, true, "1 1 1");
   drawText(
     p1,
     `Avg Inherent: ${summary.avgInherent.toFixed(1)}  |  Avg Residual: ${summary.avgResidual.toFixed(1)}  |  Reduction: ${summary.riskReductionPct}%`,
     rightX + 10,
-    noteY + 98,
+    noteY + 106,
     8,
     true,
     "0.09 0.18 0.29"
@@ -1091,7 +1391,7 @@ export function exportRiskMatrixPdf(
     p1,
     `Status: Open ${summary.statusCounts.open} | Monitoring ${summary.statusCounts.monitoring} | Closed ${summary.statusCounts.closed}`,
     rightX + 10,
-    noteY + 81,
+    noteY + 90,
     8,
     false,
     "0.33 0.40 0.49"
@@ -1100,7 +1400,7 @@ export function exportRiskMatrixPdf(
     p1,
     `Treatments: Mitigate ${summary.treatmentCounts.mitigate} | Transfer ${summary.treatmentCounts.transfer} | Accept/Avoid ${summary.treatmentCounts.accept + summary.treatmentCounts.avoid}`,
     rightX + 10,
-    noteY + 65,
+    noteY + 74,
     8,
     false,
     "0.33 0.40 0.49"
@@ -1109,16 +1409,25 @@ export function exportRiskMatrixPdf(
     p1,
     `Milestones: ${summary.milestoneCounts.completed}/${summary.milestoneCounts.total} Completed (${summary.milestoneCounts.overdue} Overdue)`,
     rightX + 10,
-    noteY + 49,
+    noteY + 58,
     8,
     false,
     "0.33 0.40 0.49"
   );
   drawText(
     p1,
-    truncateText(`Category: ${ctx.categoryLabel}  |  Owner: ${ctx.ownerLabel}`, 44),
+    `Dept Critical Breaches: ${breachedDepartments.length} (Limit <= ${limit} active critical)`,
     rightX + 10,
-    noteY + 32,
+    noteY + 42,
+    8,
+    true,
+    breachedDepartments.length > 0 ? "0.70 0.08 0.22" : "0.11 0.42 0.30"
+  );
+  drawText(
+    p1,
+    truncateText(`Category: ${ctx.categoryLabel}  |  Owner: ${ctx.ownerLabel}`, 46),
+    rightX + 10,
+    noteY + 26,
     8,
     false,
     "0.33 0.40 0.49"
@@ -1127,10 +1436,10 @@ export function exportRiskMatrixPdf(
     p1,
     truncateText(
       `Register Rows: ${ctx.filteredRisks.length} (${ctx.activeOnly ? "Active" : "All"}) | Search: ${ctx.searchTerm.trim() || "None"}`,
-      44
+      46
     ),
     rightX + 10,
-    noteY + 15,
+    noteY + 10,
     8,
     false,
     "0.33 0.40 0.49"
@@ -1139,7 +1448,118 @@ export function exportRiskMatrixPdf(
   drawText(p1, "Enterprise GRC 360 - Confidential Internal Risk Report", M, 20, 8, false, "0.52 0.57 0.64");
   pages.push(p1.join("\n"));
 
-  // ----- PAGE 2+: Filtered Enterprise Risk Register Table -----
+  // ----- PAGE 2: Probability & Impact Scoring Criteria Notes & Departmental Threshold Assessment -----
+  const p2: string[] = [];
+  drawText(
+    p2,
+    "Probability & Impact Scoring Criteria Notes & Threshold Assessment",
+    M,
+    H - 42,
+    13,
+    true,
+    "0.09 0.18 0.29"
+  );
+  drawText(
+    p2,
+    `Bank Evaluator Scoring Scale (1-5 Likelihood x 1-5 Impact = 1-25)  |  Acceptable Dept Critical Limit: <= ${limit} active critical risk(s)`,
+    M,
+    H - 58,
+    8.5,
+    false,
+    "0.41 0.47 0.55"
+  );
+
+  // Departmental Threshold Assessment Section
+  const threshTop = H - 78;
+  drawText(p2, "1. Departmental Critical Risk Threshold Warnings", M, threshTop, 10, true, "0.09 0.18 0.29");
+  const threshBoxY = threshTop - 68;
+  if (breachedDepartments.length > 0) {
+    p2.push(`1.00 0.96 0.96 rg 0.83 0.24 0.31 RG 0.8 w ${M} ${threshBoxY} ${W - M * 2} 60 re B`);
+    breachedDepartments.slice(0, 3).forEach((b, idx) => {
+      drawText(
+        p2,
+        truncateText(
+          `ALERT: ${b.department} holds ${b.count} active critical risk(s) (Limit: ${limit}, Excess: +${b.count - limit}) -> Codes: ${b.riskCodes.join(", ")}`,
+          128
+        ),
+        M + 10,
+        threshBoxY + 43 - idx * 16,
+        8.2,
+        true,
+        "0.62 0.07 0.22"
+      );
+    });
+  } else {
+    p2.push(`0.94 0.99 0.96 rg 0.15 0.64 0.49 RG 0.8 w ${M} ${threshBoxY + 24} ${W - M * 2} 36 re B`);
+    drawText(
+      p2,
+      `WITHIN APPETITE: No business unit or risk owner exceeds the acceptable limit of ${limit} active critical risk(s).`,
+      M + 10,
+      threshBoxY + 38,
+      8.5,
+      true,
+      "0.11 0.42 0.30"
+    );
+  }
+
+  // Two-column Scoring Criteria Tables
+  const tableTop = H - 178;
+  const colGap = 16;
+  const halfW = (W - M * 2 - colGap) / 2;
+  const rightCritX = M + halfW + colGap;
+
+  drawText(p2, "2. Probability / Likelihood Criteria (L1-L5)", M, tableTop + 8, 10, true, "0.09 0.18 0.29");
+  drawText(p2, "3. Impact / Severity Criteria (I1-I5)", rightCritX, tableTop + 8, 10, true, "0.09 0.18 0.29");
+
+  // Headers
+  p2.push(`0.09 0.18 0.29 rg ${M} ${tableTop - 20} ${halfW} 20 re f`);
+  drawText(p2, "Level & Probability", M + 8, tableTop - 13, 8, true, "1 1 1");
+  drawText(p2, "Bank Evaluator Criteria", M + 128, tableTop - 13, 8, true, "1 1 1");
+
+  p2.push(`0.09 0.18 0.29 rg ${rightCritX} ${tableTop - 20} ${halfW} 20 re f`);
+  drawText(p2, "Level & Rating", rightCritX + 8, tableTop - 13, 8, true, "1 1 1");
+  drawText(p2, "Bank Evaluator Criteria", rightCritX + 102, tableTop - 13, 8, true, "1 1 1");
+
+  const critRowH = 40;
+  PROBABILITY_SCORING_CRITERIA.forEach((pItem, idx) => {
+    const ry = tableTop - 20 - (idx + 1) * critRowH;
+    const bg = idx % 2 === 0 ? "1 1 1" : "0.97 0.98 0.99";
+    p2.push(`${bg} rg 0.89 0.91 0.94 RG 0.6 w ${M} ${ry} ${halfW} ${critRowH} re B`);
+    drawText(p2, `${pItem.level} ${pItem.label}`, M + 8, ry + 24, 8, true, "0.09 0.18 0.29");
+    drawText(p2, pItem.probability, M + 8, ry + 11, 7.2, false, "0.41 0.47 0.55");
+    wrapText(pItem.criteria, 48, 2).forEach((ln, li) => {
+      drawText(p2, ln, M + 128, ry + 24 - li * 11, 7.5, false, "0.20 0.26 0.35");
+    });
+  });
+
+  IMPACT_SCORING_CRITERIA.forEach((iItem, idx) => {
+    const ry = tableTop - 20 - (idx + 1) * critRowH;
+    const bg = idx % 2 === 0 ? "1 1 1" : "0.97 0.98 0.99";
+    p2.push(`${bg} rg 0.89 0.91 0.94 RG 0.6 w ${rightCritX} ${ry} ${halfW} ${critRowH} re B`);
+    drawText(p2, `${iItem.level} ${iItem.label}`, rightCritX + 8, ry + 21, 8, true, "0.09 0.18 0.29");
+    wrapText(iItem.criteria, 53, 2).forEach((ln, li) => {
+      drawText(p2, ln, rightCritX + 102, ry + 24 - li * 11, 7.5, false, "0.20 0.26 0.35");
+    });
+  });
+
+  // Composite Score Bands strip at bottom of Page 2
+  const bandY = 64;
+  drawText(p2, "4. Composite Score Bands & Governance Escalation Guidance (L x I = 1-25)", M, bandY + 62, 10, true, "0.09 0.18 0.29");
+  const bandW = (W - M * 2 - 30) / 4;
+  SEVERITY_BAND_NOTES.forEach((b, idx) => {
+    const bx = M + idx * (bandW + 10);
+    const bc = bandPdfColors(b.scoreSample);
+    p2.push(`${bc.fill} rg ${bc.border} RG 0.8 w ${bx.toFixed(1)} ${bandY} ${bandW.toFixed(1)} 52 re B`);
+    drawText(p2, `${b.band} (${b.range})`, bx + 8, bandY + 37, 8.5, true, bc.text);
+    wrapText(b.guidance, 34, 2).forEach((ln, li) => {
+      drawText(p2, ln, bx + 8, bandY + 23 - li * 10, 7.2, false, bc.text);
+    });
+  });
+
+  drawText(p2, "Enterprise GRC 360 - Bank Evaluator Scoring Criteria & Thresholds", M, 20, 8, false, "0.52 0.57 0.64");
+  pages.push(p2.join("\n"));
+
+  // ----- PAGE 3+: Filtered Enterprise Risk Register Table -----
   const colDefs = [
     { label: "Code", w: 62 },
     { label: "Risk Title", w: 215 },
@@ -1211,12 +1631,14 @@ export function exportRiskMatrixPdf(
     }
 
     drawText(pBuf, "Enterprise GRC 360 - Enterprise Risk Management", M, 20, 8, false, "0.52 0.57 0.64");
-    drawText(pBuf, `Page ${pIdx + 2} of ${totalRegisterPages + 1}`, W - M - 60, 20, 8, false, "0.52 0.57 0.64");
     pages.push(pBuf.join("\n"));
   }
 
-  // Update Page 1 footer with total page count
-  pages[0] += `\nBT /F1 8 Tf 0.52 0.57 0.64 rg ${(W - M - 60).toFixed(1)} 20.0 Td (Page 1 of ${pages.length}) Tj ET`;
+  // Stamp consistent Page X of Y footers across all pages
+  const totalPages = pages.length;
+  for (let i = 0; i < totalPages; i++) {
+    pages[i] += `\nBT /F1 8 Tf 0.52 0.57 0.64 rg ${(W - M - 60).toFixed(1)} 20.0 Td (Page ${i + 1} of ${totalPages}) Tj ET`;
+  }
 
   // Assemble PDF objects
   const objects: string[] = [];

@@ -1,0 +1,565 @@
+Internal IS Audit Task Universe for a Banking Institution
+For a bank operating a Core Banking System (CBS), multiple financial integrations, digital banking, internally developed applications, corporate IT services, security platforms, infrastructure and regulatory systems, the Internal IS Audit function should conduct a risk-based, technology-focused audit program covering the complete banking technology lifecycle.
+
+The audit should not only verify whether policies exist. It should independently assess whether technology controls are:
+- Properly designed.
+- Implemented and operating effectively.
+- Supported by sufficient audit evidence.
+- Adequate to protect banking services, customer information, financial transactions and regulatory compliance.
+- Remediating identified risks in a timely and sustainable manner.
+A useful structure is to establish an IS Audit Universe containing auditable systems, processes, services, interfaces, infrastructure, vendors and governance functions.
+1. Core Banking System (CBS) Audit
+Critical risk
+The CBS is one of the highest-priority auditable systems in a bank.
+Audit-related tasks
+- CBS application security and configuration audit.
+- CBS user access and privileged access audit.
+- CBS role-based access control (RBAC) and segregation of duties (SoD) review.
+- CBS transaction authorization and maker-checker audit.
+- Customer account creation, modification and closure control review.
+- Transaction posting, reversal and adjustment control review.
+- CBS parameter and product configuration audit.
+- CBS audit trail and transaction log review.
+- CBS database security audit.
+- CBS batch processing and end-of-day (EOD) processing audit.
+- CBS interface and reconciliation audit.
+- CBS backup, recovery and disaster recovery audit.
+- CBS change management audit.
+- CBS availability, performance and capacity audit.
+- CBS vendor support and access audit.
+- CBS upgrade, migration and release audit.
+High-value audit tests
+Audit test	What Internal IS Audit should verify
+Privileged access	Administrative access is approved, restricted and periodically reviewed
+SoD	Conflicting roles are identified and mitigated
+Transaction authorization	High-risk financial transactions require appropriate approval
+Audit trails	Sensitive transactions and administrative changes are traceable
+Parameter changes	Changes to limits, products, fees and profit parameters are approved
+EOD	Exceptions, failed batches and unreconciled items are reviewed
+Database access	Direct database access is restricted and monitored
+Recovery	Recovery procedures and backups are tested against approved recovery objectives
+For an Islamic Financial Bank, include Shariah-related product configuration, contract execution sequence, profit calculation parameters, approved product terms, and related disclosure controls in the scope where applicable.
+2. Third-Party Banking and Payment Integration Audit
+Critical risk
+This should be a dedicated audit area because integrations with banks, MFIs, payment switches, mobile-money providers and external financial services introduce operational, cybersecurity, reconciliation and third-party risks.
+Integration audit universe
+- Other commercial banks.
+- Microfinance institutions (MFIs).
+- EthSwitch.
+- Telebirr.
+- Safaricom.
+- Other mobile-money operators.
+- Card payment and ATM networks.
+- SWIFT and international payment services.
+- Remittance and foreign-exchange platforms.
+- Digital wallet providers.
+- Fintechs and payment aggregators.
+- External credit, identity or verification services.
+- Corporate customer payment integrations.
+Audit-related tasks
+- Third-party integration security audit.
+- API security and authentication audit.
+- Inter-system connectivity and network segmentation audit.
+- Interface account and service credential audit.
+- Certificate and cryptographic key lifecycle audit.
+- Transaction reconciliation audit.
+- Settlement and exception management audit.
+- Integration change management audit.
+- Third-party SLA and availability audit.
+- Vendor access and remote support audit.
+- Third-party incident notification and response audit.
+- Integration continuity and recovery audit.
+- Third-party risk assessment review.
+- Contractual security obligation audit.
+Audit tests
+Test	Audit objective
+Integration inventory	All interfaces are registered, owned and risk-classified
+Authentication	Each interface uses approved authentication and credential management
+Authorization	Integration identities have least-privilege permissions
+Reconciliation	Transaction totals, amounts and statuses are reconciled
+Exceptions	Failed, duplicate, delayed and unmatched transactions are tracked
+Connectivity	External connections are approved and appropriately segmented
+Certificates	Expiry, ownership, renewal and protection are controlled
+Vendor changes	External changes are reviewed and approved
+Incident handling	Provider incidents are reported, assessed and escalated
+Recovery	Critical integrations have tested recovery arrangements
+3. Digital Banking and Customer Channels Audit
+Include mobile banking, Internet banking, USSD, wallets, agency banking and customer-facing digital services.
+
+Audit tasks:
+- Mobile banking application security audit.
+- Internet banking security audit.
+- USSD service security and business logic audit.
+- Digital wallet audit.
+- Customer authentication and MFA review.
+- Customer onboarding and identity verification audit.
+- Transaction limit and approval audit.
+- Fraud prevention control audit.
+- API gateway and WAF configuration audit.
+- Application session management audit.
+- Customer data protection audit.
+- Digital channel availability and resilience audit.
+- Application release and update audit.
+- Customer complaint and fraud incident review.
+4. In-House Developed Systems and Secure SDLC Audit
+High / Critical based on application
+For systems developed internally by the bank, Internal IS Audit should review the complete Software Development Lifecycle (SDLC).
+Audit tasks
+- Secure Software Development Lifecycle audit.
+- Source code governance and repository security audit.
+- Application architecture and security design review.
+- Application threat modeling review.
+- Application security testing (SAST, DAST, SCA) governance audit.
+- Vulnerability remediation and release approval audit.
+- Dev, Test, UAT and Production segregation audit.
+- Developer privileged access audit.
+- CI/CD pipeline security audit.
+- Secrets and credentials management audit.
+- Application change and release management audit.
+- Database migration and schema change audit.
+- Software dependency and open-source risk audit.
+- Application logging and monitoring audit.
+- API security audit.
+- Production support and emergency release audit.
+- Software ownership, documentation and maintainability audit.
+Audit evidence
+- Approved SDLC policies and procedures.
+- Source repository access lists.
+- Pull request and code review records.
+- Security testing reports.
+- Vulnerability remediation records.
+- Release approvals.
+- UAT sign-off.
+- Deployment logs.
+- Change records.
+- Production access records.
+5. Change Management and Change Advisory Board (CAB) Audit
+Audit tasks
+- IT change management process audit.
+- CAB governance and effectiveness audit.
+- Standard, normal and emergency change audit.
+- Change risk assessment audit.
+- Change approval and maker-checker review.
+- Change segregation of duties audit.
+- Production deployment audit.
+- Unauthorized change detection audit.
+- Change rollback and recovery audit.
+- Post-implementation review (PIR) audit.
+- Configuration baseline and change traceability audit.
+- Change-related incident and problem correlation audit.
+Sample audit test
+Select a risk-based sample of production changes and verify:
+1. Business justification.
+2. Risk and impact assessment.
+3. Security assessment.
+4. Required approval.
+5. UAT evidence.
+6. Deployment authorization.
+7. Implementation logs.
+8. Rollback arrangements.
+9. Post-implementation review.
+10. Closure evidence.
+Include CBS changes, database changes, firewall changes, API integrations, application releases, security policy changes and infrastructure changes.
+6. Patch Management and Vulnerability Management Audit
+Audit tasks
+- Enterprise patch management process audit.
+- Windows Server patch management audit.
+- Linux server patch management audit.
+- Database patch management audit.
+- CBS infrastructure patch review.
+- Application and middleware patch review.
+- Endpoint patch compliance audit.
+- Security appliance firmware review.
+- Vulnerability scanning governance audit.
+- Vulnerability prioritization and risk scoring review.
+- Critical vulnerability remediation SLA audit.
+- Exception and risk acceptance audit.
+- Unsupported and end-of-life technology audit.
+- Patch testing and deployment approval audit.
+- Patch rollback and recovery audit.
+- Vulnerability closure verification audit.
+Audit test criteria
+Test area	Audit task
+Asset coverage	Compare CMDB/inventory with patch platform coverage
+Critical vulnerabilities	Verify remediation within approved SLA
+Missing patches	Identify overdue and unpatched critical assets
+Exceptions	Verify risk acceptance, owner, expiry and compensating controls
+Deployment	Verify testing, approval and successful installation
+Verification	Independently validate patch status
+Reporting	Confirm dashboards reflect actual endpoint/server coverage
+7. Incident Management and Problem Management Audit
+Audit tasks
+- IT incident management audit.
+- Information security incident management audit.
+- Major incident management audit.
+- Cybersecurity incident response audit.
+- Incident classification and severity review.
+- Incident escalation and notification audit.
+- Incident SLA audit.
+- Root cause analysis (RCA) review.
+- Problem management audit.
+- Recurring incident analysis.
+- Incident evidence preservation audit.
+- Lessons-learned and corrective action audit.
+- Incident-to-risk register linkage audit.
+- Incident-to-change correlation audit.
+- Security incident reporting and regulatory notification review.
+High-value tests
+- Sample critical and high incidents.
+- Verify classification, ownership, timeline and escalation.
+- Review evidence supporting the RCA.
+- Verify remediation actions and owners.
+- Check whether incidents caused changes to risk ratings.
+- Verify recurring incidents are subject to problem management.
+- Check whether closure was independently or appropriately reviewed.
+8. Enterprise IT Risk Register and Technology Risk Management Audit
+Audit tasks
+- IT risk register completeness audit.
+- Risk identification and assessment methodology audit.
+- Risk scoring and inherent/residual risk review.
+- Risk appetite and tolerance alignment audit.
+- Risk ownership and accountability review.
+- Risk treatment plan audit.
+- Risk mitigation effectiveness audit.
+- Risk acceptance approval audit.
+- Risk due-date and overdue treatment audit.
+- IT risk reporting audit.
+- Risk-to-asset and risk-to-control mapping audit.
+- Risk-to-incident correlation audit.
+- Risk-to-vulnerability correlation audit.
+- Risk-to-audit-finding correlation audit.
+- Emerging technology risk review.
+- Third-party and concentration risk review.
+The audit should verify whether the register covers CBS, payment integrations, infrastructure, digital banking, data, software development, corporate IT services, cybersecurity, vendors and business continuity.
+9. Threat Intelligence and SOC Audit
+Audit tasks
+- Threat intelligence governance audit.
+- Threat intelligence source reliability review.
+- Threat intelligence relevance and prioritization audit.
+- Threat intelligence-to-risk mapping audit.
+- Threat intelligence-to-detection use case audit.
+- SOC monitoring coverage audit.
+- SIEM log source coverage audit.
+- Security event correlation rule review.
+- Alert triage and investigation audit.
+- Detection rule tuning governance audit.
+- Threat hunting governance review.
+- Incident escalation and SOC SLA audit.
+- Threat intelligence dissemination and reporting audit.
+- Detection coverage review for critical banking services.
+Audit questions
+- Are intelligence sources documented and assessed for reliability?
+- Are threats relevant to banking systems prioritized?
+- Are critical assets mapped to detection use cases?
+- Are alert rules periodically reviewed?
+- Are detection gaps tracked as risks?
+- Is threat intelligence used to improve controls and risk assessments?
+10. Identity and Access Management (IAM / PAM) Audit
+Audit tasks
+- Active Directory security audit.
+- User provisioning and de-provisioning audit.
+- Privileged Access Management (PAM) audit.
+- Identity Governance and Administration (IGA) audit.
+- Role-based access control audit.
+- Segregation of Duties audit.
+- Periodic access recertification audit.
+- Service account management audit.
+- Dormant and orphaned account audit.
+- MFA implementation audit.
+- Password policy and authentication audit.
+- Remote access audit.
+- Third-party account review.
+- Emergency access and break-glass audit.
+- Privileged session logging and monitoring review.
+Prioritize CBS users, administrators, database administrators, developers, security administrators, payment integration service accounts and vendor support accounts.
+11. Data Centre and Infrastructure Audit
+Audit tasks
+- Data centre physical security audit.
+- Server infrastructure security audit.
+- Virtualization platform audit.
+- Storage and SAN audit.
+- Backup infrastructure audit.
+- Network infrastructure audit.
+- Firewall and network segmentation audit.
+- IDS/IPS configuration audit.
+- DNS, DHCP and NTP security audit.
+- Infrastructure configuration baseline audit.
+- Infrastructure capacity and performance audit.
+- Server hardening audit.
+- Monitoring coverage audit.
+- Infrastructure lifecycle and EOL audit.
+- Data centre environmental control audit.
+12. Backup, Disaster Recovery and Business Continuity Audit
+Audit tasks
+- Backup policy and process audit.
+- Backup coverage audit.
+- Backup retention and encryption review.
+- Backup access and segregation of duties audit.
+- Backup immutability or resilience control review.
+- Restore testing audit.
+- Disaster Recovery (DR) plan audit.
+- DR site readiness audit.
+- CBS DR recovery test audit.
+- Digital banking recovery test audit.
+- Third-party integration recovery test audit.
+- Recovery Time Objective (RTO) and Recovery Point Objective (RPO) review.
+- Business Continuity Plan (BCP) audit.
+- Crisis management governance audit.
+- DR test result and remediation follow-up audit.
+13. Corporate IT Services Audit
+This area covers technology services that support the bank's employees and business operations.
+Service	Internal IS Audit tasks
+Email / Exchange	Email security, access, retention, anti-phishing and administrative access
+Active Directory	Domain security, privileged groups, GPO, authentication and account lifecycle
+Endpoint management	Device inventory, patching, hardening, compliance and software deployment
+Kaspersky / endpoint security	Agent coverage, policy configuration, threat response, update status and licensing controls
+IT Service Desk	Ticket lifecycle, access control, SLA, approval and closure evidence
+IT Asset Management	Asset inventory, ownership, lifecycle, disposal and software licensing
+File Services	Access permissions, data classification, sensitive data exposure and backup
+Collaboration systems	Access control, data sharing, retention and external collaboration
+Printing services	Sensitive document access, secure printing and device configuration
+Remote IT support	Authorization, session recording where applicable, MFA and vendor access
+Monitoring systems	Availability, alert coverage, administrator access and configuration
+Corporate applications	Access, change management, logging, backup and vulnerability management
+14. Database Management and Data Security Audit
+Audit tasks
+- Database access control audit.
+- Database administrator privilege review.
+- Database activity monitoring audit.
+- Database configuration and hardening audit.
+- Database patching audit.
+- Database backup and restore audit.
+- Sensitive data protection audit.
+- Data masking and test data governance audit.
+- Database encryption audit.
+- Database audit trail review.
+- Data retention and archival audit.
+- Database change management audit.
+- CBS database and application account segregation review.
+- Database replication and recovery audit.
+15. Regulatory Compliance and NBE IS Audit
+Audit tasks
+- NBE IT regulatory compliance assessment.
+- NBE information security requirement audit.
+- NBE IT risk management control review.
+- Regulatory obligation inventory review.
+- Regulatory compliance mapping audit.
+- Regulatory compliance evidence review.
+- NBE finding remediation follow-up.
+- Regulatory reporting control audit.
+- Policy and procedure compliance audit.
+- Compliance attestation review.
+- Regulatory change management audit.
+The bank should maintain a traceability chain:
+#chatgpt-mermaid-_r_jf_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(13, 13, 13);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-_r_jf_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_jf_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_jf_ .error-icon{fill:rgb(243, 243, 243);}#chatgpt-mermaid-_r_jf_ .error-text{fill:rgb(13, 13, 13);stroke:rgb(13, 13, 13);}#chatgpt-mermaid-_r_jf_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-_r_jf_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-_r_jf_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-_r_jf_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-_r_jf_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-_r_jf_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-_r_jf_ .marker{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-_r_jf_ .marker.cross{stroke:rgb(143, 143, 143);}#chatgpt-mermaid-_r_jf_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-_r_jf_ p{margin:0;}#chatgpt-mermaid-_r_jf_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(13, 13, 13);}#chatgpt-mermaid-_r_jf_ .cluster-label text{fill:rgb(13, 13, 13);}#chatgpt-mermaid-_r_jf_ .cluster-label span{color:rgb(13, 13, 13);}#chatgpt-mermaid-_r_jf_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-_r_jf_ .label text,#chatgpt-mermaid-_r_jf_ span{fill:rgb(13, 13, 13);color:rgb(13, 13, 13);}#chatgpt-mermaid-_r_jf_ .node rect,#chatgpt-mermaid-_r_jf_ .node circle,#chatgpt-mermaid-_r_jf_ .node ellipse,#chatgpt-mermaid-_r_jf_ .node polygon,#chatgpt-mermaid-_r_jf_ .node path{fill:rgb(222, 234, 251);stroke:rgb(83, 154, 248);stroke-width:1px;}#chatgpt-mermaid-_r_jf_ .rough-node .label text,#chatgpt-mermaid-_r_jf_ .node .label text,#chatgpt-mermaid-_r_jf_ .image-shape .label,#chatgpt-mermaid-_r_jf_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-_r_jf_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-_r_jf_ .rough-node .label,#chatgpt-mermaid-_r_jf_ .node .label,#chatgpt-mermaid-_r_jf_ .image-shape .label,#chatgpt-mermaid-_r_jf_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-_r_jf_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-_r_jf_ .root .anchor path{fill:rgb(143, 143, 143)!important;stroke-width:0;stroke:rgb(143, 143, 143);}#chatgpt-mermaid-_r_jf_ .arrowheadPath{fill:rgb(143, 143, 143);}#chatgpt-mermaid-_r_jf_ .edgePath .path{stroke:rgb(143, 143, 143);stroke-width:1px;}#chatgpt-mermaid-_r_jf_ .flowchart-link{stroke:rgb(143, 143, 143);fill:none;}#chatgpt-mermaid-_r_jf_ .edgeLabel{background-color:rgb(252, 252, 252);text-align:center;}#chatgpt-mermaid-_r_jf_ .edgeLabel p{background-color:rgb(252, 252, 252);}#chatgpt-mermaid-_r_jf_ .edgeLabel rect{opacity:0.5;background-color:rgb(252, 252, 252);fill:rgb(252, 252, 252);}#chatgpt-mermaid-_r_jf_ .labelBkg{background-color:rgba(252, 252, 252, 0.5);}#chatgpt-mermaid-_r_jf_ .cluster rect{fill:rgb(243, 243, 243);stroke:rgba(0, 0, 0, 0.1);stroke-width:1px;}#chatgpt-mermaid-_r_jf_ .cluster text{fill:rgb(13, 13, 13);}#chatgpt-mermaid-_r_jf_ .cluster span{color:rgb(13, 13, 13);}#chatgpt-mermaid-_r_jf_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(243, 243, 243);border:1px solid rgba(0, 0, 0, 0.1);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-_r_jf_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(13, 13, 13);}#chatgpt-mermaid-_r_jf_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-_r_jf_ .icon-shape,#chatgpt-mermaid-_r_jf_ .image-shape{background-color:rgb(252, 252, 252);text-align:center;}#chatgpt-mermaid-_r_jf_ .icon-shape p,#chatgpt-mermaid-_r_jf_ .image-shape p{background-color:rgb(252, 252, 252);padding:2px;}#chatgpt-mermaid-_r_jf_ .icon-shape .label rect,#chatgpt-mermaid-_r_jf_ .image-shape .label rect{opacity:0.5;background-color:rgb(252, 252, 252);fill:rgb(252, 252, 252);}#chatgpt-mermaid-_r_jf_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-_r_jf_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-_r_jf_ .node .neo-node{stroke:rgb(83, 154, 248);}#chatgpt-mermaid-_r_jf_ [data-look="neo"].node rect,#chatgpt-mermaid-_r_jf_ [data-look="neo"].cluster rect,#chatgpt-mermaid-_r_jf_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-_r_jf_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_jf_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-_r_jf_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-_r_jf_-gradient);stroke-width:1px;}#chatgpt-mermaid-_r_jf_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_jf_ [data-look="neo"].node .neo-line path{stroke:rgb(83, 154, 248);filter:none;}#chatgpt-mermaid-_r_jf_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-_r_jf_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_jf_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-_r_jf_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-_r_jf_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_jf_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-_r_jf_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_jf_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(0, 79, 153);}#chatgpt-mermaid-_r_jf_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(0, 79, 153);}#chatgpt-mermaid-_r_jf_ .node tspan[font-weight="normal"],#chatgpt-mermaid-_r_jf_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-_r_jf_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(245, 250, 255);stroke:rgb(206, 219, 229);stroke-width:1px;}#chatgpt-mermaid-_r_jf_ .node rect,#chatgpt-mermaid-_r_jf_ .node circle,#chatgpt-mermaid-_r_jf_ .node ellipse,#chatgpt-mermaid-_r_jf_ .node polygon,#chatgpt-mermaid-_r_jf_ .node path{fill:rgb(229, 243, 255);stroke:rgba(0, 0, 0, 0.1);stroke-width:1px;}#chatgpt-mermaid-_r_jf_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-_r_jf_ .mermaid-decision .label-container{fill:rgb(245, 250, 255);stroke:rgb(206, 219, 229);stroke-dasharray:2,2;}#chatgpt-mermaid-_r_jf_ .edgePaths .flowchart-link{stroke:rgb(143, 143, 143);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-_r_jf_ .marker{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-_r_jf_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Applicable NBE RequirementBank PolicyInternal ControlControl OwnerControl AssessmentAudit EvidenceIS Audit TestingFinding and Risk RatingCorrective Action PlanIndependent ClosureVerification
+
+
+
+
+
+16. Third-Party Risk and Outsourced IT Services Audit
+Audit tasks
+- Third-party IT risk management audit.
+- Vendor inventory completeness audit.
+- Critical supplier classification review.
+- Vendor due diligence and security assessment audit.
+- Outsourcing risk assessment review.
+- Contractual security requirements audit.
+- SLA and performance monitoring audit.
+- Vendor privileged access audit.
+- Vendor incident notification audit.
+- Third-party vulnerability management review.
+- Vendor continuity and DR audit.
+- Vendor concentration risk review.
+- Vendor exit strategy and data return/destruction audit.
+- External support access and session monitoring review.
+17. Security Architecture and Network Security Audit
+Audit tasks
+- Enterprise network architecture audit.
+- Network segmentation and zone separation review.
+- Firewall rule governance audit.
+- Firewall recertification and cleanup audit.
+- VPN and IPsec configuration audit.
+- DMZ architecture audit.
+- API gateway security audit.
+- Web Application Firewall (WAF) audit.
+- IDS/IPS deployment and configuration review.
+- Zero Trust Architecture (ZTA) maturity assessment.
+- Remote branch connectivity security audit.
+- Network access control review.
+- Network change management audit.
+- Secure configuration baseline audit.
+18. Security Operations Tools and Configuration Audit
+The internal IS Audit function should independently assess the coverage and governance of the bank's security tools.
+Security platform	Audit-related tasks
+FortiSIEM / SIEM	Log coverage, correlation rules, retention, alert triage and access controls
+Wazuh	Agent coverage, policies, alerting, vulnerability monitoring and configuration
+FortiGate	Firewall policy, administrative access, logging, configuration backup and change approval
+FortiWeb / WAF	Protected application coverage, rule configuration, tuning and exception management
+Kaspersky Security Center	Endpoint agent coverage, policy compliance, updates, detection and remediation
+PAM	Privileged account onboarding, approvals, session monitoring and review
+IAM	Identity lifecycle, access certification, role governance and SoD
+Vulnerability scanners	Asset coverage, scan scheduling, credential protection and remediation tracking
+Zabbix / monitoring	Critical asset coverage, availability thresholds, alert delivery and escalation
+SOAR	Playbook approval, action authorization, logging and effectiveness testing
+Internal IS Audit should not administer these tools or perform day-to-day SOC duties. It should assess their control design and operating effectiveness.
+19. AI Governance and Emerging Technology Audit
+This can be a dedicated annual audit, especially given the AI Usage, Awareness and Readiness assessment you shared.
+Audit tasks
+- AI governance framework audit.
+- AI application inventory audit.
+- AI acceptable-use policy audit.
+- AI application review and approval audit.
+- AI awareness and readiness audit.
+- AI data protection audit.
+- AI risk assessment audit.
+- AI third-party provider audit.
+- AI output validation and human oversight audit.
+- AI model monitoring audit.
+- AI adoption readiness audit.
+- AI business continuity and contingency audit.
+- ISO/IEC 42001 alignment assessment.
+20. Islamic Finance / IFB Technology Audit
+For an Islamic Financial Bank, add technology-related Shariah governance controls to the IS Audit Universe.
+Audit tasks
+- Islamic banking product configuration audit.
+- Shariah governance system and workflow audit.
+- Islamic finance contract and product approval traceability review.
+- Profit calculation parameter and disclosure controls audit.
+- Shariah compliance monitoring system audit.
+- Shariah review evidence and audit trail review.
+- Islamic finance transaction workflow audit.
+- Shariah-related product change management audit.
+- Non-compliant transaction identification and reporting control review.
+- Shariah finding remediation tracking audit.
+These audits should be performed in coordination with the authorized Shariah governance function. Internal IS Audit assesses technology controls and evidence, not independently issuing Shariah rulings.
+21. Recommended annual IS Audit Plan
+For a bank with this technology footprint, I recommend organizing audits into a rolling 12-month plan. This is an illustrative risk-based schedule, not a prescribed regulatory calendar.
+Quarter	Proposed audit engagements	Priority
+Q1	CBS security and access audit	Critical
+Q1	Third-party integration and payment reconciliation audit	Critical
+Q1	Change management and production release audit	High
+Q1	AI governance and readiness audit	High
+Q2	Patch and vulnerability management audit	Critical
+Q2	Incident management and SOC effectiveness audit	High
+Q2	IAM / PAM / Active Directory audit	Critical
+Q2	NBE IS regulatory compliance assessment	High
+Q3	In-house application SDLC and DevSecOps audit	High
+Q3	Data centre, virtualization and infrastructure audit	High
+Q3	Backup, DR and business continuity audit	Critical
+Q3	Third-party risk and outsourced IT services audit	High
+Q4	Digital banking and customer channel audit	Critical
+Q4	Database security and data protection audit	High
+Q4	IT risk register and risk treatment effectiveness audit	High
+Q4	Corporate IT services and endpoint management audit	Medium–High
+Q4	Follow-up audit of prior findings	Critical
+Q4	Annual IS Audit Universe and risk-based plan refresh	High
+Engagements should be rescheduled according to significant incidents, major system changes, regulatory developments, risk exposure and audit results.
+22. Continuous audit activities
+In addition to scheduled audits, Internal IS Audit can maintain continuous or periodic assurance activities.
+Frequency	Assurance activity
+Monthly	Review overdue critical/high audit findings and remediation plans
+Monthly	Analyze major IT/security incidents and recurring root causes
+Monthly	Review critical vulnerability remediation reporting
+Monthly	Review critical system change and emergency change trends
+Quarterly	Review privileged access certification completion
+Quarterly	Review third-party integration availability and reconciliation exceptions
+Quarterly	Review critical systems' backup/DR testing evidence
+Quarterly	Review SIEM/security monitoring coverage reports
+Quarterly	Review IT risk register changes and overdue treatments
+Quarterly	Review control exceptions and risk acceptance expiry
+Semiannual	Conduct selected follow-up audits and targeted control testing
+Annual	Refresh the IS Audit Universe, risk assessment and annual audit plan
+Continuous audit should use controlled, read-only access to reporting and evidence wherever possible.
+23. Recommended Internal IS Audit Department Structure
+Head of Internal Audit
+
+IS Audit Manager / IS Audit Lead
+
+Core Banking & Digital Banking Audit
+
+
+Infrastructure & Cybersecurity Audit
+
+
+Application & DevSecOps Audit
+
+
+IT Risk, Compliance & Third-Party Audit
+
+
+
+
+The audit function should have sufficient independence from IS Security, IS Infrastructure, IT Operations, Application Development and the Risk/Compliance functions it audits.
+24. Internal IS Audit task management system
+Your Enterprise GRC 360 platform could support the full audit lifecycle through the following workspace:
+Internal IS Audit Workspace
+IS Audit Dashboard
+
+
+Audit Universe
+
+
+Risk-Based Audit Plan
+
+
+Audit Engagements
+
+
+Audit Programs & Checklists
+
+
+Fieldwork & Testing
+
+
+Working Papers
+
+
+Evidence Repository
+
+
+Findings Register
+
+
+Management Responses
+
+
+Action Plans & CAPA
+
+
+Follow-up & Verification
+
+
+Audit Reports
+
+
+Audit Analytics
+
+
+Quality Assurance
+
+
+
+
+Recommended audit engagement workflow
+#chatgpt-mermaid-_r_l2_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(13, 13, 13);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-_r_l2_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_l2_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-_r_l2_ .error-icon{fill:rgb(243, 243, 243);}#chatgpt-mermaid-_r_l2_ .error-text{fill:rgb(13, 13, 13);stroke:rgb(13, 13, 13);}#chatgpt-mermaid-_r_l2_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-_r_l2_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-_r_l2_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-_r_l2_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-_r_l2_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-_r_l2_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-_r_l2_ .marker{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-_r_l2_ .marker.cross{stroke:rgb(143, 143, 143);}#chatgpt-mermaid-_r_l2_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-_r_l2_ p{margin:0;}#chatgpt-mermaid-_r_l2_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(13, 13, 13);}#chatgpt-mermaid-_r_l2_ .cluster-label text{fill:rgb(13, 13, 13);}#chatgpt-mermaid-_r_l2_ .cluster-label span{color:rgb(13, 13, 13);}#chatgpt-mermaid-_r_l2_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-_r_l2_ .label text,#chatgpt-mermaid-_r_l2_ span{fill:rgb(13, 13, 13);color:rgb(13, 13, 13);}#chatgpt-mermaid-_r_l2_ .node rect,#chatgpt-mermaid-_r_l2_ .node circle,#chatgpt-mermaid-_r_l2_ .node ellipse,#chatgpt-mermaid-_r_l2_ .node polygon,#chatgpt-mermaid-_r_l2_ .node path{fill:rgb(222, 234, 251);stroke:rgb(83, 154, 248);stroke-width:1px;}#chatgpt-mermaid-_r_l2_ .rough-node .label text,#chatgpt-mermaid-_r_l2_ .node .label text,#chatgpt-mermaid-_r_l2_ .image-shape .label,#chatgpt-mermaid-_r_l2_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-_r_l2_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-_r_l2_ .rough-node .label,#chatgpt-mermaid-_r_l2_ .node .label,#chatgpt-mermaid-_r_l2_ .image-shape .label,#chatgpt-mermaid-_r_l2_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-_r_l2_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-_r_l2_ .root .anchor path{fill:rgb(143, 143, 143)!important;stroke-width:0;stroke:rgb(143, 143, 143);}#chatgpt-mermaid-_r_l2_ .arrowheadPath{fill:rgb(143, 143, 143);}#chatgpt-mermaid-_r_l2_ .edgePath .path{stroke:rgb(143, 143, 143);stroke-width:1px;}#chatgpt-mermaid-_r_l2_ .flowchart-link{stroke:rgb(143, 143, 143);fill:none;}#chatgpt-mermaid-_r_l2_ .edgeLabel{background-color:rgb(252, 252, 252);text-align:center;}#chatgpt-mermaid-_r_l2_ .edgeLabel p{background-color:rgb(252, 252, 252);}#chatgpt-mermaid-_r_l2_ .edgeLabel rect{opacity:0.5;background-color:rgb(252, 252, 252);fill:rgb(252, 252, 252);}#chatgpt-mermaid-_r_l2_ .labelBkg{background-color:rgba(252, 252, 252, 0.5);}#chatgpt-mermaid-_r_l2_ .cluster rect{fill:rgb(243, 243, 243);stroke:rgba(0, 0, 0, 0.1);stroke-width:1px;}#chatgpt-mermaid-_r_l2_ .cluster text{fill:rgb(13, 13, 13);}#chatgpt-mermaid-_r_l2_ .cluster span{color:rgb(13, 13, 13);}#chatgpt-mermaid-_r_l2_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(243, 243, 243);border:1px solid rgba(0, 0, 0, 0.1);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-_r_l2_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(13, 13, 13);}#chatgpt-mermaid-_r_l2_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-_r_l2_ .icon-shape,#chatgpt-mermaid-_r_l2_ .image-shape{background-color:rgb(252, 252, 252);text-align:center;}#chatgpt-mermaid-_r_l2_ .icon-shape p,#chatgpt-mermaid-_r_l2_ .image-shape p{background-color:rgb(252, 252, 252);padding:2px;}#chatgpt-mermaid-_r_l2_ .icon-shape .label rect,#chatgpt-mermaid-_r_l2_ .image-shape .label rect{opacity:0.5;background-color:rgb(252, 252, 252);fill:rgb(252, 252, 252);}#chatgpt-mermaid-_r_l2_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-_r_l2_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-_r_l2_ .node .neo-node{stroke:rgb(83, 154, 248);}#chatgpt-mermaid-_r_l2_ [data-look="neo"].node rect,#chatgpt-mermaid-_r_l2_ [data-look="neo"].cluster rect,#chatgpt-mermaid-_r_l2_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-_r_l2_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_l2_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-_r_l2_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-_r_l2_-gradient);stroke-width:1px;}#chatgpt-mermaid-_r_l2_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_l2_ [data-look="neo"].node .neo-line path{stroke:rgb(83, 154, 248);filter:none;}#chatgpt-mermaid-_r_l2_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-_r_l2_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_l2_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-_r_l2_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-_r_l2_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_l2_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-_r_l2_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-_r_l2_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(0, 79, 153);}#chatgpt-mermaid-_r_l2_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(0, 79, 153);}#chatgpt-mermaid-_r_l2_ .node tspan[font-weight="normal"],#chatgpt-mermaid-_r_l2_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-_r_l2_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(245, 250, 255);stroke:rgb(206, 219, 229);stroke-width:1px;}#chatgpt-mermaid-_r_l2_ .node rect,#chatgpt-mermaid-_r_l2_ .node circle,#chatgpt-mermaid-_r_l2_ .node ellipse,#chatgpt-mermaid-_r_l2_ .node polygon,#chatgpt-mermaid-_r_l2_ .node path{fill:rgb(229, 243, 255);stroke:rgba(0, 0, 0, 0.1);stroke-width:1px;}#chatgpt-mermaid-_r_l2_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-_r_l2_ .mermaid-decision .label-container{fill:rgb(245, 250, 255);stroke:rgb(206, 219, 229);stroke-dasharray:2,2;}#chatgpt-mermaid-_r_l2_ .edgePaths .flowchart-link{stroke:rgb(143, 143, 143);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-_r_l2_ .marker{fill:rgb(143, 143, 143);stroke:rgb(143, 143, 143);}#chatgpt-mermaid-_r_l2_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Audit UniverseRisk AssessmentAnnual Audit PlanAudit EngagementPlanning and ScopeAudit Program and ChecklistFieldwork and EvidenceControl TestingFindings and Risk RatingManagement ResponseCorrective Action PlanFollow-up AuditIndependent VerificationEffective?Verified ClosureReopen FindingAudit Report and AnalyticsYesNo
+
+
+
+
+
+25. My recommendation
+For your banking environment, the most important IS Audit focus areas should be:
+1. CBS and financial transaction integrity
+2. Third-party banking/payment integration security and reconciliation
+3. Privileged access and segregation of duties
+4. Change management and production release control
+5. Patch and vulnerability remediation
+6. Incident management and SOC effectiveness
+7. Business continuity and disaster recovery
+8. In-house developed banking application security
+9. NBE compliance and audit finding follow-up
+10. AI governance and responsible AI usage
+These should form the high-priority portion of the IS Audit Universe. Corporate services, infrastructure, data protection, vendor management and emerging technology should also be included in the rolling audit program.
+
+The best next step is to convert these areas into an Internal IS Audit Universe & Risk-Based Annual Audit Plan with auditable entities, inherent risk scoring, control objectives, audit procedures, sample tests, evidence requirements, audit frequency and a complete 2026/2027 engagement calendar.

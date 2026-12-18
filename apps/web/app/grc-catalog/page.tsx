@@ -16,21 +16,18 @@ import {
 } from "lucide-react";
 import IfbGrcCatalog from "@/components/IfbGrcCatalog";
 import {
+  DEFAULT_VIEWER_PERMISSIONS,
+  normalizePermissions,
+  normalizeRole,
+} from "@/lib/api-normalize";
+import {
   clearClientSession,
   loadClientSession,
   saveClientSession,
 } from "@/lib/client-session";
 import type { GrcRole, RolePermissions } from "@/lib/grc-store";
 
-const API = process.env.NEXT_PUBLIC_API_BASE_URL || "/api";
-
-const DEFAULT_VIEWER_PERMISSIONS: RolePermissions = {
-  canViewExecutiveDashboard: true,
-  canEditAudit: false,
-  canEditNonAuditGrc: false,
-  canManageUsersAndConfig: false,
-  editableWorkItemModules: [],
-};
+const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim() || "/api";
 
 function formatRoleLabel(role: GrcRole): string {
   if (role === "GRC_ADMIN") return "GRC Administrator";
@@ -54,22 +51,26 @@ export default function GrcCatalogPage() {
   const [mobileNav, setMobileNav] = useState(false);
   const [toast, setToast] = useState("");
 
+  const [activeApiBase, setActiveApiBase] = useState<string>(CONFIGURED_API);
+
   const applySession = useCallback(
     (s: {
       accessToken: string;
       refreshToken?: string;
       username: string;
       displayName?: string;
-      role: GrcRole;
-      permissions: RolePermissions;
+      role?: unknown;
+      permissions?: unknown;
     }) => {
+      const normalizedRole = normalizeRole(s.role);
+      const normalizedPermissions = normalizePermissions(s.permissions, normalizedRole);
       const next = {
-        accessToken: s.accessToken,
+        accessToken: s.accessToken || "",
         refreshToken: s.refreshToken || "",
-        username: s.username,
-        displayName: s.displayName || s.username,
-        role: s.role,
-        permissions: s.permissions,
+        username: s.username || "user",
+        displayName: s.displayName || s.username || "User",
+        role: normalizedRole,
+        permissions: normalizedPermissions,
       };
       saveClientSession(next);
       setToken(next.accessToken);
@@ -87,11 +88,13 @@ export default function GrcCatalogPage() {
   useEffect(() => {
     let active = true;
     const id = setTimeout(async () => {
+      const targetBase = CONFIGURED_API;
       try {
-        const statusRes = await fetch(`${API}/auth/setup-status`, {
+        const statusRes = await fetch(`${targetBase}/auth/setup-status`, {
           credentials: "same-origin",
-        });
-        const statusData = statusRes.ok ? await statusRes.json().catch(() => null) : null;
+        }).catch(() => null);
+        const statusData =
+          statusRes && statusRes.ok ? await statusRes.json().catch(() => null) : null;
         if (statusData?.setupRequired) {
           clearClientSession();
           if (active) {
@@ -103,42 +106,53 @@ export default function GrcCatalogPage() {
         }
 
         const saved = loadClientSession();
-        const meRes = await fetch(`${API}/auth/me`, {
-          headers: saved?.accessToken ? { Authorization: `Bearer ${saved.accessToken}` } : {},
-          credentials: "same-origin",
-        });
-        if (meRes.ok && active) {
-          const meData = await meRes.json();
-          applySession({
-            accessToken: meData.accessToken || saved?.accessToken || "",
-            refreshToken: saved?.refreshToken || "",
-            username: meData.username,
-            displayName: meData.displayName,
-            role: meData.role,
-            permissions: meData.permissions,
-          });
-          return;
+        if (saved?.accessToken || targetBase === "/api") {
+          const meRes = await fetch(`${targetBase}/auth/me`, {
+            headers: saved?.accessToken ? { Authorization: `Bearer ${saved.accessToken}` } : {},
+            credentials: "same-origin",
+          }).catch(() => null);
+          if (meRes && meRes.ok && active) {
+            const meData = await meRes.json().catch(() => null);
+            if (meData?.username) {
+              applySession({
+                accessToken: meData.accessToken || saved?.accessToken || "",
+                refreshToken: saved?.refreshToken || "",
+                username: meData.username,
+                displayName: meData.displayName,
+                role: meData.role,
+                permissions: meData.permissions,
+              });
+              return;
+            }
+          }
         }
 
-        const refreshRes = await fetch(`${API}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify(saved?.refreshToken ? { refreshToken: saved.refreshToken } : {}),
-        });
-        if (refreshRes.ok && active) {
-          const refData = await refreshRes.json();
-          applySession({
-            accessToken: refData.accessToken,
-            refreshToken: refData.refreshToken,
-            username: refData.username,
-            displayName: refData.displayName,
-            role: refData.role,
-            permissions: refData.permissions,
-          });
-        } else {
-          clearClientSession();
+        if (saved?.refreshToken || targetBase === "/api") {
+          const refreshRes = await fetch(`${targetBase}/auth/refresh`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify(
+              saved?.refreshToken ? { refreshToken: saved.refreshToken } : {}
+            ),
+          }).catch(() => null);
+          if (refreshRes && refreshRes.ok && active) {
+            const refData = await refreshRes.json().catch(() => null);
+            if (refData?.username && refData?.accessToken) {
+              applySession({
+                accessToken: refData.accessToken,
+                refreshToken: refData.refreshToken,
+                username: refData.username,
+                displayName: refData.displayName,
+                role: refData.role,
+                permissions: refData.permissions,
+              });
+              return;
+            }
+          }
         }
+
+        clearClientSession();
       } catch {
         clearClientSession();
       } finally {
@@ -155,30 +169,49 @@ export default function GrcCatalogPage() {
     e.preventDefault();
     setError("");
     setLoggingIn(true);
+    const bases = CONFIGURED_API !== "/api" ? [CONFIGURED_API, "/api"] : ["/api"];
+    let lastError = "Login failed. Check credentials.";
     try {
-      const res = await fetch(`${API}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ username: username.trim(), password }),
-      });
-      if (!res.ok) {
-        const errBody = await res.json().catch(() => null);
-        if (res.status === 409 && errBody?.error === "setup_required") {
-          setSetupRequired(true);
+      for (const base of bases) {
+        try {
+          const res = await fetch(`${base}/auth/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({ username: username.trim(), password }),
+          });
+          if (!res.ok) {
+            const errBody = await res.json().catch(() => null);
+            if (res.status === 409 && errBody?.error === "setup_required") {
+              setActiveApiBase(base);
+              setSetupRequired(true);
+            }
+            throw new Error(errBody?.message || "Login failed. Check credentials.");
+          }
+          const d = await res.json().catch(() => null);
+          if (!d || typeof d !== "object" || !d.accessToken) {
+            throw new Error("Authentication response did not include an access token.");
+          }
+          setActiveApiBase(base);
+          applySession({
+            accessToken: d.accessToken,
+            refreshToken: d.refreshToken,
+            username: d.username || username.trim(),
+            displayName: d.displayName || d.username || username.trim(),
+            role: d.role,
+            permissions: d.permissions,
+          });
+          setPassword("");
+          return;
+        } catch (err) {
+          const msg = (err as Error).message || lastError;
+          lastError = msg;
+          const isNetworkErr =
+            err instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(msg);
+          if (!isNetworkErr) throw err;
         }
-        throw new Error(errBody?.message || "Login failed. Check credentials.");
       }
-      const d = await res.json();
-      applySession({
-        accessToken: d.accessToken,
-        refreshToken: d.refreshToken,
-        username: d.username || username.trim(),
-        displayName: d.displayName || d.username || username.trim(),
-        role: d.role,
-        permissions: d.permissions,
-      });
-      setPassword("");
+      throw new Error(lastError);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -188,7 +221,7 @@ export default function GrcCatalogPage() {
 
   async function logout() {
     try {
-      await fetch(`${API}/auth/logout`, {
+      await fetch(`${activeApiBase}/auth/logout`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -196,7 +229,7 @@ export default function GrcCatalogPage() {
         },
         credentials: "same-origin",
         body: JSON.stringify({ refreshToken: refresh }),
-      });
+      }).catch(() => null);
     } finally {
       clearClientSession();
       setToken("");
@@ -313,7 +346,7 @@ export default function GrcCatalogPage() {
     );
   }
 
-  const avatarInitials = (displayName || username).slice(0, 2).toUpperCase();
+  const avatarInitials = (displayName || username || "GR").slice(0, 2).toUpperCase();
 
   return (
     <main className="shell">
@@ -409,7 +442,7 @@ export default function GrcCatalogPage() {
 
         <div className="page">
           <IfbGrcCatalog
-            apiBase={API}
+            apiBase={activeApiBase}
             token={token}
             username={username}
             canEdit={permissions.canEditNonAuditGrc}

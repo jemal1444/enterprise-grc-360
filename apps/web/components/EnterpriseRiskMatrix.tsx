@@ -19,6 +19,7 @@ import {
   Info,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Scale,
@@ -42,6 +43,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import RiskMatrixReportModal from "@/components/RiskMatrixReportModal";
+import { normalizeArrayPayload } from "@/lib/api-normalize";
 import {
   exportRiskAuditLogCsv,
   exportRiskMatrixExcel,
@@ -468,6 +471,8 @@ export default function EnterpriseRiskMatrix({
     avgScore: true,
   });
   const [showScoringGuide, setShowScoringGuide] = useState(false);
+  const [deptCriticalLimit, setDeptCriticalLimit] = useState<number>(1);
+  const [printReportOpen, setPrintReportOpen] = useState(false);
 
   const [detailRiskId, setDetailRiskId] = useState<number | null>(null);
   const [detailRemOwner, setDetailRemOwner] = useState("");
@@ -488,8 +493,11 @@ export default function EnterpriseRiskMatrix({
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
-        setAuditLogs((await res.json()) as RiskAuditLogEntry[]);
+        const raw = await res.json().catch(() => []);
+        setAuditLogs(normalizeArrayPayload<RiskAuditLogEntry>(raw));
       }
+    } catch {
+      // Ignore if external backend lacks audit-log endpoint
     } finally {
       setAuditLoading(false);
     }
@@ -504,8 +512,8 @@ export default function EnterpriseRiskMatrix({
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) throw new Error("Unable to load enterprise risk register");
-      const data = (await res.json()) as EnterpriseRiskItem[];
-      setRisks(data);
+      const raw = await res.json().catch(() => []);
+      setRisks(normalizeArrayPayload<EnterpriseRiskItem>(raw));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -539,7 +547,7 @@ export default function EnterpriseRiskMatrix({
     for (const r of risks) {
       const normalized = r.owner?.trim() || "Unassigned";
       if (!counts.has(normalized)) counts.set(normalized, 0);
-      if (!activeOnly || r.status.toUpperCase() !== "CLOSED") {
+      if (!activeOnly || (r.status || "OPEN").toUpperCase() !== "CLOSED") {
         counts.set(normalized, (counts.get(normalized) ?? 0) + 1);
       }
     }
@@ -551,17 +559,71 @@ export default function EnterpriseRiskMatrix({
   const scopedRisks = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return risks.filter((r) => {
-      if (activeOnly && r.status.toUpperCase() === "CLOSED") return false;
+      if (activeOnly && (r.status || "OPEN").toUpperCase() === "CLOSED") return false;
       if (!matchesCategoryDomain(r.category, categoryFilter)) return false;
       const riskOwner = r.owner?.trim() || "Unassigned";
       if (ownerFilter !== "ALL" && riskOwner !== ownerFilter) return false;
       if (q) {
-        const hay = `${r.risk_code} ${r.title} ${riskOwner}`.toLowerCase();
+        const hay = `${r.risk_code || ""} ${r.title || ""} ${riskOwner}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
   }, [risks, activeOnly, categoryFilter, ownerFilter, searchTerm]);
+
+  const departmentalThreshold = useMemo(() => {
+    const byDept = new Map<
+      string,
+      { count: number; riskCodes: string[]; cellKeys: Set<string> }
+    >();
+    for (const r of scopedRisks) {
+      if ((r.status || "OPEN").toUpperCase() === "CLOSED") continue;
+      const coords = getRiskCoordinates(r, basis);
+      if (coords.band !== "CRITICAL") continue;
+      const dept = r.owner?.trim() || "Unassigned";
+      const entry = byDept.get(dept) ?? {
+        count: 0,
+        riskCodes: [],
+        cellKeys: new Set<string>(),
+      };
+      entry.count += 1;
+      entry.riskCodes.push(r.risk_code || `RSK-${r.id}`);
+      entry.cellKeys.add(`${coords.likelihood}-${coords.impact}`);
+      byDept.set(dept, entry);
+    }
+
+    const breachedDepartments: Array<{
+      department: string;
+      count: number;
+      riskCodes: string[];
+    }> = [];
+    const breachedCellMap = new Map<string, string[]>();
+
+    byDept.forEach((info, department) => {
+      if (info.count > deptCriticalLimit) {
+        breachedDepartments.push({
+          department,
+          count: info.count,
+          riskCodes: info.riskCodes,
+        });
+        info.cellKeys.forEach((cellKey) => {
+          const existing = breachedCellMap.get(cellKey) ?? [];
+          existing.push(`${department} (${info.count}/${deptCriticalLimit})`);
+          breachedCellMap.set(cellKey, existing);
+        });
+      }
+    });
+
+    breachedDepartments.sort(
+      (a, b) => b.count - a.count || a.department.localeCompare(b.department)
+    );
+
+    return {
+      breachedDepartments,
+      breachedCellMap,
+      breachedCellKeys: Array.from(breachedCellMap.keys()),
+    };
+  }, [scopedRisks, basis, deptCriticalLimit]);
 
   const trendData = useMemo(
     () => buildSixMonthTrend(scopedRisks, basis),
@@ -648,7 +710,7 @@ export default function EnterpriseRiskMatrix({
       .sort((a, b) => {
         const ca = getRiskCoordinates(a, basis);
         const cb = getRiskCoordinates(b, basis);
-        return cb.score - ca.score || a.risk_code.localeCompare(b.risk_code);
+        return cb.score - ca.score || (a.risk_code || "").localeCompare(b.risk_code || "");
       });
   }, [scopedRisks, basis, selectedCell, selectedBand]);
 
@@ -954,6 +1016,9 @@ export default function EnterpriseRiskMatrix({
       ownerLabel: ownerFilter === "ALL" ? "All Owners" : ownerFilter,
       searchTerm,
       scopeLabel,
+      deptCriticalLimit,
+      breachedDepartments: departmentalThreshold.breachedDepartments,
+      breachedCellKeys: departmentalThreshold.breachedCellKeys,
       bandCounts,
       scopedRisks,
       filteredRisks,
@@ -963,12 +1028,12 @@ export default function EnterpriseRiskMatrix({
 
   function handleExportMatrixPdf() {
     exportRiskMatrixPdf(buildExportContext(), dateStamp);
-    onNotify("Enterprise Risk Matrix PDF report downloaded");
+    onNotify("Enterprise Risk Matrix PDF report downloaded (with criteria notes & threshold alerts)");
   }
 
   function handleExportMatrixExcel() {
     exportRiskMatrixExcel(buildExportContext(), dateStamp);
-    onNotify("Enterprise Risk Matrix Excel workbook (.xlsx) downloaded");
+    onNotify("Enterprise Risk Matrix Excel workbook (.xlsx) downloaded (with criteria notes & threshold alerts)");
   }
 
   function handleExportRegisterCsv() {
@@ -1034,6 +1099,15 @@ export default function EnterpriseRiskMatrix({
         </div>
 
         <div className="rm-header-actions">
+          <button
+            type="button"
+            className="secondary rm-export-btn"
+            onClick={() => setPrintReportOpen(true)}
+            disabled={loading && risks.length === 0}
+            title="Open printer-friendly 5x5 risk matrix & scoring criteria report"
+          >
+            <Printer size={14} /> Print Matrix Report
+          </button>
           <button
             type="button"
             className="secondary rm-export-btn"
@@ -1517,6 +1591,77 @@ export default function EnterpriseRiskMatrix({
       ) : (
         <div className="rm-layout">
           <div className="rm-matrix-shell">
+            <div
+              className={
+                departmentalThreshold.breachedDepartments.length > 0
+                  ? "rm-threshold-bar breach"
+                  : "rm-threshold-bar ok"
+              }
+              role="status"
+              aria-label="Departmental active critical risk threshold status"
+            >
+              <div className="rm-threshold-summary">
+                {departmentalThreshold.breachedDepartments.length > 0 ? (
+                  <AlertTriangle size={14} aria-hidden="true" />
+                ) : (
+                  <ShieldCheck size={14} aria-hidden="true" />
+                )}
+                <div>
+                  {departmentalThreshold.breachedDepartments.length > 0 ? (
+                    <>
+                      <b>
+                        Threshold Alert: {departmentalThreshold.breachedDepartments.length}{" "}
+                        department
+                        {departmentalThreshold.breachedDepartments.length === 1 ? "" : "s"} exceed
+                        acceptable critical limit (&gt;{deptCriticalLimit})
+                      </b>
+                      <div className="rm-threshold-chips">
+                        {departmentalThreshold.breachedDepartments.map((b) => (
+                          <button
+                            key={b.department}
+                            type="button"
+                            className={
+                              ownerFilter === b.department
+                                ? "rm-breach-chip active"
+                                : "rm-breach-chip"
+                            }
+                            onClick={() => {
+                              setOwnerFilter((prev) =>
+                                prev === b.department ? "ALL" : b.department
+                              );
+                              setSelectedCell(null);
+                            }}
+                            title={`Filter matrix to ${b.department} (${b.riskCodes.join(", ")})`}
+                          >
+                            {b.department}: {b.count}/{deptCriticalLimit} critical
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <span>
+                      <b>Threshold Compliant:</b> All departments within acceptable limit (max{" "}
+                      {deptCriticalLimit} active critical risk{deptCriticalLimit === 1 ? "" : "s"}
+                      /dept)
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <label className="rm-threshold-limit">
+                <span>Dept. Critical Limit</span>
+                <select
+                  aria-label="Acceptable critical risk limit per department"
+                  value={deptCriticalLimit}
+                  onChange={(e) => setDeptCriticalLimit(Number(e.target.value))}
+                >
+                  <option value={1}>1 / dept</option>
+                  <option value={2}>2 / dept</option>
+                  <option value={3}>3 / dept</option>
+                </select>
+              </label>
+            </div>
+
             <div className="rm-matrix-frame">
               <div className="rm-y-axis" aria-label="Likelihood axis">
                 {[5, 4, 3, 2, 1].map((l) => (
@@ -1534,6 +1679,9 @@ export default function EnterpriseRiskMatrix({
                     const band = getScoreBand(score);
                     const cellKey = `${l}-${i}`;
                     const cellRisks = cellMap.get(cellKey) ?? [];
+                    const cellBreachedDepts =
+                      departmentalThreshold.breachedCellMap.get(cellKey) ?? [];
+                    const isThresholdBreached = cellBreachedDepts.length > 0;
                     const isCellSelected =
                       selectedCell?.likelihood === l && selectedCell?.impact === i;
                     const isHoveredTarget = hoveredCellKey === cellKey;
@@ -1550,6 +1698,10 @@ export default function EnterpriseRiskMatrix({
                           ? cellRisks[0].risk_code
                           : `${cellRisks[0].risk_code} +${cellRisks.length - 1}`;
 
+                    const thresholdNote = isThresholdBreached
+                      ? ` · THRESHOLD WARNING: ${cellBreachedDepts.join(", ")} exceeded max ${deptCriticalLimit} active critical risk(s)/dept`
+                      : "";
+
                     return (
                       <button
                         key={cellKey}
@@ -1558,6 +1710,7 @@ export default function EnterpriseRiskMatrix({
                           "rm-cell",
                           band.toLowerCase(),
                           cellRisks.length > 0 ? "has-risks" : "",
+                          isThresholdBreached ? "threshold-breached" : "",
                           isDimmed ? "dimmed" : "",
                           isCellSelected || isHoveredTarget ? "selected" : "",
                           isCellChanged ? "cell-updated" : "",
@@ -1565,18 +1718,29 @@ export default function EnterpriseRiskMatrix({
                           .filter(Boolean)
                           .join(" ")}
                         onClick={() => handleSelectCell(l, i)}
-                        title={`Likelihood ${l} (${LIKELIHOOD_LABELS[l]}) × Impact ${i} (${IMPACT_LABELS[i]}) = Score ${score} (${getBandLabel(band)}) · ${cellRisks.length} risk(s)`}
+                        title={`Likelihood ${l} (${LIKELIHOOD_LABELS[l]}) × Impact ${i} (${IMPACT_LABELS[i]}) = Score ${score} (${getBandLabel(band)}) · ${cellRisks.length} risk(s)${thresholdNote}`}
                       >
                         <div className="rm-cell-top">
                           <span className="rm-cell-score tabular-nums">{score}</span>
-                          {cellRisks.length > 0 && (
-                            <span
-                              key={`${cellKey}-${cellRisks.length}`}
-                              className="rm-cell-count tabular-nums"
-                            >
-                              {cellRisks.length}
-                            </span>
-                          )}
+                          <div className="rm-cell-badges">
+                            {isThresholdBreached && (
+                              <span
+                                className="rm-cell-breach-badge"
+                                aria-label="Departmental critical risk limit exceeded"
+                              >
+                                <AlertTriangle size={9} aria-hidden="true" />
+                                LIMIT
+                              </span>
+                            )}
+                            {cellRisks.length > 0 && (
+                              <span
+                                key={`${cellKey}-${cellRisks.length}`}
+                                className="rm-cell-count tabular-nums"
+                              >
+                                {cellRisks.length}
+                              </span>
+                            )}
+                          </div>
                         </div>
                         <span className="rm-cell-codes">{codesSummary}</span>
                       </button>
@@ -2231,7 +2395,7 @@ export default function EnterpriseRiskMatrix({
                         <td className="mono-cell">
                           <span className="rm-audit-time">
                             <Clock3 size={11} />
-                            {entry.created_at.slice(0, 16).replace("T", " ")}
+                            {(entry.created_at || "").slice(0, 16).replace("T", " ")}
                           </span>
                         </td>
                         <td>
@@ -2632,6 +2796,27 @@ export default function EnterpriseRiskMatrix({
           </div>
         </div>
       )}
+
+      <RiskMatrixReportModal
+        open={printReportOpen}
+        onClose={() => setPrintReportOpen(false)}
+        onNotify={onNotify}
+        onExportPdf={handleExportMatrixPdf}
+        onExportExcel={handleExportMatrixExcel}
+        basis={basis}
+        activeOnly={activeOnly}
+        categoryLabel={getCategoryDomainLabel(categoryFilter)}
+        ownerLabel={ownerFilter === "ALL" ? "All Owners" : ownerFilter}
+        scopeLabel={scopeLabel}
+        searchTerm={searchTerm}
+        deptCriticalLimit={deptCriticalLimit}
+        breachedDepartments={departmentalThreshold.breachedDepartments}
+        breachedCellKeys={departmentalThreshold.breachedCellKeys}
+        bandCounts={bandCounts}
+        scopedRisks={scopedRisks}
+        filteredRisks={filteredRisks}
+        trendData={trendData}
+      />
     </div>
   );
 }

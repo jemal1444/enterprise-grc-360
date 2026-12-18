@@ -12,6 +12,11 @@ import {
   type FrameworkControlMappingRecord,
   type GrcFrameworkRecord,
 } from "./ifb-catalog-seed";
+import {
+  AI_IS_AUDIT_CHECKLIST_ITEMS,
+  AI_IS_AUDIT_DOSSIER,
+  AI_IS_AUDIT_FINDINGS,
+} from "./is-audit-ai-seed";
 
 export interface WorkItem {
   id: number;
@@ -159,6 +164,10 @@ export interface FindingRecord {
   owner: string | null;
   created_at: string;
   due_date: string | null;
+  criteria?: string | null;
+  threat?: string | null;
+  vulnerability?: string | null;
+  impact?: string | null;
   management_response: string | null;
   action_plan: string | null;
   escalated: boolean;
@@ -494,6 +503,18 @@ function createInitialStore(): GrcStore {
         dueDate: "2026-11-28",
         createdAt: now,
       },
+      {
+        id: 9,
+        module: "Internal Audit",
+        title: "AI Usage, Awareness and Readiness IS Audit Assessment Control (FY 2026/2027)",
+        description:
+          "RBIA evaluation of AI governance, acceptable use, employee awareness, data protection, third-party AI providers, and ISO/IEC 42001:2023 alignment.",
+        status: "IN_PROGRESS",
+        priority: "HIGH",
+        owner: "IS Audit Team · Internal Audit",
+        dueDate: "2026-12-31",
+        createdAt: now,
+      },
     ],
     followUps: [
       {
@@ -525,6 +546,40 @@ function createInitialStore(): GrcStore {
         managementResponse: "Signed test log uploaded.",
         verificationStatus: "VERIFIED",
         reminderEnabled: false,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 3,
+        findingId: 6,
+        actionCode: "FUP-2026-003",
+        actionTitle: "Approve & operationalize Bank AI Governance Framework & RACI",
+        actionDescription:
+          "Establish Board/Executive AI Governance Framework, oversight reporting lines, and cross-functional responsibilities (ISO/IEC 42001 Clause 5.2 & 5.3).",
+        actionOwner: "IS Security Division / CIO",
+        ownerEmail: null,
+        dueDate: "2027-02-28",
+        status: "OPEN",
+        managementResponse: "Draft AI Governance Charter initiated.",
+        verificationStatus: "PENDING",
+        reminderEnabled: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 4,
+        findingId: 9,
+        actionCode: "FUP-2026-004",
+        actionTitle: "Issue AI Acceptable-Use Policy & public AI data submission prohibition",
+        actionDescription:
+          "Publish AI Acceptable-Use Policy defining permitted/restricted/prohibited activities and prohibit submitting confidential banking/customer data to unauthorized AI tools.",
+        actionOwner: "IS Security Division / Data Protection Officer",
+        ownerEmail: null,
+        dueDate: "2027-02-15",
+        status: "OPEN",
+        managementResponse: "DLP web-egress controls and staff advisory in preparation.",
+        verificationStatus: "PENDING",
+        reminderEnabled: true,
         createdAt: now,
         updatedAt: now,
       },
@@ -597,6 +652,18 @@ function createInitialStore(): GrcStore {
         engagement_id: 1,
         completed_at: "2026-12-09T14:20:00.000Z",
         reviewed_by: "Audit Manager",
+      },
+      {
+        id: 3,
+        name: "AI Usage, Awareness and Readiness IS Audit Control Checklist",
+        source_filename: "ai-usage-awareness-readiness-is-audit-2026.xlsx",
+        created_by: "IS Audit Team",
+        created_at: "2026-11-28T10:00:00.000Z",
+        item_count: AI_IS_AUDIT_CHECKLIST_ITEMS.length,
+        status: "COMPLETED",
+        engagement_id: 6,
+        completed_at: "2026-12-10T16:45:00.000Z",
+        reviewed_by: "IS Audit Team · Internal Audit Department",
       },
     ],
     checklistItems: [
@@ -717,6 +784,19 @@ function createInitialStore(): GrcStore {
         tested_by: "Lead Auditor",
         tested_at: "2026-12-09T13:15:00.000Z",
       },
+      ...AI_IS_AUDIT_CHECKLIST_ITEMS.map((item, idx) => ({
+        id: 10 + idx,
+        template_id: 3,
+        item_ref: item.itemRef,
+        question: item.question,
+        expected_evidence: item.expectedEvidence,
+        control_id: null,
+        sort_order: idx,
+        result: item.result,
+        auditor_comment: item.auditorComment,
+        tested_by: "IS Audit Team",
+        tested_at: "2026-12-09T15:30:00.000Z",
+      })),
     ],
     risks: [
       {
@@ -1089,6 +1169,30 @@ function createInitialStore(): GrcStore {
         verified_by: null,
         reopen_reason: null,
       },
+      ...AI_IS_AUDIT_FINDINGS.map((item, idx) => ({
+        id: 6 + idx,
+        finding_code: item.findingCode,
+        title: item.title,
+        description: item.findingStatement,
+        severity: item.severity,
+        root_cause: item.rootCause,
+        recommendation: item.recommendation,
+        engagement_id: 6,
+        status: "OPEN",
+        owner: item.owner,
+        created_at: daysAgoIso(10),
+        due_date: item.dueDate,
+        criteria: item.criteria,
+        threat: item.threat,
+        vulnerability: item.vulnerability,
+        impact: item.impact,
+        management_response: item.managementResponse,
+        action_plan: item.actionPlan,
+        escalated: false,
+        verification_status: "PENDING" as const,
+        verified_by: null,
+        reopen_reason: null,
+      })),
     ],
     engagements: [
       {
@@ -1174,6 +1278,25 @@ function createInitialStore(): GrcStore {
         end_date: "2027-04-10",
         status: "PLANNED",
         overall_rating: "UNRATED",
+        updated_at: now,
+      },
+      {
+        id: 6,
+        audit_code: AI_IS_AUDIT_DOSSIER.assessmentCode,
+        title: AI_IS_AUDIT_DOSSIER.title,
+        audit_type: "IS Audit (RBIA)",
+        entity_name: "AI Usage, Governance & Readiness",
+        risk_rating: "HIGH",
+        scope:
+          "AI governance & oversight, AI application inventory, acceptable-use policy, application review & approval, employee awareness, confidential data protection, third-party AI providers, AI risk assessment, human oversight, adoption readiness, post-implementation monitoring, business continuity, and NBE / ISO/IEC 42001:2023 / 27001 / 27002 alignment.",
+        objectives: AI_IS_AUDIT_DOSSIER.objectiveIntro,
+        audit_program:
+          "1. AI Governance, Policy & Roles Review (ISO/IEC 42001 Clauses 5.2 & 5.3)\n2. AI Application Inventory & Public AI Tool Usage Assessment (Annex A.4 & A.9)\n3. Employee AI Awareness, Data Protection & DLP Review (Clauses 7.2, 7.3 & Annex A.7)\n4. Third-Party AI Provider, Risk Methodology & Adoption Readiness Evaluation (Clauses 4.1, 6.1, 6.2, 8.1–8.3 & Annex A.10)",
+        lead_auditor: "IS Audit Team · Internal Audit",
+        start_date: "2026-11-01",
+        end_date: "2026-12-31",
+        status: "REPORTING",
+        overall_rating: "NEEDS_IMPROVEMENT",
         updated_at: now,
       },
     ],
@@ -1262,6 +1385,18 @@ function createInitialStore(): GrcStore {
         coverage_status: "UNAUDITED",
         owner: "Vendor Risk Manager",
       },
+      {
+        id: 8,
+        entity_code: "UNI-08",
+        name: "AI Usage, Governance & Readiness",
+        business_unit: "Information Technology & IS Security",
+        risk_rating: "HIGH",
+        inherent_score: 16,
+        last_audit_date: "2026-11-30",
+        audit_frequency: "Annual",
+        coverage_status: "IN_PROGRESS",
+        owner: "IS Security Division / CIO",
+      },
     ],
     workingPapers: [
       {
@@ -1291,6 +1426,38 @@ function createInitialStore(): GrcStore {
         prepared_by: "Senior IT Auditor",
         reviewed_by: null,
         updated_at: daysAgoIso(2),
+      },
+      {
+        id: 3,
+        engagement_id: 6,
+        wp_code: "WP-2026-AI-01",
+        title: "AI Governance, Acceptable-Use & ISO/IEC 42001:2023 Gap Walkthrough",
+        procedure_type: "WALKTHROUGH",
+        sample_size: "All 12 AI Control Areas",
+        testing_summary:
+          "Evaluated governance charters, acceptable-use policies, application approval workflows, and third-party AI vendor criteria with IS Security Division and responsible units against ISO/IEC 42001:2023, ISO/IEC 27001/27002, and NBE requirements.",
+        reviewer_notes:
+          "Preliminary IS Audit report compiled; 9 High and 1 Medium findings validated for management response.",
+        status: "APPROVED",
+        prepared_by: "IS Audit Team",
+        reviewed_by: "Chief Audit Executive",
+        updated_at: daysAgoIso(3),
+      },
+      {
+        id: 4,
+        engagement_id: 6,
+        wp_code: "WP-2026-AI-02",
+        title: "Employee AI Awareness Survey & Public AI Data Protection Review",
+        procedure_type: "CONTROL_TEST",
+        sample_size: "Nov–Dec 2026 Bank-wide Assessment",
+        testing_summary:
+          "Assessed employee understanding of responsible AI usage, output verification, public AI platform usage, and confidential banking/customer data submission safeguards.",
+        reviewer_notes:
+          "Supports Findings FND-2026-AI-03, FND-2026-AI-06, and FND-2026-AI-07.",
+        status: "IN_REVIEW",
+        prepared_by: "IS Audit Team",
+        reviewed_by: null,
+        updated_at: daysAgoIso(1),
       },
     ],
     nbeChecklistImported: false,
@@ -1487,6 +1654,64 @@ export function getStore(): GrcStore {
       s.grcFrameworks = fresh.grcFrameworks;
       s.frameworkMappings = fresh.frameworkMappings;
       if (s.nextId < 6000) s.nextId = 6000;
+    }
+    if (!s.engagements.some((e) => e.audit_code === AI_IS_AUDIT_DOSSIER.assessmentCode)) {
+      const fresh = createInitialStore();
+      const aiEng = fresh.engagements.find((e) => e.audit_code === AI_IS_AUDIT_DOSSIER.assessmentCode);
+      if (aiEng) s.engagements.push(aiEng);
+      const aiUni = fresh.auditUniverse.find((u) => u.entity_code === "UNI-08");
+      if (aiUni && !s.auditUniverse.some((u) => u.entity_code === "UNI-08")) {
+        s.auditUniverse.push(aiUni);
+      }
+      const aiTmpl = fresh.checklistTemplates.find((t) => t.engagement_id === 6);
+      if (aiTmpl && !s.checklistTemplates.some((t) => t.id === aiTmpl.id)) {
+        s.checklistTemplates.push(aiTmpl);
+        for (const ci of fresh.checklistItems.filter((c) => c.template_id === aiTmpl.id)) {
+          if (!s.checklistItems.some((existing) => existing.id === ci.id)) {
+            s.checklistItems.push(ci);
+          }
+        }
+      }
+      for (const wp of fresh.workingPapers.filter((w) => w.engagement_id === 6)) {
+        if (!s.workingPapers.some((existing) => existing.wp_code === wp.wp_code)) {
+          s.workingPapers.push(wp);
+        }
+      }
+      for (const f of fresh.findings.filter((x) => x.engagement_id === 6)) {
+        if (!s.findings.some((existing) => existing.finding_code === f.finding_code)) {
+          s.findings.push(f);
+        }
+      }
+    }
+    const aiTmpl = s.checklistTemplates.find(
+      (t) => t.engagement_id === 6 || t.name.includes("AI Usage, Awareness and Readiness")
+    );
+    if (aiTmpl) {
+      let maxItemId = s.checklistItems.reduce((m, c) => Math.max(m, c.id), 0);
+      for (let idx = 0; idx < AI_IS_AUDIT_CHECKLIST_ITEMS.length; idx++) {
+        const seedItem = AI_IS_AUDIT_CHECKLIST_ITEMS[idx];
+        const exists = s.checklistItems.some(
+          (ci) => ci.template_id === aiTmpl.id && ci.item_ref === seedItem.itemRef
+        );
+        if (!exists) {
+          maxItemId += 1;
+          s.checklistItems.push({
+            id: maxItemId,
+            template_id: aiTmpl.id,
+            item_ref: seedItem.itemRef,
+            question: seedItem.question,
+            expected_evidence: seedItem.expectedEvidence,
+            control_id: null,
+            sort_order: idx,
+            result: seedItem.result,
+            auditor_comment: seedItem.auditorComment,
+            tested_by: seedItem.result === "PENDING" ? null : "IS Audit Team",
+            tested_at: seedItem.result === "PENDING" ? null : "2026-12-18T09:00:00.000Z",
+          });
+          if (s.nextId <= maxItemId) s.nextId = maxItemId + 1;
+        }
+      }
+      aiTmpl.item_count = s.checklistItems.filter((ci) => ci.template_id === aiTmpl.id).length;
     }
   }
   syncEnvUsers(globalForStore.__grcStore);
