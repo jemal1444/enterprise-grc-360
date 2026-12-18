@@ -10,6 +10,12 @@ export interface IsAuditFindingSeed {
   title: string;
   findingStatement: string;
   criteria: string;
+  scopeAreaCode: string;
+  iso42001Clauses: string[];
+  nbeRequirements: string[];
+  iso27001Refs: string[];
+  linkedControlRefs: string[];
+  mappingCategory: "GOVERNANCE_POLICY" | "DATA_THIRD_PARTY" | "RISK_AWARENESS";
   threat: string;
   vulnerability: string;
   impact: string;
@@ -353,6 +359,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has not fully established and operationalized an AI governance framework.",
     criteria:
       "ISO/IEC 42001:2023 Clause 5.2 – AI Policy; Annex A.2.2 – AI Policy: The organization shall document a policy for the development or use of AI systems.",
+    scopeAreaCode: "AI-01",
+    iso42001Clauses: ["Clause 5.2 (AI Policy)", "Annex A.2.2 (AI Policy)", "Annex A.5 (Impact & Ethical Principles)"],
+    nbeRequirements: [
+      "NBE Corporate Governance & IT Strategy Oversight Directive",
+      "NBE Information Security Governance & Policy Mandate",
+    ],
+    iso27001Refs: ["ISO/IEC 27001 Cl. 5.2", "ISO/IEC 27002 Control 5.1"],
+    linkedControlRefs: ["AI-CTL-01", "AI-CTL-13"],
+    mappingCategory: "GOVERNANCE_POLICY",
     threat:
       "Inadequate oversight of AI-related risks and activities; uncontrolled and inconsistent adoption of AI technologies.",
     vulnerability: "Lack of an approved and implemented AI governance framework.",
@@ -377,6 +392,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has not formally assigned responsibilities for overseeing AI usage, monitoring AI-related risks, and coordinating AI adoption initiatives, resulting in unclear accountability for AI governance.",
     criteria:
       "ISO/IEC 42001:2023 Clause 5.3 – Roles, Responsibilities and Authorities; Annex A.3.2 – AI Roles and Responsibilities: Roles and responsibilities for AI shall be defined and allocated according to the needs of the organization.",
+    scopeAreaCode: "AI-01",
+    iso42001Clauses: ["Clause 5.3 (Roles & Authorities)", "Annex A.3.2 (AI Roles & Responsibilities)"],
+    nbeRequirements: [
+      "NBE IT Governance & Three Lines of Defense Accountability Requirement",
+      "NBE Risk Management Committee Oversight Charter",
+    ],
+    iso27001Refs: ["ISO/IEC 27001 Cl. 5.3", "ISO/IEC 27002 Control 5.2"],
+    linkedControlRefs: ["AI-CTL-02"],
+    mappingCategory: "GOVERNANCE_POLICY",
     threat:
       "Uncoordinated AI-related activities and inadequate management oversight; delayed identification and management of AI-related risks.",
     vulnerability:
@@ -403,6 +427,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has not established a centralized inventory of AI applications or assessed employees' use of publicly available AI tools, limiting its ability to identify and monitor AI usage across the Bank.",
     criteria:
       "ISO/IEC 42001:2023 Annex A.4.2 – Resource Documentation; A.4.4 – Tooling Resources; Clause 7.5 – Documented Information: The organization shall identify and document relevant resources required for the activities at given AI system life cycle stages and other AI-related activities relevant for the organization.",
+    scopeAreaCode: "AI-02",
+    iso42001Clauses: ["Clause 7.5 (Documented Information)", "Annex A.4.2 (Resource Documentation)", "Annex A.4.4 (Tooling Resources)"],
+    nbeRequirements: [
+      "NBE IT Asset Inventory & Shadow IT Monitoring Requirement",
+      "NBE Technology Risk Register & Application Control Standard",
+    ],
+    iso27001Refs: ["ISO/IEC 27002 Control 5.9 (Inventory of Information & Assets)"],
+    linkedControlRefs: ["AI-CTL-03"],
+    mappingCategory: "GOVERNANCE_POLICY",
     threat:
       "Unauthorized or uncontrolled use of AI applications, and exposure to unassessed AI-related security and privacy risks.",
     vulnerability: "Lack of mechanisms to identify and monitor employee AI usage.",
@@ -427,6 +460,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
     findingStatement:
       "The Bank has not established an acceptable-use policy defining permitted, restricted, and prohibited use of publicly available and internally approved AI applications for official banking activities.",
     criteria: "ISO/IEC 42001:2023 Clause 5.2 – AI Policy; Annex A.9 – Use of AI Systems.",
+    scopeAreaCode: "AI-03",
+    iso42001Clauses: ["Clause 5.2 (AI Policy)", "Annex A.9 (Use of AI Systems)"],
+    nbeRequirements: [
+      "NBE Acceptable Use of Bank IT & Digital Platforms Directive",
+      "NBE Operational Conduct & Information Handling Policy Mandate",
+    ],
+    iso27001Refs: ["ISO/IEC 27002 Control 5.10 (Acceptable Use of Assets)"],
+    linkedControlRefs: ["AI-CTL-04"],
+    mappingCategory: "GOVERNANCE_POLICY",
     threat:
       "Inappropriate or unauthorized use of AI applications by employees, and misuse of AI technologies in official banking activities.",
     vulnerability:
@@ -453,6 +495,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has not established a formal procedure for reviewing, evaluating, and approving AI applications before their use in official banking activities.",
     criteria:
       "ISO/IEC 42001:2023 Clause 8.1 – Operational Planning and Control; Clause 6.1.3 – AI Risk Treatment; Annex A.9 – Use of AI Systems.",
+    scopeAreaCode: "AI-03",
+    iso42001Clauses: ["Clause 8.1 (Operational Control)", "Clause 6.1.3 (Risk Treatment)", "Annex A.9 (Use of AI Systems)"],
+    nbeRequirements: [
+      "NBE New Technology, Product & Change Approval Directive",
+      "NBE Pre-Implementation Security & Compliance Sign-Off Requirement",
+    ],
+    iso27001Refs: ["ISO/IEC 27002 Control 8.32 (Change Management)", "Control 5.8"],
+    linkedControlRefs: ["AI-CTL-05"],
+    mappingCategory: "GOVERNANCE_POLICY",
     threat:
       "Adoption of insecure, unreliable, or unsuitable AI applications, and introduction of applications that may expose the Bank to security and privacy risks.",
     vulnerability:
@@ -479,6 +530,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has not established structured AI awareness training and documented guidance covering responsible AI usage, associated risks, and verification of AI-generated information before official use.",
     criteria:
       "ISO/IEC 42001:2023 Clause 7.2 – Competence; Clause 7.3 – Awareness; Annex A.9 – Use of AI Systems.",
+    scopeAreaCode: "AI-04",
+    iso42001Clauses: ["Clause 7.2 (Competence)", "Clause 7.3 (Awareness)", "Annex A.9 (Use of AI Systems)"],
+    nbeRequirements: [
+      "NBE Cyber Security Awareness & Staff Capacity Building Directive",
+      "NBE Fraud Prevention & Emerging Social-Engineering Training Mandate",
+    ],
+    iso27001Refs: ["ISO/IEC 27001 Cl. 7.2 & 7.3", "ISO/IEC 27002 Control 6.3"],
+    linkedControlRefs: ["AI-CTL-06", "AI-CTL-10"],
+    mappingCategory: "RISK_AWARENESS",
     threat:
       "Employee reliance on inaccurate or misleading AI-generated information, unintentional misuse of AI applications, and exposure to AI-enabled cyber threats.",
     vulnerability: "Lack of structured AI awareness and responsible-use training.",
@@ -504,6 +564,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has not established adequate restrictions and employee guidance prohibiting the submission of confidential banking information, customer data, credentials, and internal documents to unauthorized public AI platforms.",
     criteria:
       "ISO/IEC 42001:2023 Clause 6.1.3 – AI Risk Treatment; Clause 8.1 – Operational Planning and Control; Annex A.7 – Data for AI Systems.",
+    scopeAreaCode: "AI-05",
+    iso42001Clauses: ["Clause 6.1.3 (Risk Treatment)", "Clause 8.1 (Operational Control)", "Annex A.7 (Data for AI Systems)"],
+    nbeRequirements: [
+      "NBE Banking Secrecy & Customer Data Confidentiality Directive",
+      "NBE Data Loss Prevention (DLP) & Information Classification Standard",
+    ],
+    iso27001Refs: ["ISO/IEC 27002 Control 5.12 & 8.12 (Data Leakage Prevention)"],
+    linkedControlRefs: ["AI-CTL-07"],
+    mappingCategory: "DATA_THIRD_PARTY",
     threat:
       "Unauthorized disclosure or exposure of confidential banking and customer information, and misuse of sensitive information by external AI service providers or unauthorized parties.",
     vulnerability:
@@ -531,6 +600,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has only partially considered security, confidentiality, data ownership, privacy, and audit requirements for future AI service providers, while adequate information protection controls for approved AI platforms have not been evidenced.",
     criteria:
       "ISO/IEC 42001:2023 Clause 6.1.3 – AI Risk Treatment; Clause 8.1 – Operational Planning and Control; Annex A.10 – Third-Party and Customer Relationships.",
+    scopeAreaCode: "AI-06",
+    iso42001Clauses: ["Clause 6.1.3 (Risk Treatment)", "Clause 8.1 (Operational Control)", "Annex A.10 (Third-Party Relationships)"],
+    nbeRequirements: [
+      "NBE Outsourcing & Third-Party IT Service Provider Risk Directive",
+      "NBE Right-to-Audit & Cross-Border Data Residency Requirements",
+    ],
+    iso27001Refs: ["ISO/IEC 27002 Control 5.19–5.22 (Supplier Relationships)"],
+    linkedControlRefs: ["AI-CTL-08"],
+    mappingCategory: "DATA_THIRD_PARTY",
     threat:
       "Unauthorized access, processing, retention, or disclosure of Bank information by external AI service providers, and third-party security and privacy incidents.",
     vulnerability:
@@ -558,6 +636,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has not established a documented AI-specific risk assessment methodology for evaluating new or significantly modified AI systems and risks associated with employees' use of public AI platforms.",
     criteria:
       "ISO/IEC 42001:2023 Clause 6.1.2 – AI Risk Assessment; Clause 6.1.3 – AI Risk Treatment; Clause 8.2 – AI Risk Assessment; Clause 8.3 – AI Risk Treatment.",
+    scopeAreaCode: "AI-07",
+    iso42001Clauses: ["Clause 6.1.2 (AI Risk Assessment)", "Clause 6.1.3", "Clause 8.2", "Clause 8.3"],
+    nbeRequirements: [
+      "NBE Risk Management Guidelines — IT & Emerging Technology Risk Assessment",
+      "NBE Risk Appetite & Impact Assessment Documentation Mandate",
+    ],
+    iso27001Refs: ["ISO/IEC 27001 Cl. 6.1.2 & 8.2 (InfoSec Risk Assessment)"],
+    linkedControlRefs: ["AI-CTL-09"],
+    mappingCategory: "RISK_AWARENESS",
     threat:
       "Unidentified or inadequately managed AI-related risks, and introduction of AI systems with unacceptable operational, security, ethical, or compliance risks.",
     vulnerability:
@@ -585,6 +672,15 @@ export const AI_IS_AUDIT_FINDINGS: IsAuditFindingSeed[] = [
       "The Bank has not formally assessed potential business areas where AI technologies could be adopted to improve operational efficiency and service delivery.",
     criteria:
       "ISO/IEC 42001:2023 Clause 4.1 – Understanding the Organization and Its Context; Clause 6.2 – AI Objectives and Planning to Achieve Them: The organization shall establish AI objectives at relevant functions and levels.",
+    scopeAreaCode: "AI-09",
+    iso42001Clauses: ["Clause 4.1 (Organizational Context)", "Clause 6.2 (AI Objectives & Planning)"],
+    nbeRequirements: [
+      "NBE Digital Banking & Financial Innovation Strategic Readiness Guideline",
+      "NBE Business Continuity & Operational Resilience Alignment",
+    ],
+    iso27001Refs: ["ISO/IEC 27001 Cl. 4.1 & 6.2"],
+    linkedControlRefs: ["AI-CTL-11", "AI-CTL-12"],
+    mappingCategory: "RISK_AWARENESS",
     threat:
       "Failure to identify appropriate AI adoption opportunities and uncoordinated or poorly prioritized AI initiatives.",
     vulnerability:

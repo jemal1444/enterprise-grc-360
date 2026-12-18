@@ -13,6 +13,11 @@ export interface AiAuditReportFindingRow {
   title: string;
   findingStatement: string;
   criteria: string;
+  scopeAreaCode?: string;
+  iso42001Clauses?: string[];
+  nbeRequirements?: string[];
+  iso27001Refs?: string[];
+  linkedControlRefs?: string[];
   threat: string;
   vulnerability: string;
   impact: string;
@@ -344,6 +349,37 @@ export function exportAiAuditReportExcel(
     ]),
   ];
 
+  // Sheet 6: ISO 42001 & NBE Compliance Mapping
+  const mappingRows: XlsxCellInput[][] = [
+    [
+      {
+        value: `ISO/IEC 42001:2023 & NBE Regulatory Compliance Mapping (${ctx.findings.length} Findings)`,
+        style: 2,
+      },
+    ],
+    [],
+    [
+      { value: "Finding Code", style: 1 },
+      { value: "Scope Area", style: 1 },
+      { value: "AI Audit Finding", style: 1 },
+      { value: "ISO/IEC 42001:2023 Clauses", style: 1 },
+      { value: "NBE Regulatory Requirements", style: 1 },
+      { value: "ISO/IEC 27001/27002", style: 1 },
+      { value: "Linked Controls", style: 1 },
+      { value: "Risk Level", style: 1 },
+    ],
+    ...ctx.findings.map((f) => [
+      f.findingCode,
+      f.scopeAreaCode || "-",
+      f.findingStatement,
+      (f.iso42001Clauses || [f.criteria]).join(" | "),
+      (f.nbeRequirements || ["NBE Information Security & IT Risk Directives"]).join(" | "),
+      (f.iso27001Refs || ["ISO/IEC 27001 / 27002"]).join(" | "),
+      (f.linkedControlRefs || []).join(", ") || "-",
+      { value: f.severity, style: severityXlsxStyle(f.severity) },
+    ]),
+  ];
+
   const bytes = buildXlsxWorkbook([
     {
       name: "Executive & Methodology",
@@ -369,6 +405,11 @@ export function exportAiAuditReportExcel(
       name: "Control Checklist",
       rows: checklistRows,
       colWidths: [14, 30, 32, 46, 38, 12, 46, 20],
+    },
+    {
+      name: "Compliance Mapping",
+      rows: mappingRows,
+      colWidths: [16, 12, 44, 38, 42, 30, 22, 14],
     },
   ]);
 
@@ -400,7 +441,8 @@ function riskPdfColors(level: string): { fill: string; border: string; text: str
 
 export function exportAiAuditReportPdf(
   ctx: AiAuditReportExportContext,
-  dateStamp: string
+  dateStamp: string,
+  customFilename?: string
 ) {
   // A4 Landscape: 842 x 595 pt
   const W = 842;
@@ -851,6 +893,33 @@ export function exportAiAuditReportPdf(
     "No findings match the active report scope filter."
   );
 
+  // ----- PAGES 5B+: ISO/IEC 42001 & NBE Regulatory Compliance Mapping -----
+  renderPaginatedTable(
+    `6B. ISO/IEC 42001 & NBE Regulatory Compliance Mapping (${ctx.findings.length} Findings)`,
+    `Direct traceability linking ISO/IEC 42001:2023 clauses, NBE mandates & ISO 27001/27002 to AI audit findings`,
+    [
+      { label: "CODE / SCOPE", width: 78, maxChars: 14 },
+      { label: "AI AUDIT FINDING", width: 170, maxChars: 36 },
+      { label: "ISO/IEC 42001:2023 CLAUSES", width: 168, maxChars: 36 },
+      { label: "NBE REGULATORY MANDATES", width: 182, maxChars: 39 },
+      { label: "ISO 27001 & CONTROLS", width: 122, maxChars: 26 },
+      { label: "RISK", width: 58, maxChars: 10 },
+    ],
+    ctx.findings.map((f) => ({
+      cells: [
+        `${f.findingCode} (${f.scopeAreaCode || "AI"})`,
+        f.findingStatement,
+        (f.iso42001Clauses || [f.criteria]).join("; "),
+        (f.nbeRequirements || ["NBE InfoSec & IT Risk Directives"]).join("; "),
+        `${(f.iso27001Refs || []).join(", ")} | ${(f.linkedControlRefs || []).join(", ")}`,
+        f.severity.toUpperCase(),
+      ],
+      badgeCol: 5,
+      badgeValue: f.severity.toUpperCase(),
+    })),
+    "No compliance mapping records match the active filter."
+  );
+
   // ----- PAGES 5+: Recommendation & Management CAPA Roadmap Table -----
   renderPaginatedTable(
     `7. Recommendation & Management CAPA Roadmap (${ctx.findings.length} Actions)`,
@@ -952,6 +1021,7 @@ export function exportAiAuditReportPdf(
 
   triggerDownload(
     new Blob([pdf], { type: "application/pdf" }),
-    `${ctx.assessmentCode}-ai-audit-report-${slugToken(ctx.editionLabel)}-${dateStamp}.pdf`
+    customFilename ||
+      `${ctx.assessmentCode}-ai-audit-report-${slugToken(ctx.editionLabel)}-${dateStamp}.pdf`
   );
 }

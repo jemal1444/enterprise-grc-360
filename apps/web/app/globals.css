@@ -1165,3 +1165,43 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
 
 @media(max-width:1180px){.ia-gen-grid,.ia-gen-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){.ia-gen-grid,.ia-gen-kpis,.ia-gen-doc-meta,.ia-obj-verbatim-list,.ia-print-signoff-grid{grid-template-columns:1fr}.ia-gen-preview-sheet{padding:16px}}
+
+/* === Dedicated Preliminary Report PDF Action & ISO 42001 / NBE Compliance Mapping === */
+.ia-prelim-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ia-prelim-pdf-btn{background:linear-gradient(110deg,#0f766e,#0d9488)!important;color:#fff!important;box-shadow:0 4px 12px rgba(15,118,110,.26)!important}
+.ia-finding-linkages{border:1px solid #d5e5e2;border-radius:6px;background:#f4fbf9;padding:6px 8px;display:flex;flex-direction:column;gap:5px;font-size:9px;color:#274440}
+.ia-finding-linkages small{font-size:8px;font-weight:800;letter-spacing:.35px;text-transform:uppercase;color:#0f766e}
+.ia-finding-linkage-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:4px;border-top:1px dashed #c8e0db;font-size:8.5px;color:#475569}
+.ia-finding-linkage-foot b{color:#182e4b;font-weight:700}
+
+.ia-map-container{display:flex;flex-direction:column;gap:12px}
+.ia-map-summary-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.ia-map-domain-btn{text-align:left;border:1px solid #e3e9f0;border-radius:8px;background:#fafbfd;padding:10px 12px;display:flex;flex-direction:column;gap:4px;cursor:pointer;transition:border-color .15s,background .15s,transform .12s}
+.ia-map-domain-btn:hover{border-color:#c6d4e5;background:#fff;transform:translateY(-1px)}
+.ia-map-domain-btn.active{border-color:#182e4b;background:#f0f5fc;box-shadow:0 0 0 2px rgba(24,46,75,.1)}
+.ia-map-domain-btn>div{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ia-map-domain-btn>div span{font-size:10px;font-weight:800;color:#182e4b}
+.ia-map-domain-btn>div b{font-size:14px;color:#0f766e}
+.ia-map-domain-btn small{font-size:8.5px;line-height:1.35;color:#64748b}
+.ia-map-active-filter{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;border:1px solid #c7d9ee;border-radius:8px;background:#f0f6fc;font-size:10px;color:#1f436d}
+.ia-map-active-filter b{color:#182e4b}
+
+.ia-map-table{min-width:1080px}
+.ia-map-scope-label{display:inline-block;margin:0 0 5px;padding:2px 6px;border-radius:4px;background:#eef3fa;border:1px solid #d5e0ee;font-size:8px;font-weight:800;color:#1f436d}
+.ia-map-finding-col{display:flex;flex-direction:column;gap:5px;min-width:200px}
+.ia-map-finding-col b{font-size:10px;color:#182e4b;line-height:1.45}
+.ia-map-finding-col small{font-size:9px;color:#64748b}
+.ia-map-finding-col strong{color:#1f436d}
+.ia-map-req-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:5px;min-width:165px}
+.ia-map-req-btn{text-align:left;width:100%;padding:4px 7px;border-radius:5px;font-size:8.5px;font-weight:700;line-height:1.38;cursor:pointer;transition:background .15s,border-color .15s,transform .1s}
+.ia-map-req-btn:hover{transform:translateY(-1px)}
+.ia-map-req-btn.iso{background:#eef3fa;border:1px solid #d1dfef;color:#1f436d}
+.ia-map-req-btn.iso:hover{background:#e1ecf9;border-color:#9bbbe0}
+.ia-map-req-btn.nbe{background:#ecfdf5;border:1px solid #bce8d7;color:#065f46}
+.ia-map-req-btn.nbe:hover{background:#dcfce7;border-color:#86d4b7}
+.ia-map-iso27k-text{padding:4px 7px;border-radius:5px;background:#f8fafc;border:1px solid #e2e8f0;font-size:8.5px;font-weight:600;color:#475569;line-height:1.38}
+.ia-map-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
+
+@media(max-width:1180px){.ia-map-summary-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){.ia-map-summary-strip{grid-template-columns:1fr}}
+

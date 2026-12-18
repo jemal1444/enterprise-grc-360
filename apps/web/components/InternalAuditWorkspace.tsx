@@ -20,11 +20,13 @@ import {
   FolderOpen,
   Globe2,
   Layers,
+  Link2,
   ListChecks,
   Plus,
   Printer,
   RefreshCw,
   RotateCcw,
+  Scale,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -428,8 +430,15 @@ export default function InternalAuditWorkspace({
     | "SCOPE"
     | "SUMMARY"
     | "FINDINGS"
+    | "MAPPING"
     | "CHECKLIST"
     | "REPORT_PREVIEW"
+  >("ALL");
+  const [isAuditFindingsViewMode, setIsAuditFindingsViewMode] = useState<
+    "TABLE" | "COMPLIANCE_MAPPING"
+  >("TABLE");
+  const [isAuditMappingCategoryFilter, setIsAuditMappingCategoryFilter] = useState<
+    "ALL" | "GOVERNANCE_POLICY" | "DATA_THIRD_PARTY" | "RISK_AWARENESS"
   >("ALL");
   const [isAuditObjPillarFilter, setIsAuditObjPillarFilter] = useState<"ALL" | ObjectivePillar>(
     "ALL"
@@ -649,11 +658,23 @@ export default function InternalAuditWorkspace({
       if (isAuditFindingRiskFilter !== "ALL" && level !== isAuditFindingRiskFilter) {
         return false;
       }
+      if (
+        isAuditMappingCategoryFilter !== "ALL" &&
+        seed.mappingCategory !== isAuditMappingCategoryFilter
+      ) {
+        return false;
+      }
       if (!q) return true;
-      const hay = `${seed.findingCode} ${seed.findingStatement} ${seed.criteria} ${seed.threat} ${seed.vulnerability} ${seed.impact} ${seed.recommendation} ${seed.owner}`.toLowerCase();
+      const hay = `${seed.findingCode} ${seed.scopeAreaCode} ${seed.findingStatement} ${seed.criteria} ${seed.iso42001Clauses.join(
+        " "
+      )} ${seed.nbeRequirements.join(" ")} ${seed.iso27001Refs.join(
+        " "
+      )} ${seed.linkedControlRefs.join(" ")} ${seed.threat} ${seed.vulnerability} ${
+        seed.impact
+      } ${seed.recommendation} ${seed.owner}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [findings, isAuditFindingRiskFilter, isAuditSearch]);
+  }, [findings, isAuditFindingRiskFilter, isAuditMappingCategoryFilter, isAuditSearch]);
 
   function jumpToAiFieldwork() {
     const engId = aiAuditEngagement?.id ?? 6;
@@ -1194,6 +1215,11 @@ export default function InternalAuditWorkspace({
         title: live?.title || seed.title,
         findingStatement: seed.findingStatement,
         criteria: seed.criteria,
+        scopeAreaCode: seed.scopeAreaCode,
+        iso42001Clauses: seed.iso42001Clauses,
+        nbeRequirements: seed.nbeRequirements,
+        iso27001Refs: seed.iso27001Refs,
+        linkedControlRefs: seed.linkedControlRefs,
         threat: seed.threat,
         vulnerability: seed.vulnerability,
         impact: seed.impact,
@@ -1229,6 +1255,21 @@ export default function InternalAuditWorkspace({
     const dateStamp = new Date().toISOString().slice(0, 10);
     exportAiAuditReportPdf(buildAiAuditExportContext(useAllFindings), dateStamp);
     onNotify("AI IS Audit Assessment Control PDF report downloaded");
+  }
+
+  function handleExportAiPreliminaryReportPdf() {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const ctx: AiAuditReportExportContext = {
+      ...buildAiAuditExportContext(true),
+      editionLabel: "Preliminary IS Audit Report",
+      findingFilterLabel: "All 10 Preliminary Findings",
+    };
+    exportAiAuditReportPdf(
+      ctx,
+      dateStamp,
+      `${AI_IS_AUDIT_DOSSIER.assessmentCode}-preliminary-is-audit-report-${dateStamp}.pdf`
+    );
+    onNotify("AI Usage, Awareness & Readiness Preliminary IS Audit Report PDF downloaded");
   }
 
   function handleExportAiAuditExcel(useAllFindings = false) {
@@ -2068,7 +2109,7 @@ export default function InternalAuditWorkspace({
                   { key: "scope", label: "III. Scope Areas (AI-01–AI-12)" },
                   { key: "findingCriteria", label: "IV. Finding Criteria Table" },
                   { key: "recommendations", label: "V. Recommendation & CAPA Table" },
-                  { key: "controlChecklist", label: "VI. Control Checklist (12)" },
+                  { key: "controlChecklist", label: `VI. Control Checklist (${AI_IS_AUDIT_CHECKLIST_ITEMS.length})` },
                 ] as const
               ).map((sec) => (
                 <label
@@ -2096,10 +2137,17 @@ export default function InternalAuditWorkspace({
             </button>
             <button
               type="button"
+              className="primary ia-prelim-pdf-btn"
+              onClick={handleExportAiPreliminaryReportPdf}
+            >
+              <FileText size={14} /> Export Preliminary Report PDF
+            </button>
+            <button
+              type="button"
               className="secondary"
               onClick={() => handleExportAiAuditPdf(false)}
             >
-              <FileText size={14} /> Export PDF Report
+              <Download size={14} /> Export Custom PDF
             </button>
             <button
               type="button"
@@ -3467,6 +3515,13 @@ export default function InternalAuditWorkspace({
               <button
                 type="button"
                 className="secondary"
+                onClick={() => setIsAuditSectionTab("MAPPING")}
+              >
+                <Link2 size={15} /> ISO 42001 &amp; NBE Mapping
+              </button>
+              <button
+                type="button"
+                className="secondary"
                 onClick={() => setIsAuditSectionTab("REPORT_PREVIEW")}
               >
                 <FileText size={15} /> Report Studio
@@ -3474,16 +3529,16 @@ export default function InternalAuditWorkspace({
               <button
                 type="button"
                 className="secondary"
-                onClick={() => handleExportAiAuditPdf(true)}
-              >
-                <Download size={15} /> Export PDF
-              </button>
-              <button
-                type="button"
-                className="secondary"
                 onClick={() => handleExportAiAuditExcel(true)}
               >
                 <FileSpreadsheet size={15} /> Export Excel
+              </button>
+              <button
+                type="button"
+                className="primary ia-prelim-pdf-btn"
+                onClick={handleExportAiPreliminaryReportPdf}
+              >
+                <Download size={15} /> Export Preliminary Report PDF
               </button>
               <button
                 type="button"
@@ -3551,7 +3606,8 @@ export default function InternalAuditWorkspace({
                 { key: "SCOPE", label: "III. Scope Areas (12)" },
                 { key: "SUMMARY", label: "IV. Executive Summary" },
                 { key: "FINDINGS", label: "Findings & Recommendations (10)" },
-                { key: "CHECKLIST", label: "Compliance Checklist (12)" },
+                { key: "MAPPING", label: "ISO 42001 & NBE Mapping" },
+                { key: "CHECKLIST", label: `Compliance Checklist (${aiChecklistStats.total})` },
                 { key: "REPORT_PREVIEW", label: "Generate & Preview Report" },
               ] as const
             ).map((tab) => (
@@ -3902,9 +3958,18 @@ export default function InternalAuditWorkspace({
                   <h3>IV. Executive Summary – AI Usage, Awareness and Readiness Assessment Control</h3>
                   <p>Preliminary IS Audit Report · Key Control Gaps &amp; Stakeholder Appreciation</p>
                 </div>
-                <span className="panel-icon orange">
-                  <ShieldCheck size={16} />
-                </span>
+                <div className="ia-prelim-head-actions no-print">
+                  <button
+                    type="button"
+                    className="primary ia-prelim-pdf-btn"
+                    onClick={handleExportAiPreliminaryReportPdf}
+                  >
+                    <Download size={14} /> Export Preliminary Report PDF
+                  </button>
+                  <span className="panel-icon orange">
+                    <ShieldCheck size={16} />
+                  </span>
+                </div>
               </div>
               <div className="ia-prose-stack">
                 {AI_IS_AUDIT_DOSSIER.executiveSummaryIntro.map((para, idx) => (
@@ -3938,18 +4003,44 @@ export default function InternalAuditWorkspace({
             <section className="panel ia-section-card">
               <div className="ia-is-findings-head">
                 <div>
-                  <h3>Detailed IS Audit Findings &amp; Recommendations ({aiAuditLiveFindings.length})</h3>
+                  <h3>
+                    {isAuditFindingsViewMode === "COMPLIANCE_MAPPING"
+                      ? `ISO/IEC 42001 & NBE Compliance Mapping → AI IS Audit Findings (${aiAuditLiveFindings.length})`
+                      : `Detailed IS Audit Findings & Recommendations (${aiAuditLiveFindings.length})`}
+                  </h3>
                   <p>
-                    ISO/IEC 42001:2023 criteria, Threat, Vulnerability, Impact, Risk Level, and actionable recommendations
+                    {isAuditFindingsViewMode === "COMPLIANCE_MAPPING"
+                      ? "Crosswalk linking ISO/IEC 42001:2023 clauses, NBE directives, and ISO 27001/27002 directly to preliminary findings and checklist controls"
+                      : "ISO/IEC 42001:2023 criteria, NBE requirement linkage, Threat, Vulnerability, Impact, Risk Level, and actionable recommendations"}
                   </p>
                 </div>
                 <div className="ia-is-findings-tools no-print">
+                  <div className="segmented-control" role="group" aria-label="Findings presentation mode">
+                    <button
+                      type="button"
+                      className={isAuditFindingsViewMode === "TABLE" ? "seg-btn active" : "seg-btn"}
+                      onClick={() => setIsAuditFindingsViewMode("TABLE")}
+                    >
+                      Findings Table
+                    </button>
+                    <button
+                      type="button"
+                      className={
+                        isAuditFindingsViewMode === "COMPLIANCE_MAPPING"
+                          ? "seg-btn active"
+                          : "seg-btn"
+                      }
+                      onClick={() => setIsAuditFindingsViewMode("COMPLIANCE_MAPPING")}
+                    >
+                      ISO 42001 &amp; NBE Mapping
+                    </button>
+                  </div>
                   <div className="ia-is-search">
                     <Search size={13} />
                     <input
                       type="search"
-                      aria-label="Search IS Audit findings"
-                      placeholder="Search finding, clause, threat, recommendation..."
+                      aria-label="Search IS Audit findings and compliance mappings"
+                      placeholder="Search finding, ISO 42001 clause, NBE mandate..."
                       value={isAuditSearch}
                       onChange={(e) => setIsAuditSearch(e.target.value)}
                     />
@@ -3977,17 +4068,443 @@ export default function InternalAuditWorkspace({
                 </div>
               </div>
 
+              {isAuditFindingsViewMode === "TABLE" ? (
+                <div className="ia-is-findings-table-wrap">
+                  <table className="ia-is-findings-table">
+                    <thead>
+                      <tr>
+                        <th>NO.</th>
+                        <th>FINDING, ISO 42001 &amp; NBE LINKAGE</th>
+                        <th>THREAT</th>
+                        <th>VULNERABILITY</th>
+                        <th>IMPACT</th>
+                        <th>RISK LEVEL</th>
+                        <th>RECOMMENDATION</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {aiAuditLiveFindings.map(({ seed, live }) => {
+                        const sev = (live?.severity || seed.severity).toUpperCase();
+                        const status = live?.status || "OPEN";
+                        return (
+                          <tr key={seed.findingCode}>
+                            <td className="tabular-nums ia-is-no-cell">
+                              <b>{seed.no}</b>
+                              <span className="ia-code">{seed.findingCode}</span>
+                              <span className={`status ${status.toLowerCase()}`}>
+                                {formatLabel(status)}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="ia-is-finding-main">
+                                <b>{seed.findingStatement}</b>
+                                <div className="ia-criteria-box">
+                                  <small>ISO/IEC 42001:2023 CRITERIA</small>
+                                  <span>{seed.criteria}</span>
+                                </div>
+                                <div className="ia-finding-linkages">
+                                  <div>
+                                    <small>NBE Linkage:</small>{" "}
+                                    <span>{seed.nbeRequirements.join(" · ")}</span>
+                                  </div>
+                                  <div className="ia-finding-linkage-foot">
+                                    <span>
+                                      Scope <b>{seed.scopeAreaCode}</b> · Controls{" "}
+                                      <b>{seed.linkedControlRefs.join(", ")}</b>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="ia-link-btn no-print"
+                                      onClick={() => {
+                                        setIsAuditSearch(seed.findingCode);
+                                        setIsAuditFindingsViewMode("COMPLIANCE_MAPPING");
+                                      }}
+                                    >
+                                      Mapping View <ChevronRight size={12} />
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td>{seed.threat}</td>
+                            <td>{seed.vulnerability}</td>
+                            <td>{seed.impact}</td>
+                            <td>
+                              <span className={`priority ${sev.toLowerCase()}`}>
+                                {sev}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="ia-is-rec-cell">
+                                <p>{seed.recommendation}</p>
+                                <div className="ia-is-rec-meta no-print">
+                                  <small>Owner: {live?.owner || seed.owner}</small>
+                                  <button
+                                    type="button"
+                                    className="mini-btn"
+                                    onClick={() => jumpToAiFindings(seed.findingCode)}
+                                  >
+                                    Manage &amp; Verify
+                                  </button>
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {aiAuditLiveFindings.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="muted" style={{ textAlign: "center", padding: 24 }}>
+                            No IS Audit findings match the current filter.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="ia-map-container">
+                  <div className="ia-map-summary-strip no-print">
+                    {(
+                      [
+                        {
+                          key: "ALL",
+                          label: "All Mapped Findings",
+                          count: AI_IS_AUDIT_FINDINGS.length,
+                          note: "ISO/IEC 42001:2023 + NBE Directives + ISO 27001/27002",
+                        },
+                        {
+                          key: "GOVERNANCE_POLICY",
+                          label: "Governance & Policy",
+                          count: AI_IS_AUDIT_FINDINGS.filter(
+                            (f) => f.mappingCategory === "GOVERNANCE_POLICY"
+                          ).length,
+                          note: "Clauses 5.2, 5.3, 7.5, 8.1 · Annex A.2–A.5, A.9",
+                        },
+                        {
+                          key: "DATA_THIRD_PARTY",
+                          label: "Data Privacy & 3rd-Party",
+                          count: AI_IS_AUDIT_FINDINGS.filter(
+                            (f) => f.mappingCategory === "DATA_THIRD_PARTY"
+                          ).length,
+                          note: "Annex A.7 & A.10 · NBE Secrecy & Outsourcing",
+                        },
+                        {
+                          key: "RISK_AWARENESS",
+                          label: "Awareness, Risk & Readiness",
+                          count: AI_IS_AUDIT_FINDINGS.filter(
+                            (f) => f.mappingCategory === "RISK_AWARENESS"
+                          ).length,
+                          note: "Clauses 4.1, 6.1–6.2, 7.2–7.3, 8.2–8.3",
+                        },
+                      ] as const
+                    ).map((dom) => (
+                      <button
+                        key={dom.key}
+                        type="button"
+                        className={`ia-map-domain-btn ${
+                          isAuditMappingCategoryFilter === dom.key ? "active" : ""
+                        }`}
+                        onClick={() => setIsAuditMappingCategoryFilter(dom.key)}
+                      >
+                        <div>
+                          <span>{dom.label}</span>
+                          <b className="tabular-nums">{dom.count}</b>
+                        </div>
+                        <small>{dom.note}</small>
+                      </button>
+                    ))}
+                  </div>
+
+                  {isAuditSearch && (
+                    <div className="ia-map-active-filter no-print">
+                      <span>
+                        Active requirement/finding filter: <b>{isAuditSearch}</b>
+                      </span>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() => setIsAuditSearch("")}
+                      >
+                        <RotateCcw size={11} /> Clear Filter
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="ia-is-findings-table-wrap">
+                    <table className="ia-is-findings-table ia-map-table">
+                      <thead>
+                        <tr>
+                          <th>FINDING &amp; SCOPE</th>
+                          <th>AI IS AUDIT FINDING STATEMENT</th>
+                          <th>ISO/IEC 42001:2023 CLAUSE &amp; ANNEX</th>
+                          <th>NBE REGULATORY REQUIREMENTS</th>
+                          <th>ISO/IEC 27001 / 27002</th>
+                          <th>LINKED CONTROLS &amp; ACTIONS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {aiAuditLiveFindings.map(({ seed, live }) => {
+                          const sev = (live?.severity || seed.severity).toUpperCase();
+                          const status = live?.status || "OPEN";
+                          return (
+                            <tr key={seed.findingCode}>
+                              <td className="tabular-nums ia-is-no-cell">
+                                <b>#{seed.no}</b>
+                                <span className="ia-code">{seed.findingCode}</span>
+                                <span className="ia-map-scope-label">Scope {seed.scopeAreaCode}</span>
+                                <span className={`priority ${sev.toLowerCase()}`}>{sev}</span>
+                              </td>
+                              <td>
+                                <div className="ia-map-finding-col">
+                                  <b>{seed.findingStatement}</b>
+                                  <small>
+                                    Status: <strong>{formatLabel(status)}</strong> · Owner:{" "}
+                                    {live?.owner || seed.owner}
+                                  </small>
+                                </div>
+                              </td>
+                              <td>
+                                <ul className="ia-map-req-list">
+                                  {seed.iso42001Clauses.map((clause) => (
+                                    <li key={clause}>
+                                      <button
+                                        type="button"
+                                        className="ia-map-req-btn iso"
+                                        title="Filter by this ISO/IEC 42001 clause"
+                                        onClick={() => setIsAuditSearch(clause.split(" (")[0])}
+                                      >
+                                        {clause}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </td>
+                              <td>
+                                <ul className="ia-map-req-list">
+                                  {seed.nbeRequirements.map((req) => (
+                                    <li key={req}>
+                                      <button
+                                        type="button"
+                                        className="ia-map-req-btn nbe"
+                                        title="Filter by this NBE requirement"
+                                        onClick={() => setIsAuditSearch(req)}
+                                      >
+                                        {req}
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </td>
+                              <td>
+                                <ul className="ia-map-req-list">
+                                  {seed.iso27001Refs.map((ref) => (
+                                    <li key={ref} className="ia-map-iso27k-text">
+                                      {ref}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </td>
+                              <td>
+                                <div className="ia-obj-status-cell">
+                                  <div className="ia-obj-ctl-list">
+                                    {seed.linkedControlRefs.map((ref) => {
+                                      const res =
+                                        aiControlStatusByRef.get(ref)?.result || "PENDING";
+                                      return (
+                                        <div key={ref} className="ia-obj-ctl-chip">
+                                          <span className="ia-code">{ref}</span>
+                                          <span
+                                            className={`result-tag ${res
+                                              .toLowerCase()
+                                              .replace("/", "")}`}
+                                          >
+                                            {res}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                  <div className="ia-map-row-actions no-print">
+                                    <button
+                                      type="button"
+                                      className="mini-btn"
+                                      onClick={() => {
+                                        setIsAuditSearch(seed.findingCode);
+                                        setIsAuditFindingsViewMode("TABLE");
+                                      }}
+                                    >
+                                      View Finding
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="ia-link-btn"
+                                      onClick={() => {
+                                        setAiChecklistFilter("ALL");
+                                        setAiChecklistSearch(seed.findingCode);
+                                        setIsAuditSectionTab("CHECKLIST");
+                                      }}
+                                    >
+                                      Verify Controls
+                                    </button>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        {aiAuditLiveFindings.length === 0 && (
+                          <tr>
+                            <td colSpan={6} className="muted" style={{ textAlign: "center", padding: 24 }}>
+                              No compliance mapping entries match the active filters.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {isAuditSectionTab === "MAPPING" && (
+            <section
+              className="panel ia-section-card"
+              aria-label="ISO 42001 and NBE Compliance Mapping to AI Audit Findings"
+            >
+              <div className="ia-is-findings-head">
+                <div>
+                  <h3>
+                    ISO/IEC 42001 &amp; NBE Regulatory Compliance Mapping → Findings Table (
+                    {aiAuditLiveFindings.length})
+                  </h3>
+                  <p>
+                    Traceability view linking ISO/IEC 42001:2023 clauses, National Bank of Ethiopia
+                    (NBE) mandates, and ISO 27001/27002 directly to each preliminary finding
+                  </p>
+                </div>
+                <div className="ia-is-findings-tools no-print">
+                  <div className="ia-is-search">
+                    <Search size={13} />
+                    <input
+                      type="search"
+                      aria-label="Search compliance mapping requirements"
+                      placeholder="Filter by finding, ISO 42001 clause, NBE mandate..."
+                      value={isAuditSearch}
+                      onChange={(e) => setIsAuditSearch(e.target.value)}
+                    />
+                  </div>
+                  <div className="segmented-control">
+                    {(
+                      [
+                        { key: "ALL", label: "All (10)" },
+                        { key: "HIGH", label: "High (9)" },
+                        { key: "MEDIUM", label: "Medium (1)" },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        className={
+                          isAuditFindingRiskFilter === f.key ? "seg-btn active" : "seg-btn"
+                        }
+                        onClick={() => setIsAuditFindingRiskFilter(f.key)}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setIsAuditFindingsViewMode("TABLE");
+                      setIsAuditSectionTab("FINDINGS");
+                    }}
+                  >
+                    <Scale size={14} /> Open Findings Table
+                  </button>
+                </div>
+              </div>
+
+              <div className="ia-map-summary-strip no-print">
+                {(
+                  [
+                    {
+                      key: "ALL",
+                      label: "All Mapped Findings",
+                      count: AI_IS_AUDIT_FINDINGS.length,
+                      note: "ISO/IEC 42001:2023 + NBE Directives + ISO 27001/27002",
+                    },
+                    {
+                      key: "GOVERNANCE_POLICY",
+                      label: "Governance & Policy",
+                      count: AI_IS_AUDIT_FINDINGS.filter(
+                        (f) => f.mappingCategory === "GOVERNANCE_POLICY"
+                      ).length,
+                      note: "Clauses 5.2, 5.3, 7.5, 8.1 · Annex A.2–A.5, A.9",
+                    },
+                    {
+                      key: "DATA_THIRD_PARTY",
+                      label: "Data Privacy & 3rd-Party",
+                      count: AI_IS_AUDIT_FINDINGS.filter(
+                        (f) => f.mappingCategory === "DATA_THIRD_PARTY"
+                      ).length,
+                      note: "Annex A.7 & A.10 · NBE Secrecy & Outsourcing",
+                    },
+                    {
+                      key: "RISK_AWARENESS",
+                      label: "Awareness, Risk & Readiness",
+                      count: AI_IS_AUDIT_FINDINGS.filter(
+                        (f) => f.mappingCategory === "RISK_AWARENESS"
+                      ).length,
+                      note: "Clauses 4.1, 6.1–6.2, 7.2–7.3, 8.2–8.3",
+                    },
+                  ] as const
+                ).map((dom) => (
+                  <button
+                    key={dom.key}
+                    type="button"
+                    className={`ia-map-domain-btn ${
+                      isAuditMappingCategoryFilter === dom.key ? "active" : ""
+                    }`}
+                    onClick={() => setIsAuditMappingCategoryFilter(dom.key)}
+                  >
+                    <div>
+                      <span>{dom.label}</span>
+                      <b className="tabular-nums">{dom.count}</b>
+                    </div>
+                    <small>{dom.note}</small>
+                  </button>
+                ))}
+              </div>
+
+              {isAuditSearch && (
+                <div className="ia-map-active-filter no-print">
+                  <span>
+                    Active requirement/finding filter: <b>{isAuditSearch}</b>
+                  </span>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => setIsAuditSearch("")}
+                  >
+                    <RotateCcw size={11} /> Clear Filter
+                  </button>
+                </div>
+              )}
+
               <div className="ia-is-findings-table-wrap">
-                <table className="ia-is-findings-table">
+                <table className="ia-is-findings-table ia-map-table">
                   <thead>
                     <tr>
-                      <th>NO.</th>
-                      <th>FINDING &amp; CRITERIA (ISO/IEC 42001:2023)</th>
-                      <th>THREAT</th>
-                      <th>VULNERABILITY</th>
-                      <th>IMPACT</th>
-                      <th>RISK LEVEL</th>
-                      <th>RECOMMENDATION</th>
+                      <th>FINDING &amp; SCOPE</th>
+                      <th>AI IS AUDIT FINDING STATEMENT</th>
+                      <th>ISO/IEC 42001:2023 CLAUSE &amp; ANNEX</th>
+                      <th>NBE REGULATORY REQUIREMENTS</th>
+                      <th>ISO/IEC 27001 / 27002</th>
+                      <th>LINKED CONTROLS &amp; ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3997,40 +4514,103 @@ export default function InternalAuditWorkspace({
                       return (
                         <tr key={seed.findingCode}>
                           <td className="tabular-nums ia-is-no-cell">
-                            <b>{seed.no}</b>
+                            <b>#{seed.no}</b>
                             <span className="ia-code">{seed.findingCode}</span>
-                            <span className={`status ${status.toLowerCase()}`}>
-                              {formatLabel(status)}
-                            </span>
+                            <span className="ia-map-scope-label">Scope {seed.scopeAreaCode}</span>
+                            <span className={`priority ${sev.toLowerCase()}`}>{sev}</span>
                           </td>
                           <td>
-                            <div className="ia-is-finding-main">
+                            <div className="ia-map-finding-col">
                               <b>{seed.findingStatement}</b>
-                              <div className="ia-criteria-box">
-                                <small>CRITERIA</small>
-                                <span>{seed.criteria}</span>
-                              </div>
+                              <small>
+                                Status: <strong>{formatLabel(status)}</strong> · Owner:{" "}
+                                {live?.owner || seed.owner}
+                              </small>
                             </div>
                           </td>
-                          <td>{seed.threat}</td>
-                          <td>{seed.vulnerability}</td>
-                          <td>{seed.impact}</td>
                           <td>
-                            <span className={`priority ${sev.toLowerCase()}`}>
-                              {sev}
-                            </span>
+                            <ul className="ia-map-req-list">
+                              {seed.iso42001Clauses.map((clause) => (
+                                <li key={clause}>
+                                  <button
+                                    type="button"
+                                    className="ia-map-req-btn iso"
+                                    title="Filter by this ISO/IEC 42001 clause"
+                                    onClick={() => setIsAuditSearch(clause.split(" (")[0])}
+                                  >
+                                    {clause}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
                           </td>
                           <td>
-                            <div className="ia-is-rec-cell">
-                              <p>{seed.recommendation}</p>
-                              <div className="ia-is-rec-meta no-print">
-                                <small>Owner: {live?.owner || seed.owner}</small>
+                            <ul className="ia-map-req-list">
+                              {seed.nbeRequirements.map((req) => (
+                                <li key={req}>
+                                  <button
+                                    type="button"
+                                    className="ia-map-req-btn nbe"
+                                    title="Filter by this NBE requirement"
+                                    onClick={() => setIsAuditSearch(req)}
+                                  >
+                                    {req}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </td>
+                          <td>
+                            <ul className="ia-map-req-list">
+                              {seed.iso27001Refs.map((ref) => (
+                                <li key={ref} className="ia-map-iso27k-text">
+                                  {ref}
+                                </li>
+                              ))}
+                            </ul>
+                          </td>
+                          <td>
+                            <div className="ia-obj-status-cell">
+                              <div className="ia-obj-ctl-list">
+                                {seed.linkedControlRefs.map((ref) => {
+                                  const res =
+                                    aiControlStatusByRef.get(ref)?.result || "PENDING";
+                                  return (
+                                    <div key={ref} className="ia-obj-ctl-chip">
+                                      <span className="ia-code">{ref}</span>
+                                      <span
+                                        className={`result-tag ${res
+                                          .toLowerCase()
+                                          .replace("/", "")}`}
+                                      >
+                                        {res}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              <div className="ia-map-row-actions no-print">
                                 <button
                                   type="button"
                                   className="mini-btn"
-                                  onClick={() => jumpToAiFindings(seed.findingCode)}
+                                  onClick={() => {
+                                    setIsAuditSearch(seed.findingCode);
+                                    setIsAuditFindingsViewMode("TABLE");
+                                    setIsAuditSectionTab("FINDINGS");
+                                  }}
                                 >
-                                  Manage &amp; Verify
+                                  View Finding
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ia-link-btn"
+                                  onClick={() => {
+                                    setAiChecklistFilter("ALL");
+                                    setAiChecklistSearch(seed.findingCode);
+                                    setIsAuditSectionTab("CHECKLIST");
+                                  }}
+                                >
+                                  Verify Controls
                                 </button>
                               </div>
                             </div>
@@ -4040,8 +4620,8 @@ export default function InternalAuditWorkspace({
                     })}
                     {aiAuditLiveFindings.length === 0 && (
                       <tr>
-                        <td colSpan={7} className="muted" style={{ textAlign: "center", padding: 24 }}>
-                          No IS Audit findings match the current filter.
+                        <td colSpan={6} className="muted" style={{ textAlign: "center", padding: 24 }}>
+                          No compliance mapping entries match the active filters.
                         </td>
                       </tr>
                     )}
