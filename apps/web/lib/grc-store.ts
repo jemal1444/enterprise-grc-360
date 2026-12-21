@@ -168,6 +168,7 @@ export interface FindingRecord {
   iso_42001_clauses?: string[];
   nbe_requirements?: string[];
   iso_27001_refs?: string[];
+  linked_control_refs?: string[];
   threat?: string | null;
   vulnerability?: string | null;
   impact?: string | null;
@@ -1189,6 +1190,7 @@ function createInitialStore(): GrcStore {
         iso_42001_clauses: item.iso42001Clauses,
         nbe_requirements: item.nbeRequirements,
         iso_27001_refs: item.iso27001Refs,
+        linked_control_refs: item.linkedControlRefs,
         threat: item.threat,
         vulnerability: item.vulnerability,
         impact: item.impact,
@@ -1714,6 +1716,7 @@ export function getStore(): GrcStore {
           iso_42001_clauses: seed.iso42001Clauses,
           nbe_requirements: seed.nbeRequirements,
           iso_27001_refs: seed.iso27001Refs,
+          linked_control_refs: seed.linkedControlRefs,
           threat: seed.threat,
           vulnerability: seed.vulnerability,
           impact: seed.impact,
@@ -1734,6 +1737,9 @@ export function getStore(): GrcStore {
         }
         if (!existing.iso_27001_refs || existing.iso_27001_refs.length === 0) {
           existing.iso_27001_refs = seed.iso27001Refs;
+        }
+        if (!existing.linked_control_refs || existing.linked_control_refs.length === 0) {
+          existing.linked_control_refs = seed.linkedControlRefs;
         }
         if (!existing.criteria || !existing.criteria.includes("NBE Standards:")) {
           existing.criteria = combinedCriteria;

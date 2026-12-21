@@ -1258,3 +1258,24 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
 .ia-fnd-tvi-item.impact{background:#f5f8fd;border-color:#d4e1f2}
 .ia-fnd-tvi-item.impact small{color:#1f436d}
 
+.ia-gen-verbatim-pre{margin:0;padding:14px 16px;border:1px solid #dce5f0;border-radius:8px;background:#f8fafd;color:#1e293b;font-family:'Segoe UI',Arial,sans-serif;font-size:10px;line-height:1.62;white-space:pre-wrap;word-break:break-word;max-height:420px;overflow-y:auto}
+
+.ia-comp-card{transition:border-color .22s ease,background-color .22s ease,box-shadow .22s ease}
+.ia-mapping-modal{max-width:960px;width:95vw;max-height:90vh;overflow-y:auto}
+.ia-map-modal-target{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 12px;border:1px solid #dce5f0;border-radius:8px;background:#f8fafd;margin-bottom:12px}
+.ia-map-modal-target label{flex:1;min-width:260px;margin:0}
+.ia-map-modal-stats{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ia-map-modal-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ia-map-modal-pane{border:1px solid #e2e8f0;border-radius:8px;background:#fafbfd;padding:11px 12px;display:flex;flex-direction:column;gap:8px}
+.ia-map-pane-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ia-map-pane-head b{font-size:11px;color:#182e4b}
+.ia-map-pane-head small{font-size:9px;color:#64748b}
+.ia-map-pill-grid{display:flex;flex-wrap:wrap;gap:6px;max-height:210px;overflow-y:auto;padding:2px}
+.ia-map-ctl-strip{display:flex;flex-wrap:wrap;gap:6px}
+.ia-map-select-pill{padding:4px 9px;border-radius:6px;border:1px solid #d5dfec;background:#fff;color:#334155;font-size:9px;font-weight:700;cursor:pointer;text-align:left;transition:background .15s,border-color .15s,color .15s,transform .12s}
+.ia-map-select-pill:hover{transform:translateY(-1px);border-color:#94b0d1}
+.ia-map-select-pill.iso.active{background:#182e4b;border-color:#182e4b;color:#fff}
+.ia-map-select-pill.nbe.active{background:#0f766e;border-color:#0f766e;color:#fff}
+.ia-map-select-pill.ctl.active{background:#d97706;border-color:#d97706;color:#fff}
+@media(max-width:780px){.ia-map-modal-cols{grid-template-columns:1fr}}
+

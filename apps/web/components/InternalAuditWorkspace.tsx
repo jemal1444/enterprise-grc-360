@@ -75,6 +75,40 @@ const REPORT_CARD_MOTION = (idx: number) => ({
   },
 });
 
+const ISO_42001_CLAUSE_CATALOG = Array.from(
+  new Set([
+    ...AI_IS_AUDIT_FINDINGS.flatMap((f) => f.iso42001Clauses),
+    "Clause 4.1 (Organizational Context)",
+    "Clause 5.2 (AI Policy)",
+    "Clause 5.3 (Roles & Authorities)",
+    "Clause 6.1.2 (AI Risk Assessment)",
+    "Clause 6.1.3 (AI Risk Treatment)",
+    "Clause 6.2 (AI Objectives & Planning)",
+    "Clause 7.2 (Competence)",
+    "Clause 7.3 (Awareness)",
+    "Clause 7.5 (Documented Information)",
+    "Clause 8.1 (Operational Planning & Control)",
+    "Clause 8.2 (AI Risk Assessment Execution)",
+    "Clause 8.3 (AI Risk Treatment Execution)",
+    "Annex A.2.2 (AI Policy)",
+    "Annex A.3.2 (AI Roles & Responsibilities)",
+    "Annex A.4.2 (Resource Documentation)",
+    "Annex A.4.4 (Tooling Resources)",
+    "Annex A.5 (Impact & Ethical Principles)",
+    "Annex A.7 (Data for AI Systems)",
+    "Annex A.9 (Use of AI Systems)",
+    "Annex A.10 (Third-Party & Customer Relationships)",
+  ])
+);
+
+const NBE_STANDARD_CATALOG = Array.from(
+  new Set([
+    ...AI_IS_AUDIT_FINDINGS.flatMap((f) => f.nbeRequirements),
+    "NBE/RISK/2024 Art. 14 (Access & Privileged Control)",
+    "NBE/BCM/2023 Sec. 6 (Business Continuity & Resilience)",
+  ])
+);
+
 export type InternalAuditView =
   | "Audit Dashboard"
   | "Audit Plan & Universe"
@@ -228,6 +262,7 @@ interface FindingItem {
   iso_42001_clauses?: string[];
   nbe_requirements?: string[];
   iso_27001_refs?: string[];
+  linked_control_refs?: string[];
   threat?: string | null;
   vulnerability?: string | null;
   impact?: string | null;
@@ -403,6 +438,18 @@ export default function InternalAuditWorkspace({
     "ALL" | "FAIL" | "PASS" | "N/A" | "PENDING"
   >("ALL");
   const [aiChecklistSearch, setAiChecklistSearch] = useState("");
+
+  // Control Mapping Action Modal state
+  const [mappingModalOpen, setMappingModalOpen] = useState(false);
+  const [mappingFindingId, setMappingFindingId] = useState<number | null>(null);
+  const [mappingFindingCode, setMappingFindingCode] = useState<string>("FND-2026-AI-01");
+  const [mappingIsoClauses, setMappingIsoClauses] = useState<string[]>([]);
+  const [mappingNbeReqs, setMappingNbeReqs] = useState<string[]>([]);
+  const [mappingControlRefs, setMappingControlRefs] = useState<string[]>([]);
+  const [mappingCriteriaDraft, setMappingCriteriaDraft] = useState("");
+  const [mappingCustomIso, setMappingCustomIso] = useState("");
+  const [mappingCustomNbe, setMappingCustomNbe] = useState("");
+  const [mappingSaving, setMappingSaving] = useState(false);
 
   // Interactive AI IS Audit report generator state
   const [reportClassification, setReportClassification] = useState<
@@ -615,10 +662,31 @@ export default function InternalAuditWorkspace({
   const aiAuditLiveFindings = useMemo(() => {
     const byCode = new Map(findings.map((f) => [f.finding_code, f]));
     const q = isAuditSearch.trim().toLowerCase();
-    return AI_IS_AUDIT_FINDINGS.map((seed) => ({
-      seed,
-      live: byCode.get(seed.findingCode) || null,
-    })).filter(({ seed, live }) => {
+    return AI_IS_AUDIT_FINDINGS.map((seed) => {
+      const live = byCode.get(seed.findingCode) || null;
+      const iso42001Clauses = live?.iso_42001_clauses?.length
+        ? live.iso_42001_clauses
+        : seed.iso42001Clauses;
+      const nbeRequirements = live?.nbe_requirements?.length
+        ? live.nbe_requirements
+        : seed.nbeRequirements;
+      const iso27001Refs = live?.iso_27001_refs?.length
+        ? live.iso_27001_refs
+        : seed.iso27001Refs;
+      const linkedControlRefs = live?.linked_control_refs?.length
+        ? live.linked_control_refs
+        : seed.linkedControlRefs;
+      return {
+        seed: {
+          ...seed,
+          iso42001Clauses,
+          nbeRequirements,
+          iso27001Refs,
+          linkedControlRefs,
+        },
+        live,
+      };
+    }).filter(({ seed, live }) => {
       const level = (live?.severity || seed.severity).toUpperCase();
       if (isAuditFindingRiskFilter !== "ALL" && level !== isAuditFindingRiskFilter) {
         return false;
@@ -630,13 +698,15 @@ export default function InternalAuditWorkspace({
         return false;
       }
       if (!q) return true;
-      const hay = `${seed.findingCode} ${seed.scopeAreaCode} ${seed.findingStatement} ${seed.criteria} ${seed.iso42001Clauses.join(
+      const hay = `${seed.findingCode} ${seed.scopeAreaCode} ${seed.findingStatement} ${
+        live?.criteria || seed.criteria
+      } ${seed.iso42001Clauses.join(" ")} ${seed.nbeRequirements.join(
         " "
-      )} ${seed.nbeRequirements.join(" ")} ${seed.iso27001Refs.join(
-        " "
-      )} ${seed.linkedControlRefs.join(" ")} ${seed.threat} ${seed.vulnerability} ${
-        seed.impact
-      } ${seed.recommendation} ${seed.owner}`.toLowerCase();
+      )} ${seed.iso27001Refs.join(" ")} ${seed.linkedControlRefs.join(" ")} ${
+        seed.threat
+      } ${seed.vulnerability} ${seed.impact} ${seed.recommendation} ${
+        live?.owner || seed.owner
+      }`.toLowerCase();
       return hay.includes(q);
     });
   }, [findings, isAuditFindingRiskFilter, isAuditMappingCategoryFilter, isAuditSearch]);
@@ -682,10 +752,31 @@ export default function InternalAuditWorkspace({
 
   const reportFilteredFindings = useMemo(() => {
     const byCode = new Map(findings.map((f) => [f.finding_code, f]));
-    return AI_IS_AUDIT_FINDINGS.map((seed) => ({
-      seed,
-      live: byCode.get(seed.findingCode) || null,
-    })).filter(({ seed, live }) => {
+    return AI_IS_AUDIT_FINDINGS.map((seed) => {
+      const live = byCode.get(seed.findingCode) || null;
+      return {
+        seed: {
+          ...seed,
+          iso42001Clauses:
+            live?.iso_42001_clauses && live.iso_42001_clauses.length > 0
+              ? live.iso_42001_clauses
+              : seed.iso42001Clauses,
+          nbeRequirements:
+            live?.nbe_requirements && live.nbe_requirements.length > 0
+              ? live.nbe_requirements
+              : seed.nbeRequirements,
+          iso27001Refs:
+            live?.iso_27001_refs && live.iso_27001_refs.length > 0
+              ? live.iso_27001_refs
+              : seed.iso27001Refs,
+          linkedControlRefs:
+            live?.linked_control_refs && live.linked_control_refs.length > 0
+              ? live.linked_control_refs
+              : seed.linkedControlRefs,
+        },
+        live,
+      };
+    }).filter(({ seed, live }) => {
       const level = (live?.severity || seed.severity).toUpperCase();
       const status = (live?.status || "OPEN").toUpperCase();
       if (reportFindingFilter === "HIGH") return level === "HIGH" || level === "CRITICAL";
@@ -1223,12 +1314,24 @@ export default function InternalAuditWorkspace({
         findingCode: seed.findingCode,
         title: live?.title || seed.title,
         findingStatement: seed.findingStatement,
-        criteria: seed.criteria,
+        criteria: live?.criteria || seed.criteria,
         scopeAreaCode: seed.scopeAreaCode,
-        iso42001Clauses: seed.iso42001Clauses,
-        nbeRequirements: seed.nbeRequirements,
-        iso27001Refs: seed.iso27001Refs,
-        linkedControlRefs: seed.linkedControlRefs,
+        iso42001Clauses:
+          live?.iso_42001_clauses && live.iso_42001_clauses.length > 0
+            ? live.iso_42001_clauses
+            : seed.iso42001Clauses,
+        nbeRequirements:
+          live?.nbe_requirements && live.nbe_requirements.length > 0
+            ? live.nbe_requirements
+            : seed.nbeRequirements,
+        iso27001Refs:
+          live?.iso_27001_refs && live.iso_27001_refs.length > 0
+            ? live.iso_27001_refs
+            : seed.iso27001Refs,
+        linkedControlRefs:
+          live?.linked_control_refs && live.linked_control_refs.length > 0
+            ? live.linked_control_refs
+            : seed.linkedControlRefs,
         threat: seed.threat,
         vulnerability: seed.vulnerability,
         impact: seed.impact,
@@ -1258,6 +1361,79 @@ export default function InternalAuditWorkspace({
       }),
       checklistStats: aiChecklistStats,
     };
+  }
+
+  function buildAiAuditReportPlainText(): string {
+    const lines: string[] = [
+      `${AI_IS_AUDIT_DOSSIER.title.toUpperCase()} (${AI_IS_AUDIT_DOSSIER.assessmentCode})`,
+      `${AI_IS_AUDIT_DOSSIER.subtitle}`,
+      `Audit Team: ${reportPreparedBy || AI_IS_AUDIT_DOSSIER.auditTeam}`,
+      `Distribution: ${reportAudience || "Executive Management & Board Audit Committee"}`,
+      `Assessment Period: ${AI_IS_AUDIT_DOSSIER.assessmentPeriod} (Conducted November 2026)`,
+      `Methodology: ${AI_IS_AUDIT_DOSSIER.methodology}`,
+      `Auditee Units: ${AI_IS_AUDIT_DOSSIER.auditeeUnits}`,
+      `Criteria & Standards: ${AI_IS_AUDIT_DOSSIER.standards.join(" | ")}`,
+      "",
+      "=== EXECUTIVE SUMMARY – PRELIMINARY IS AUDIT REPORT ===",
+      ...AI_IS_AUDIT_DOSSIER.executiveSummaryIntro,
+      "",
+      "Key Preliminary Assessment Gaps Identified:",
+      ...AI_IS_AUDIT_DOSSIER.executiveKeyGaps.map((g, i) => `${i + 1}. ${g}`),
+      "",
+      AI_IS_AUDIT_DOSSIER.acknowledgement,
+      "",
+      "=== I. INTRODUCTION ===",
+      ...AI_IS_AUDIT_DOSSIER.introduction,
+      "",
+      "=== II. OBJECTIVE OF THE IS AUDIT ASSESSMENT ===",
+      AI_IS_AUDIT_DOSSIER.objectiveIntro,
+      "",
+      ...AI_IS_AUDIT_DOSSIER.objectives.map((o, i) => `${i + 1}. ${o}`),
+      "",
+      "=== III. SCOPE OF THE ASSESSMENT ===",
+      AI_IS_AUDIT_DOSSIER.scopeIntro,
+      "",
+      ...AI_IS_AUDIT_DOSSIER.scopeAreas.map((a) => `- ${a.code} (${a.title}): ${a.description}`),
+      "",
+      "=== IV. PRELIMINARY AUDIT FINDINGS, CRITERIA, THREAT, VULNERABILITY, IMPACT & RECOMMENDATIONS ===",
+      ...reportFilteredFindings.map(({ seed, live }) => {
+        const sev = (live?.severity || seed.severity).toUpperCase();
+        return [
+          `Finding ${seed.no} (${seed.findingCode}) [${sev} RISK]: ${seed.findingStatement}`,
+          `  - Criteria (ISO/IEC 42001): ${seed.criteria}`,
+          `  - NBE Standards: ${seed.nbeRequirements.join("; ")}`,
+          `  - Threat: ${seed.threat}`,
+          `  - Vulnerability: ${seed.vulnerability}`,
+          `  - Root Cause: ${live?.root_cause || seed.rootCause}`,
+          `  - Impact: ${seed.impact}`,
+          `  - Recommendation: ${live?.recommendation || seed.recommendation}`,
+          `  - Management Response: ${live?.management_response || seed.managementResponse}`,
+          `  - CAPA Action Plan: ${live?.action_plan || seed.actionPlan} (Owner: ${live?.owner || seed.owner}, Due: ${live?.due_date || seed.dueDate})`,
+        ].join("\n");
+      }),
+      "",
+      "=== V. AI CONTROL COMPLIANCE CHECKLIST SUMMARY ===",
+      ...AI_IS_AUDIT_CHECKLIST_ITEMS.map((item) => {
+        const liveCtl = aiControlStatusByRef.get(item.itemRef);
+        return `${item.itemRef} [${liveCtl?.result || item.result}]: ${item.question}\n  Observation: ${liveCtl?.comment || item.auditorComment}`;
+      }),
+    ];
+    return lines.join("\n");
+  }
+
+  async function copyAiAuditReportText() {
+    const text = buildAiAuditReportPlainText();
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify("Complete AI IS Audit Assessment Control report text copied to clipboard");
+    } catch {
+      triggerBlobDownload(
+        text,
+        `${AI_IS_AUDIT_DOSSIER.assessmentCode}-complete-report-text.txt`,
+        "text/plain;charset=utf-8"
+      );
+      onNotify("Complete AI IS Audit Assessment Control report text downloaded");
+    }
   }
 
   function handleExportAiAuditPdf(useAllFindings = false) {
@@ -1681,6 +1857,130 @@ export default function InternalAuditWorkspace({
     setReopenReasonDraft(f.reopen_reason || "");
   }
 
+  function loadMappingDraftForFinding(targetCodeOrFinding: string | FindingItem) {
+    const targetFinding =
+      typeof targetCodeOrFinding === "string"
+        ? findings.find((f) => f.finding_code === targetCodeOrFinding) || null
+        : targetCodeOrFinding;
+    const code =
+      typeof targetCodeOrFinding === "string"
+        ? targetCodeOrFinding
+        : targetCodeOrFinding.finding_code;
+    const seed = aiSeedByCode.get(code);
+    setMappingFindingId(targetFinding?.id ?? null);
+    setMappingFindingCode(code);
+    setMappingIsoClauses(
+      targetFinding?.iso_42001_clauses?.length
+        ? [...targetFinding.iso_42001_clauses]
+        : seed
+        ? [...seed.iso42001Clauses]
+        : []
+    );
+    setMappingNbeReqs(
+      targetFinding?.nbe_requirements?.length
+        ? [...targetFinding.nbe_requirements]
+        : seed
+        ? [...seed.nbeRequirements]
+        : []
+    );
+    setMappingControlRefs(
+      targetFinding?.linked_control_refs?.length
+        ? [...targetFinding.linked_control_refs]
+        : seed
+        ? [...seed.linkedControlRefs]
+        : []
+    );
+    setMappingCriteriaDraft(
+      targetFinding?.criteria ||
+        (seed
+          ? `${seed.criteria} | NBE Standards: ${seed.nbeRequirements.join("; ")}`
+          : "")
+    );
+    setMappingCustomIso("");
+    setMappingCustomNbe("");
+  }
+
+  function openControlMappingModal(targetCodeOrFinding?: string | FindingItem) {
+    const defaultTarget =
+      targetCodeOrFinding ||
+      findings.find((f) => f.finding_code.startsWith("FND-2026-AI-")) ||
+      findings[0] ||
+      "FND-2026-AI-01";
+    loadMappingDraftForFinding(defaultTarget);
+    setMappingModalOpen(true);
+  }
+
+  function toggleMappedValue(
+    setter: React.Dispatch<React.SetStateAction<string[]>>,
+    value: string
+  ) {
+    setter((prev) =>
+      prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]
+    );
+  }
+
+  function addCustomMappingValue(
+    raw: string,
+    clearInput: () => void,
+    setter: React.Dispatch<React.SetStateAction<string[]>>
+  ) {
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    setter((prev) => (prev.includes(trimmed) ? prev : [...prev, trimmed]));
+    clearInput();
+  }
+
+  function syncMappingCriteriaFromClauses() {
+    const parts: string[] = [];
+    if (mappingIsoClauses.length > 0) {
+      parts.push(`ISO/IEC 42001:2023 (${mappingIsoClauses.join("; ")})`);
+    }
+    if (mappingNbeReqs.length > 0) {
+      parts.push(`NBE Standards: ${mappingNbeReqs.join("; ")}`);
+    }
+    setMappingCriteriaDraft(parts.join(" | "));
+  }
+
+  async function saveControlMapping(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot modify control mappings.");
+      return;
+    }
+    const targetFinding =
+      (mappingFindingId !== null
+        ? findings.find((f) => f.id === mappingFindingId)
+        : null) || findings.find((f) => f.finding_code === mappingFindingCode);
+    if (!targetFinding) {
+      onNotify("Finding record is not yet loaded; refresh and try again.");
+      return;
+    }
+    setMappingSaving(true);
+    try {
+      const res = await fetch(`${apiBase}/findings/${targetFinding.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          iso42001Clauses: mappingIsoClauses,
+          nbeRequirements: mappingNbeReqs,
+          linkedControlRefs: mappingControlRefs,
+          criteria: mappingCriteriaDraft,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to save control mapping");
+      setMappingModalOpen(false);
+      onNotify(
+        `Linked ${targetFinding.finding_code} to ${mappingIsoClauses.length} ISO/IEC 42001 and ${mappingNbeReqs.length} NBE clauses`
+      );
+      await loadAll();
+      onRefreshParent();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setMappingSaving(false);
+    }
+  }
+
   function renderAiComplianceChecklist() {
     const items = aiAuditChecklist?.items || [];
     const passPct = (aiChecklistStats.pass / aiChecklistStats.total) * 100;
@@ -1877,12 +2177,12 @@ export default function InternalAuditWorkspace({
                     <motion.article
                       key={item.id}
                       layout="position"
-                      initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                      initial={{ opacity: 0, y: 12, scale: 0.955 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -8, scale: 0.95 }}
-                      whileHover={{ scale: 1.004 }}
+                      exit={{ opacity: 0, y: -10, scale: 0.95 }}
+                      whileHover={{ scale: 1.005, y: -1 }}
                       transition={{
-                        duration: 0.24,
+                        duration: 0.25,
                         delay: Math.min(idx * 0.025, 0.24),
                         ease: [0.16, 1, 0.3, 1],
                         layout: { duration: 0.22, ease: [0.16, 1, 0.3, 1] },
@@ -1896,10 +2196,10 @@ export default function InternalAuditWorkspace({
                             <AnimatePresence mode="wait" initial={false}>
                               <motion.span
                                 key={item.result}
-                                initial={{ opacity: 0, scale: 0.72, y: -2 }}
+                                initial={{ opacity: 0, scale: 0.65, y: -3 }}
                                 animate={{ opacity: 1, scale: 1, y: 0 }}
-                                exit={{ opacity: 0, scale: 0.72, y: 2 }}
-                                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                                exit={{ opacity: 0, scale: 0.65, y: 3 }}
+                                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                                 className={`ia-comp-status-pill ${statusSlug}`}
                               >
                                 {item.result}
@@ -2229,6 +2529,9 @@ export default function InternalAuditWorkspace({
             </button>
             <button type="button" className="secondary" onClick={downloadAiAuditReportMarkdown}>
               <Download size={14} /> Export Markdown
+            </button>
+            <button type="button" className="secondary" onClick={copyAiAuditReportText}>
+              <FileText size={14} /> Copy Complete Report Text
             </button>
             <button type="button" className="secondary" onClick={onOpenReport}>
               <FileText size={14} /> Assurance Modal
@@ -2677,7 +2980,7 @@ export default function InternalAuditWorkspace({
                     <tr>
                       <th>NO. &amp; CODE</th>
                       <th>FINDING STATEMENT</th>
-                      <th>CRITERIA (ISO/IEC 42001:2023)</th>
+                      <th>CRITERIA (ISO/IEC 42001 &amp; NBE)</th>
                       <th>THREAT</th>
                       <th>VULNERABILITY</th>
                       <th>IMPACT</th>
@@ -2701,7 +3004,16 @@ export default function InternalAuditWorkspace({
                           <td>
                             <b>{seed.findingStatement}</b>
                           </td>
-                          <td>{seed.criteria}</td>
+                          <td>
+                            <div>{seed.criteria}</div>
+                            <div className="ia-fnd-std-pills" style={{ marginTop: 5 }}>
+                              {seed.nbeRequirements.map((nbe) => (
+                                <span key={nbe} className="ia-fnd-std-pill nbe">
+                                  {nbe}
+                                </span>
+                              ))}
+                            </div>
+                          </td>
                           <td>{seed.threat}</td>
                           <td>
                             <div>{seed.vulnerability}</div>
@@ -2922,6 +3234,19 @@ export default function InternalAuditWorkspace({
               <b>{reportAudience || "Executive Management & Board Audit Committee"}</b>
               <div className="ia-print-signoff-line">Endorsement &amp; Date: ___________________</div>
             </div>
+          </section>
+
+          <section className="ia-gen-section ia-gen-verbatim-section">
+            <div className="ia-gen-sec-title" style={{ justifyContent: "space-between", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span className="ia-code">FULL TEXT</span>
+                <h4>Complete AI Usage, Awareness &amp; Readiness IS Audit Assessment Control Text</h4>
+              </div>
+              <button type="button" className="mini-btn no-print" onClick={copyAiAuditReportText}>
+                <FileText size={12} /> Copy Full Report Text
+              </button>
+            </div>
+            <pre className="ia-gen-verbatim-pre">{buildAiAuditReportPlainText()}</pre>
           </section>
 
           <footer className="ia-gen-doc-foot">
@@ -3679,9 +4004,16 @@ export default function InternalAuditWorkspace({
               <button
                 type="button"
                 className="secondary"
+                onClick={() => openControlMappingModal()}
+              >
+                <Link2 size={15} /> Control Mapping Modal
+              </button>
+              <button
+                type="button"
+                className="secondary"
                 onClick={() => setIsAuditSectionTab("MAPPING")}
               >
-                <Link2 size={15} /> ISO 42001 &amp; NBE Mapping
+                <Scale size={15} /> ISO 42001 &amp; NBE Mapping
               </button>
               <button
                 type="button"
@@ -4438,16 +4770,25 @@ export default function InternalAuditWorkspace({
                                       Scope <b>{seed.scopeAreaCode}</b> · Controls{" "}
                                       <b>{seed.linkedControlRefs.join(", ")}</b>
                                     </span>
-                                    <button
-                                      type="button"
-                                      className="ia-link-btn no-print"
-                                      onClick={() => {
-                                        setIsAuditSearch(seed.findingCode);
-                                        setIsAuditFindingsViewMode("COMPLIANCE_MAPPING");
-                                      }}
-                                    >
-                                      Mapping View <ChevronRight size={12} />
-                                    </button>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                      <button
+                                        type="button"
+                                        className="mini-btn no-print"
+                                        onClick={() => openControlMappingModal(seed.findingCode)}
+                                      >
+                                        <Link2 size={11} /> Map Clauses
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="ia-link-btn no-print"
+                                        onClick={() => {
+                                          setIsAuditSearch(seed.findingCode);
+                                          setIsAuditFindingsViewMode("COMPLIANCE_MAPPING");
+                                        }}
+                                      >
+                                        Mapping View <ChevronRight size={12} />
+                                      </button>
+                                    </div>
                                   </div>
                                 </div>
                               </div>
@@ -4658,6 +4999,13 @@ export default function InternalAuditWorkspace({
                                     <button
                                       type="button"
                                       className="mini-btn"
+                                      onClick={() => openControlMappingModal(seed.findingCode)}
+                                    >
+                                      <Link2 size={11} /> Map Clauses
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="mini-btn"
                                       onClick={() => {
                                         setIsAuditSearch(seed.findingCode);
                                         setIsAuditFindingsViewMode("TABLE");
@@ -4746,6 +5094,13 @@ export default function InternalAuditWorkspace({
                       </button>
                     ))}
                   </div>
+                  <button
+                    type="button"
+                    className="primary ia-navy-btn"
+                    onClick={() => openControlMappingModal()}
+                  >
+                    <Link2 size={14} /> Map Clauses Modal
+                  </button>
                   <button
                     type="button"
                     className="secondary"
@@ -4927,6 +5282,13 @@ export default function InternalAuditWorkspace({
                                 <button
                                   type="button"
                                   className="mini-btn"
+                                  onClick={() => openControlMappingModal(seed.findingCode)}
+                                >
+                                  <Link2 size={11} /> Map Clauses
+                                </button>
+                                <button
+                                  type="button"
+                                  className="mini-btn"
                                   onClick={() => {
                                     setIsAuditSearch(seed.findingCode);
                                     setIsAuditFindingsViewMode("TABLE");
@@ -5086,7 +5448,13 @@ export default function InternalAuditWorkspace({
 
       {view === "AI Compliance Checklist" && (
         <MotionConfig reducedMotion="user">
-        <div className="ia-is-dossier">
+        <motion.div
+          key="ai-compliance-checklist-view"
+          initial={{ opacity: 0, y: 8, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.24, ease: REPORT_EASE }}
+          className="ia-is-dossier"
+        >
           <motion.div {...REPORT_HEADER_MOTION} className="ia-header-bar no-print">
             <div>
               <div className="eyebrow">
@@ -5100,6 +5468,13 @@ export default function InternalAuditWorkspace({
               </p>
             </div>
             <div className="ia-header-actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => openControlMappingModal()}
+              >
+                <Link2 size={15} /> Map Findings to Clauses
+              </button>
               <button
                 type="button"
                 className="secondary"
@@ -5120,7 +5495,7 @@ export default function InternalAuditWorkspace({
           </motion.div>
 
           {renderAiComplianceChecklist()}
-        </div>
+        </motion.div>
         </MotionConfig>
       )}
 
@@ -5793,13 +6168,22 @@ export default function InternalAuditWorkspace({
                         </span>
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="mini-btn"
-                          onClick={() => openFindingDetail(f)}
-                        >
-                          Manage &amp; Verify
-                        </button>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => openFindingDetail(f)}
+                          >
+                            Manage &amp; Verify
+                          </button>
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            onClick={() => openControlMappingModal(f)}
+                          >
+                            <Link2 size={11} /> Map Clauses
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -5819,13 +6203,22 @@ export default function InternalAuditWorkspace({
                     CAPA management response, overdue escalation, and independent closure verification
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="mini-btn"
-                  onClick={() => setSelectedFindingId(null)}
-                >
-                  Close panel
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => openControlMappingModal(selectedFinding)}
+                  >
+                    <Link2 size={12} /> Map ISO 42001 &amp; NBE Clauses
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => setSelectedFindingId(null)}
+                  >
+                    Close panel
+                  </button>
+                </div>
               </div>
               {(() => {
                 const aiSeed = aiSeedByCode.get(selectedFinding.finding_code);
@@ -6105,6 +6498,242 @@ export default function InternalAuditWorkspace({
           </form>
         </div>
       )}
+
+      <MotionConfig reducedMotion="user">
+        <AnimatePresence>
+          {mappingModalOpen && (
+            <motion.div
+              className="overlay"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+            >
+              <motion.form
+                className="modal ia-wide-modal ia-mapping-modal"
+                onSubmit={saveControlMapping}
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 10 }}
+                transition={{ duration: 0.22, ease: REPORT_EASE }}
+              >
+                <div className="modal-top">
+                  <div>
+                    <div className="eyebrow">CONTROL &amp; REGULATORY TRACEABILITY ACTION</div>
+                    <h2>Link IS Audit Finding to ISO/IEC 42001 &amp; NBE Clauses</h2>
+                    <p>
+                      Map preliminary AI audit findings directly to ISO/IEC 42001:2023 clauses, NBE
+                      regulatory standards, and AI control checklist items.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="iconbtn"
+                    onClick={() => setMappingModalOpen(false)}
+                  >
+                    ×
+                  </button>
+                </div>
+
+                <div className="ia-map-modal-target">
+                  <label>
+                    Target Audit Finding
+                    <select
+                      value={mappingFindingCode}
+                      onChange={(e) => loadMappingDraftForFinding(e.target.value)}
+                    >
+                      {(findings.length > 0
+                        ? findings
+                        : AI_IS_AUDIT_FINDINGS.map((s, i) => ({
+                            id: 100 + i,
+                            finding_code: s.findingCode,
+                            title: s.title,
+                            severity: s.severity,
+                          }))
+                      ).map((f) => (
+                        <option key={f.finding_code} value={f.finding_code}>
+                          {f.finding_code} [{f.severity}] · {f.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="ia-map-modal-stats">
+                    <span className="ia-fnd-std-pill iso">
+                      {mappingIsoClauses.length} ISO/IEC 42001 Clauses
+                    </span>
+                    <span className="ia-fnd-std-pill nbe">
+                      {mappingNbeReqs.length} NBE Standards
+                    </span>
+                    <span className="ia-comp-scope-tag">
+                      {mappingControlRefs.length} Linked Controls
+                    </span>
+                  </div>
+                </div>
+
+                <div className="ia-map-modal-cols">
+                  <div className="ia-map-modal-pane">
+                    <div className="ia-map-pane-head">
+                      <b>ISO/IEC 42001:2023 Clauses &amp; Annex A</b>
+                      <small>Click to toggle linkage</small>
+                    </div>
+                    <div className="ia-map-pill-grid">
+                      {Array.from(
+                        new Set([...ISO_42001_CLAUSE_CATALOG, ...mappingIsoClauses])
+                      ).map((clause) => {
+                        const active = mappingIsoClauses.includes(clause);
+                        return (
+                          <button
+                            key={clause}
+                            type="button"
+                            className={`ia-map-select-pill iso ${active ? "active" : ""}`}
+                            onClick={() => toggleMappedValue(setMappingIsoClauses, clause)}
+                          >
+                            <span>{clause}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="ia-comment-row" style={{ marginTop: 8 }}>
+                      <input
+                        placeholder="Add custom ISO/IEC 42001 clause..."
+                        value={mappingCustomIso}
+                        onChange={(e) => setMappingCustomIso(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() =>
+                          addCustomMappingValue(
+                            mappingCustomIso,
+                            () => setMappingCustomIso(""),
+                            setMappingIsoClauses
+                          )
+                        }
+                      >
+                        Add ISO
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="ia-map-modal-pane">
+                    <div className="ia-map-pane-head">
+                      <b>NBE Regulatory Standards &amp; Directives</b>
+                      <small>Click to toggle linkage</small>
+                    </div>
+                    <div className="ia-map-pill-grid">
+                      {Array.from(new Set([...NBE_STANDARD_CATALOG, ...mappingNbeReqs])).map(
+                        (nbe) => {
+                          const active = mappingNbeReqs.includes(nbe);
+                          return (
+                            <button
+                              key={nbe}
+                              type="button"
+                              className={`ia-map-select-pill nbe ${active ? "active" : ""}`}
+                              onClick={() => toggleMappedValue(setMappingNbeReqs, nbe)}
+                            >
+                              <span>{nbe}</span>
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+                    <div className="ia-comment-row" style={{ marginTop: 8 }}>
+                      <input
+                        placeholder="Add custom NBE directive or clause..."
+                        value={mappingCustomNbe}
+                        onChange={(e) => setMappingCustomNbe(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() =>
+                          addCustomMappingValue(
+                            mappingCustomNbe,
+                            () => setMappingCustomNbe(""),
+                            setMappingNbeReqs
+                          )
+                        }
+                      >
+                        Add NBE
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="ia-map-modal-pane" style={{ marginTop: 10 }}>
+                  <div className="ia-map-pane-head">
+                    <b>Linked AI Checklist Controls (AI-CTL-01 – AI-CTL-13)</b>
+                    <small>Connect finding directly to compliance checklist controls</small>
+                  </div>
+                  <div className="ia-map-ctl-strip">
+                    {AI_IS_AUDIT_CHECKLIST_ITEMS.map((ctl) => {
+                      const active = mappingControlRefs.includes(ctl.itemRef);
+                      const meta = AI_CONTROL_META[ctl.itemRef];
+                      return (
+                        <button
+                          key={ctl.itemRef}
+                          type="button"
+                          className={`ia-map-select-pill ctl ${active ? "active" : ""}`}
+                          title={meta ? `${ctl.itemRef} · ${meta.scopeLabel}` : ctl.itemRef}
+                          onClick={() => toggleMappedValue(setMappingControlRefs, ctl.itemRef)}
+                        >
+                          {ctl.itemRef}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div style={{ marginTop: 10 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      marginBottom: 4,
+                    }}
+                  >
+                    <label className="ia-field-lbl" style={{ margin: 0 }}>
+                      Audit Criteria Statement (ISO/IEC 42001 &amp; NBE Summary)
+                    </label>
+                    <button
+                      type="button"
+                      className="mini-btn"
+                      onClick={syncMappingCriteriaFromClauses}
+                    >
+                      <RefreshCw size={11} /> Sync Criteria From Selected Clauses
+                    </button>
+                  </div>
+                  <textarea
+                    rows={2}
+                    value={mappingCriteriaDraft}
+                    onChange={(e) => setMappingCriteriaDraft(e.target.value)}
+                    placeholder="Combined ISO/IEC 42001 and NBE criteria text..."
+                  />
+                </div>
+
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setMappingModalOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="primary ia-navy-btn"
+                    disabled={mappingSaving || !canEdit}
+                  >
+                    <Link2 size={14} /> {mappingSaving ? "Saving..." : "Save Clause Mapping"}
+                  </button>
+                </div>
+              </motion.form>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </MotionConfig>
     </div>
   );
 }

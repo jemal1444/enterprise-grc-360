@@ -27,6 +27,27 @@ export async function PATCH(
   if (typeof body?.actionPlan === "string") finding.action_plan = body.actionPlan;
   if (typeof body?.escalated === "boolean") finding.escalated = body.escalated;
   if (typeof body?.reopenReason === "string") finding.reopen_reason = body.reopenReason;
+  if (typeof body?.criteria === "string") finding.criteria = body.criteria.trim() || null;
+  if (Array.isArray(body?.iso42001Clauses)) {
+    finding.iso_42001_clauses = body.iso42001Clauses
+      .map((x: unknown) => String(x).trim())
+      .filter(Boolean);
+  }
+  if (Array.isArray(body?.nbeRequirements)) {
+    finding.nbe_requirements = body.nbeRequirements
+      .map((x: unknown) => String(x).trim())
+      .filter(Boolean);
+  }
+  if (Array.isArray(body?.iso27001Refs)) {
+    finding.iso_27001_refs = body.iso27001Refs
+      .map((x: unknown) => String(x).trim())
+      .filter(Boolean);
+  }
+  if (Array.isArray(body?.linkedControlRefs)) {
+    finding.linked_control_refs = body.linkedControlRefs
+      .map((x: unknown) => String(x).trim())
+      .filter(Boolean);
+  }
   if (typeof body?.status === "string") {
     const st = body.status.toUpperCase();
     finding.status = st;
