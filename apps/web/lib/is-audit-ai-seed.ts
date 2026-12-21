@@ -832,3 +832,86 @@ export const AI_IS_AUDIT_CHECKLIST_ITEMS: IsAuditChecklistItemSeed[] = [
       "ISO/IEC 42001 ethical principles documentation requirement queued for formal verification against the draft AI Governance Charter and Annex A.5 impact assessment criteria.",
   },
 ];
+
+export const AI_CONTROL_META: Record<
+  string,
+  { scopeCode: string; scopeLabel: string; isoRef: string; findingCode?: string }
+> = {
+  "AI-CTL-01": {
+    scopeCode: "AI-01",
+    scopeLabel: "AI Governance & Oversight",
+    isoRef: "ISO/IEC 42001 Cl. 5.2 · Annex A.2.2",
+    findingCode: "FND-2026-AI-01",
+  },
+  "AI-CTL-02": {
+    scopeCode: "AI-01",
+    scopeLabel: "Roles, Responsibilities & RACI",
+    isoRef: "ISO/IEC 42001 Cl. 5.3 · Annex A.3.2",
+    findingCode: "FND-2026-AI-02",
+  },
+  "AI-CTL-03": {
+    scopeCode: "AI-02",
+    scopeLabel: "AI Application Inventory & Monitoring",
+    isoRef: "ISO/IEC 42001 Cl. 7.5 · Annex A.4.2, A.4.4",
+    findingCode: "FND-2026-AI-03",
+  },
+  "AI-CTL-04": {
+    scopeCode: "AI-03",
+    scopeLabel: "AI Acceptable-Use Policy",
+    isoRef: "ISO/IEC 42001 Cl. 5.2 · Annex A.9",
+    findingCode: "FND-2026-AI-04",
+  },
+  "AI-CTL-05": {
+    scopeCode: "AI-03",
+    scopeLabel: "Pre-Use Review & Approval Gate",
+    isoRef: "ISO/IEC 42001 Cl. 8.1, 6.1.3 · Annex A.9",
+    findingCode: "FND-2026-AI-05",
+  },
+  "AI-CTL-06": {
+    scopeCode: "AI-04",
+    scopeLabel: "Employee Awareness & Verification",
+    isoRef: "ISO/IEC 42001 Cl. 7.2, 7.3 · Annex A.9",
+    findingCode: "FND-2026-AI-06",
+  },
+  "AI-CTL-07": {
+    scopeCode: "AI-05",
+    scopeLabel: "Information Security & Data Protection",
+    isoRef: "ISO/IEC 42001 Cl. 6.1.3, 8.1 · Annex A.7 · NBE",
+    findingCode: "FND-2026-AI-07",
+  },
+  "AI-CTL-08": {
+    scopeCode: "AI-06",
+    scopeLabel: "Third-Party AI Provider Management",
+    isoRef: "ISO/IEC 42001 Cl. 6.1.3, 8.1 · Annex A.10",
+    findingCode: "FND-2026-AI-08",
+  },
+  "AI-CTL-09": {
+    scopeCode: "AI-07",
+    scopeLabel: "AI Risk Assessment & Treatment",
+    isoRef: "ISO/IEC 42001 Cl. 6.1.2, 8.2, 8.3",
+    findingCode: "FND-2026-AI-09",
+  },
+  "AI-CTL-10": {
+    scopeCode: "AI-08",
+    scopeLabel: "Human Oversight & Accountability",
+    isoRef: "ISO/IEC 42001 Annex A.9 · Human-in-the-Loop",
+  },
+  "AI-CTL-11": {
+    scopeCode: "AI-09",
+    scopeLabel: "AI Adoption Readiness",
+    isoRef: "ISO/IEC 42001 Cl. 4.1, 6.2",
+    findingCode: "FND-2026-AI-10",
+  },
+  "AI-CTL-12": {
+    scopeCode: "AI-10 / AI-11",
+    scopeLabel: "Monitoring, Continuity & NBE/ISO Alignment",
+    isoRef: "NBE Directives · ISO/IEC 27001/27002 · ISO/IEC 42001",
+  },
+  "AI-CTL-13": {
+    scopeCode: "AI-01",
+    scopeLabel: "AI Ethical Principles Documentation",
+    isoRef: "ISO/IEC 42001:2023 Cl. 5.2 · Annex A.2.2, A.5",
+    findingCode: "FND-2026-AI-01",
+  },
+};
+

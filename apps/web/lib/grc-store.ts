@@ -165,6 +165,9 @@ export interface FindingRecord {
   created_at: string;
   due_date: string | null;
   criteria?: string | null;
+  iso_42001_clauses?: string[];
+  nbe_requirements?: string[];
+  iso_27001_refs?: string[];
   threat?: string | null;
   vulnerability?: string | null;
   impact?: string | null;
@@ -1182,7 +1185,10 @@ function createInitialStore(): GrcStore {
         owner: item.owner,
         created_at: daysAgoIso(10),
         due_date: item.dueDate,
-        criteria: item.criteria,
+        criteria: `${item.criteria} | NBE Standards: ${item.nbeRequirements.join("; ")}`,
+        iso_42001_clauses: item.iso42001Clauses,
+        nbe_requirements: item.nbeRequirements,
+        iso_27001_refs: item.iso27001Refs,
         threat: item.threat,
         vulnerability: item.vulnerability,
         impact: item.impact,
@@ -1681,6 +1687,60 @@ export function getStore(): GrcStore {
         if (!s.findings.some((existing) => existing.finding_code === f.finding_code)) {
           s.findings.push(f);
         }
+      }
+    }
+    const aiEngId =
+      s.engagements.find((e) => e.audit_code === AI_IS_AUDIT_DOSSIER.assessmentCode)?.id ?? 6;
+    let maxFindingId = s.findings.reduce((m, f) => Math.max(m, f.id), 0);
+    for (const seed of AI_IS_AUDIT_FINDINGS) {
+      const combinedCriteria = `${seed.criteria} | NBE Standards: ${seed.nbeRequirements.join("; ")}`;
+      const existing = s.findings.find((f) => f.finding_code === seed.findingCode);
+      if (!existing) {
+        maxFindingId += 1;
+        s.findings.push({
+          id: maxFindingId,
+          finding_code: seed.findingCode,
+          title: seed.title,
+          description: seed.findingStatement,
+          severity: seed.severity,
+          root_cause: seed.rootCause,
+          recommendation: seed.recommendation,
+          engagement_id: aiEngId,
+          status: "OPEN",
+          owner: seed.owner,
+          created_at: daysAgoIso(10),
+          due_date: seed.dueDate,
+          criteria: combinedCriteria,
+          iso_42001_clauses: seed.iso42001Clauses,
+          nbe_requirements: seed.nbeRequirements,
+          iso_27001_refs: seed.iso27001Refs,
+          threat: seed.threat,
+          vulnerability: seed.vulnerability,
+          impact: seed.impact,
+          management_response: seed.managementResponse,
+          action_plan: seed.actionPlan,
+          escalated: false,
+          verification_status: "PENDING",
+          verified_by: null,
+          reopen_reason: null,
+        });
+        if (s.nextId <= maxFindingId) s.nextId = maxFindingId + 1;
+      } else {
+        if (!existing.nbe_requirements || existing.nbe_requirements.length === 0) {
+          existing.nbe_requirements = seed.nbeRequirements;
+        }
+        if (!existing.iso_42001_clauses || existing.iso_42001_clauses.length === 0) {
+          existing.iso_42001_clauses = seed.iso42001Clauses;
+        }
+        if (!existing.iso_27001_refs || existing.iso_27001_refs.length === 0) {
+          existing.iso_27001_refs = seed.iso27001Refs;
+        }
+        if (!existing.criteria || !existing.criteria.includes("NBE Standards:")) {
+          existing.criteria = combinedCriteria;
+        }
+        if (!existing.threat) existing.threat = seed.threat;
+        if (!existing.vulnerability) existing.vulnerability = seed.vulnerability;
+        if (!existing.impact) existing.impact = seed.impact;
       }
     }
     const aiTmpl = s.checklistTemplates.find(

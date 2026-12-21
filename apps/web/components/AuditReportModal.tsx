@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -10,12 +11,48 @@ import {
   FileCode2,
   FileSpreadsheet,
   FileText,
+  Link2,
   ListChecks,
   Printer,
   RefreshCw,
   X,
 } from "lucide-react";
-import { AI_IS_AUDIT_DOSSIER, AI_IS_AUDIT_FINDINGS } from "@/lib/is-audit-ai-seed";
+import {
+  AI_CONTROL_META,
+  AI_IS_AUDIT_CHECKLIST_ITEMS,
+  AI_IS_AUDIT_DOSSIER,
+  AI_IS_AUDIT_FINDINGS,
+} from "@/lib/is-audit-ai-seed";
+import {
+  exportAiAuditReportPdf,
+  exportAiIntroObjectivesPdf,
+  type AiAuditReportExportContext,
+} from "@/lib/ai-audit-export";
+
+const MODAL_EASE = [0.16, 1, 0.3, 1] as const;
+
+const MODAL_BLOCK_MOTION = {
+  initial: { opacity: 0, y: 10, scale: 0.98 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: -6, scale: 0.985 },
+  transition: { duration: 0.24, ease: MODAL_EASE },
+};
+
+const MODAL_HEADER_MOTION = {
+  initial: { opacity: 0, y: 7, scale: 0.975 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  transition: { duration: 0.22, ease: MODAL_EASE },
+};
+
+const MODAL_CARD_MOTION = (idx: number) => ({
+  initial: { opacity: 0, y: 9, scale: 0.965 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  transition: {
+    duration: 0.24,
+    delay: Math.min(idx * 0.04, 0.2),
+    ease: MODAL_EASE,
+  },
+});
 
 export interface ReportChecklistItem {
   id: number;
@@ -403,6 +440,26 @@ export default function AuditReportModal({
       </ul>
       <p class="muted" style="margin-top:8px;"><strong>Acknowledgement:</strong> ${escapeHtml(AI_IS_AUDIT_DOSSIER.acknowledgement)}</p>
 
+      <h2>IV-B. ISO/IEC 42001 &amp; NBE Regulatory Compliance Mapping → Findings Table (${aiFindingsMerged.length})</h2>
+      <table>
+        <thead><tr><th>Code &amp; Scope</th><th>AI Audit Finding</th><th>ISO/IEC 42001:2023 Clauses</th><th>NBE Regulatory Requirements</th><th>ISO 27001 / Controls</th><th>Risk</th></tr></thead>
+        <tbody>
+          ${aiFindingsMerged
+            .map(({ seed, live }) => {
+              const sev = (live?.severity || seed.severity).toUpperCase();
+              return `<tr>
+                <td class="mono">${escapeHtml(seed.findingCode)}<br><span class="muted">Scope ${escapeHtml(seed.scopeAreaCode)}</span></td>
+                <td>${escapeHtml(seed.findingStatement)}</td>
+                <td>${seed.iso42001Clauses.map((c) => escapeHtml(c)).join("<br>")}</td>
+                <td>${seed.nbeRequirements.map((r) => escapeHtml(r)).join("<br>")}</td>
+                <td>${seed.iso27001Refs.map((r) => escapeHtml(r)).join(", ")}<br><span class="mono">${escapeHtml(seed.linkedControlRefs.join(", "))}</span></td>
+                <td><span class="tag ${escapeHtml(sev.toLowerCase())}">${escapeHtml(sev)}</span></td>
+              </tr>`;
+            })
+            .join("")}
+        </tbody>
+      </table>
+
       <h2>V. AI Assessment Recommendation &amp; Management CAPA Roadmap Table (${aiFindingsMerged.length} Actions)</h2>
       <table>
         <thead><tr><th>Code &amp; Risk</th><th>Audit Recommendation</th><th>Management Response</th><th>CAPA Action Plan</th><th>Owner</th><th>Target Due</th><th>Status</th></tr></thead>
@@ -605,6 +662,15 @@ export default function AuditReportModal({
         "",
         `_${AI_IS_AUDIT_DOSSIER.acknowledgement}_`,
         "",
+        "## IV-B. ISO/IEC 42001 & NBE Regulatory Compliance Mapping",
+        "",
+        "| Code | Scope | Finding | ISO/IEC 42001:2023 Clauses | NBE Regulatory Requirements | ISO 27001 / Controls | Risk |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+        ...aiFindingsMerged.map(({ seed, live }) => {
+          const sev = (live?.severity || seed.severity).toUpperCase();
+          return `| ${seed.findingCode} | ${seed.scopeAreaCode} | ${seed.findingStatement.replace(/\|/g, "\\|")} | ${seed.iso42001Clauses.join("; ").replace(/\|/g, "\\|")} | ${seed.nbeRequirements.join("; ").replace(/\|/g, "\\|")} | ${seed.iso27001Refs.join(", ")} (${seed.linkedControlRefs.join(", ")}) | ${sev} |`;
+        }),
+        "",
         "## V. AI Assessment Recommendation & Management CAPA Roadmap Table",
         "",
         "| Code | Risk | Recommendation | Management Response | CAPA Action Plan | Owner | Due Date | Status |",
@@ -780,6 +846,122 @@ export default function AuditReportModal({
       });
     });
     onNotify("Formal board PDF print dialog opened — select 'Save as PDF' to export");
+  }
+
+  function buildAiReportContext(findingFilterLabel = "All 10 Preliminary Findings"): AiAuditReportExportContext {
+    const checklistSource = aiChecklistInReport || aiChecklistAvailable;
+    const itemByRef = new Map((checklistSource?.items || []).map((i) => [i.itemRef, i]));
+    const controls = AI_IS_AUDIT_CHECKLIST_ITEMS.map((seedItem) => {
+      const liveItem = itemByRef.get(seedItem.itemRef);
+      const meta = AI_CONTROL_META[seedItem.itemRef];
+      return {
+        itemRef: seedItem.itemRef,
+        scopeCode: meta?.scopeCode || "AI",
+        scopeLabel: meta?.scopeLabel || "AI Control",
+        isoRef: meta?.isoRef || "ISO/IEC 42001:2023",
+        question: seedItem.question,
+        expectedEvidence: seedItem.expectedEvidence,
+        result: liveItem?.result || seedItem.result,
+        auditorComment: liveItem?.auditorComment || seedItem.auditorComment,
+        testedBy: liveItem?.testedBy || "IS Audit Team",
+      };
+    });
+    const pass = controls.filter((c) => c.result === "PASS").length;
+    const fail = controls.filter((c) => c.result === "FAIL").length;
+    const na = controls.filter((c) => c.result === "N/A").length;
+    const pending = controls.filter((c) => c.result === "PENDING").length;
+    const applicable = pass + fail;
+    const complianceRate = applicable > 0 ? Math.round((pass / applicable) * 100) : 0;
+    const evaluatedPct = Math.round(((pass + fail + na) / Math.max(1, controls.length)) * 100);
+
+    return {
+      assessmentCode: AI_IS_AUDIT_DOSSIER.assessmentCode,
+      title: AI_IS_AUDIT_DOSSIER.title,
+      subtitle: AI_IS_AUDIT_DOSSIER.subtitle,
+      editionLabel: "Preliminary IS Audit Report",
+      preparedBy: report?.generatedBy || AI_IS_AUDIT_DOSSIER.auditTeam,
+      audience: boardCycle.trim() || "Executive Management & Board Audit Committee",
+      assessmentPeriod: AI_IS_AUDIT_DOSSIER.assessmentPeriod,
+      auditeeUnits: AI_IS_AUDIT_DOSSIER.auditeeUnits,
+      methodology: AI_IS_AUDIT_DOSSIER.methodology,
+      engagementStatus: "REPORTING",
+      overallRating: "NEEDS IMPROVEMENT",
+      generatedAt: `${dateStamp} UTC`,
+      findingFilterLabel,
+      executiveBackground: AI_IS_AUDIT_DOSSIER.sectionOverview.executiveBackground,
+      methodologySummary: AI_IS_AUDIT_DOSSIER.sectionOverview.methodologySummary,
+      introduction: AI_IS_AUDIT_DOSSIER.introduction,
+      executiveSummaryIntro: AI_IS_AUDIT_DOSSIER.executiveSummaryIntro,
+      executiveKeyGaps: AI_IS_AUDIT_DOSSIER.executiveKeyGaps,
+      acknowledgement: AI_IS_AUDIT_DOSSIER.acknowledgement,
+      standards: AI_IS_AUDIT_DOSSIER.standards,
+      scopeIntro: AI_IS_AUDIT_DOSSIER.scopeIntro,
+      scopeHighlights: AI_IS_AUDIT_DOSSIER.sectionOverview.scopeHighlights,
+      scopeAreas: AI_IS_AUDIT_DOSSIER.scopeAreas,
+      objectiveIntro: AI_IS_AUDIT_DOSSIER.objectiveIntro,
+      objectives: AI_IS_AUDIT_DOSSIER.objectives,
+      objectiveTargets: AI_IS_AUDIT_DOSSIER.objectiveTargets.map((t) => ({
+        id: t.id,
+        pillarLabel: t.pillarLabel,
+        targetArea: t.targetArea,
+        statement: t.statement,
+        benchmarkRef: t.benchmarkRef,
+        expectedOutcome: t.expectedOutcome,
+        linkedControlsSummary: t.linkedControlRefs
+          .map((ref) => `${ref}: ${aiControlMap.get(ref) || "PENDING"}`)
+          .join(" | "),
+      })),
+      findings: aiFindingsMerged.map(({ seed, live }) => ({
+        no: seed.no,
+        findingCode: seed.findingCode,
+        title: live?.title || seed.title,
+        findingStatement: seed.findingStatement,
+        criteria: seed.criteria,
+        scopeAreaCode: seed.scopeAreaCode,
+        iso42001Clauses: seed.iso42001Clauses,
+        nbeRequirements: seed.nbeRequirements,
+        iso27001Refs: seed.iso27001Refs,
+        linkedControlRefs: seed.linkedControlRefs,
+        threat: seed.threat,
+        vulnerability: seed.vulnerability,
+        impact: seed.impact,
+        severity: (live?.severity || seed.severity).toUpperCase(),
+        recommendation: live?.recommendation || seed.recommendation,
+        managementResponse: seed.managementResponse,
+        actionPlan: seed.actionPlan,
+        owner: live?.owner || seed.owner,
+        dueDate: seed.dueDate,
+        status: (live?.status || "OPEN").replaceAll("_", " "),
+      })),
+      controls,
+      checklistStats: {
+        total: controls.length,
+        pass,
+        fail,
+        na,
+        pending,
+        complianceRate,
+        evaluatedPct,
+      },
+    };
+  }
+
+  function exportAiPreliminaryReportPdf() {
+    exportAiAuditReportPdf(
+      buildAiReportContext("All 10 Preliminary Findings"),
+      dateStamp,
+      `${AI_IS_AUDIT_DOSSIER.assessmentCode}-preliminary-is-audit-report-${dateStamp}.pdf`
+    );
+    onNotify("AI Usage, Awareness & Readiness Preliminary IS Audit Report PDF downloaded");
+  }
+
+  function exportAiIntroObjectivesOnlyPdf() {
+    exportAiIntroObjectivesPdf(
+      buildAiReportContext("Sections I & II — Introduction & Objectives"),
+      dateStamp,
+      `${AI_IS_AUDIT_DOSSIER.assessmentCode}-introduction-objectives-${dateStamp}.pdf`
+    );
+    onNotify("Introduction & Objectives PDF downloaded (Sections I & II)");
   }
 
   return (
@@ -993,15 +1175,21 @@ export default function AuditReportModal({
                 </div>
               </div>
 
+              <MotionConfig reducedMotion="user">
+              <AnimatePresence initial={false}>
               {showAiAuditSections && (
-                <>
-                  <section className="report-block">
-                    <div className="report-block-head">
+                <motion.div key="modal-ai-sections" {...MODAL_BLOCK_MOTION}>
+                  <motion.section {...MODAL_BLOCK_MOTION} className="report-block">
+                    <motion.div {...MODAL_HEADER_MOTION} className="report-block-head">
                       <Compass size={16} />
                       <h4>AI Usage, Awareness &amp; Readiness IS Audit — Section Overview</h4>
-                    </div>
+                    </motion.div>
                     <div className="ia-overview-grid">
-                      <div className="ia-overview-card">
+                      <motion.div
+                        {...MODAL_CARD_MOTION(0)}
+                        whileHover={{ y: -2, scale: 1.005 }}
+                        className="ia-overview-card"
+                      >
                         <div className="ia-overview-card-head">
                           <b>1. Executive Background</b>
                         </div>
@@ -1010,8 +1198,12 @@ export default function AuditReportModal({
                             <p key={i}>{p}</p>
                           ))}
                         </div>
-                      </div>
-                      <div className="ia-overview-card">
+                      </motion.div>
+                      <motion.div
+                        {...MODAL_CARD_MOTION(1)}
+                        whileHover={{ y: -2, scale: 1.005 }}
+                        className="ia-overview-card"
+                      >
                         <div className="ia-overview-card-head">
                           <b>2. RBIA Methodology &amp; Assurance Criteria</b>
                         </div>
@@ -1020,45 +1212,63 @@ export default function AuditReportModal({
                             <p key={i}>{p}</p>
                           ))}
                         </div>
-                      </div>
+                      </motion.div>
                     </div>
                     <div className="ia-overview-scope-block" style={{ marginTop: 10 }}>
                       <div className="ia-overview-scope-head">
                         <b>3. Scope Coverage Pillars (Control Areas AI-01 to AI-12)</b>
                       </div>
                       <div className="ia-overview-pillars">
-                        {AI_IS_AUDIT_DOSSIER.sectionOverview.scopeHighlights.map((item) => (
-                          <div className="ia-overview-pillar" key={item.pillar}>
+                        {AI_IS_AUDIT_DOSSIER.sectionOverview.scopeHighlights.map((item, idx) => (
+                          <motion.div
+                            {...MODAL_CARD_MOTION(idx)}
+                            whileHover={{ y: -2, scale: 1.01 }}
+                            className="ia-overview-pillar"
+                            key={item.pillar}
+                          >
                             <div className="ia-overview-pillar-top">
                               <b>{item.pillar}</b>
                               <span className="ia-code">{item.areas}</span>
                             </div>
                             <p>{item.summary}</p>
-                          </div>
+                          </motion.div>
                         ))}
                       </div>
                     </div>
-                  </section>
+                  </motion.section>
 
-                  <section className="report-block">
-                    <div className="report-block-head">
-                      <FileText size={16} />
-                      <h4>I. Introduction — {AI_IS_AUDIT_DOSSIER.title}</h4>
-                    </div>
+                  <motion.section {...MODAL_BLOCK_MOTION} className="report-block">
+                    <motion.div
+                      {...MODAL_HEADER_MOTION}
+                      className="report-block-head"
+                      style={{ justifyContent: "space-between", flexWrap: "wrap" }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <FileText size={16} />
+                        <h4>I. Introduction — {AI_IS_AUDIT_DOSSIER.title}</h4>
+                      </div>
+                      <button
+                        type="button"
+                        className="mini-btn no-print ia-intro-obj-pdf-btn"
+                        onClick={exportAiIntroObjectivesOnlyPdf}
+                      >
+                        <Download size={12} /> Export Intro &amp; Objectives PDF
+                      </button>
+                    </motion.div>
                     <div className="ia-prose-stack">
                       {AI_IS_AUDIT_DOSSIER.introduction.map((para, idx) => (
                         <p key={idx}>{para}</p>
                       ))}
                     </div>
-                  </section>
+                  </motion.section>
 
-                  <section className="report-block">
-                    <div className="report-block-head">
+                  <motion.section {...MODAL_BLOCK_MOTION} className="report-block">
+                    <motion.div {...MODAL_HEADER_MOTION} className="report-block-head">
                       <ListChecks size={16} />
                       <h4>
                         II. Objective &amp; Detailed Objectives Checklist (Compliance, Governance &amp; Employee Awareness Targets)
                       </h4>
-                    </div>
+                    </motion.div>
                     <p className="ia-section-lead" style={{ marginBottom: 10 }}>
                       {AI_IS_AUDIT_DOSSIER.objectiveIntro}
                     </p>
@@ -1119,28 +1329,33 @@ export default function AuditReportModal({
                         </tbody>
                       </table>
                     </div>
-                  </section>
+                  </motion.section>
 
-                  <section className="report-block">
-                    <div className="report-block-head">
+                  <motion.section {...MODAL_BLOCK_MOTION} className="report-block">
+                    <motion.div {...MODAL_HEADER_MOTION} className="report-block-head">
                       <Compass size={16} />
                       <h4>III. Scope of the Assessment (12 Auditable AI Control Areas)</h4>
-                    </div>
+                    </motion.div>
                     <p className="ia-section-lead" style={{ marginBottom: 10 }}>
                       {AI_IS_AUDIT_DOSSIER.scopeIntro}
                     </p>
                     <div className="ia-scope-grid">
-                      {AI_IS_AUDIT_DOSSIER.scopeAreas.map((area) => (
-                        <div className="ia-scope-card" key={area.code}>
+                      {AI_IS_AUDIT_DOSSIER.scopeAreas.map((area, idx) => (
+                        <motion.div
+                          {...MODAL_CARD_MOTION(idx)}
+                          whileHover={{ y: -2, scale: 1.008 }}
+                          className="ia-scope-card"
+                          key={area.code}
+                        >
                           <div className="ia-scope-head">
                             <span className="ia-code">{area.code}</span>
                             <b>{area.title}</b>
                           </div>
                           <p>{area.description}</p>
-                        </div>
+                        </motion.div>
                       ))}
                     </div>
-                  </section>
+                  </motion.section>
 
                   <section className="report-block">
                     <div className="report-block-head">
@@ -1177,12 +1392,61 @@ export default function AuditReportModal({
 
                   <section className="report-block">
                     <div className="report-block-head">
+                      <Link2 size={16} />
+                      <h4>
+                        IV-B. ISO/IEC 42001 &amp; NBE Regulatory Compliance Mapping → Findings Table (
+                        {aiFindingsMerged.length})
+                      </h4>
+                    </div>
+                    <div className="report-table-wrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>CODE &amp; SCOPE</th>
+                            <th>AI IS AUDIT FINDING</th>
+                            <th>ISO/IEC 42001:2023 CLAUSES</th>
+                            <th>NBE REGULATORY MANDATES</th>
+                            <th>ISO 27001 &amp; CONTROLS</th>
+                            <th>RISK</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {aiFindingsMerged.map(({ seed, live }) => {
+                            const sev = (live?.severity || seed.severity).toUpperCase();
+                            return (
+                              <tr key={seed.findingCode}>
+                                <td className="mono-cell">
+                                  <div>{seed.findingCode}</div>
+                                  <small>Scope {seed.scopeAreaCode}</small>
+                                </td>
+                                <td>
+                                  <b>{seed.findingStatement}</b>
+                                </td>
+                                <td>{seed.iso42001Clauses.join(" · ")}</td>
+                                <td>{seed.nbeRequirements.join(" · ")}</td>
+                                <td>
+                                  <div>{seed.iso27001Refs.join(", ")}</div>
+                                  <small>{seed.linkedControlRefs.join(", ")}</small>
+                                </td>
+                                <td>
+                                  <span className={`priority ${sev.toLowerCase()}`}>{sev}</span>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+
+                  <motion.section {...MODAL_BLOCK_MOTION} className="report-block">
+                    <motion.div {...MODAL_HEADER_MOTION} className="report-block-head">
                       <CheckCircle2 size={16} />
                       <h4>
                         V. AI Assessment Recommendation &amp; Management CAPA Roadmap Table (
                         {aiFindingsMerged.length} Actions)
                       </h4>
-                    </div>
+                    </motion.div>
                     <div className="report-table-wrap">
                       <table>
                         <thead>
@@ -1224,9 +1488,11 @@ export default function AuditReportModal({
                         </tbody>
                       </table>
                     </div>
-                  </section>
-                </>
+                  </motion.section>
+                </motion.div>
               )}
+              </AnimatePresence>
+              </MotionConfig>
 
               <section className="report-block">
                 <div className="report-block-head">
@@ -1429,6 +1695,22 @@ export default function AuditReportModal({
             </button>
             <button type="button" className="secondary" onClick={exportHtml} disabled={!report}>
               <FileCode2 size={15} /> Export HTML <Download size={14} />
+            </button>
+            <button
+              type="button"
+              className="secondary ia-intro-obj-pdf-btn"
+              onClick={exportAiIntroObjectivesOnlyPdf}
+              disabled={!report}
+            >
+              <Download size={15} /> Intro &amp; Objectives PDF
+            </button>
+            <button
+              type="button"
+              className="primary ia-prelim-pdf-btn"
+              onClick={exportAiPreliminaryReportPdf}
+              disabled={!report}
+            >
+              <Download size={15} /> Export AI Preliminary Report PDF
             </button>
             <button type="button" className="primary" onClick={exportBoardPdf} disabled={!report}>
               <Printer size={15} /> Export Board PDF

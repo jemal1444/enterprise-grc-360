@@ -38,15 +38,42 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import {
   exportAiAuditReportExcel,
   exportAiAuditReportPdf,
+  exportAiIntroObjectivesPdf,
   type AiAuditReportExportContext,
 } from "@/lib/ai-audit-export";
 import {
+  AI_CONTROL_META,
   AI_IS_AUDIT_CHECKLIST_ITEMS,
   AI_IS_AUDIT_DOSSIER,
   AI_IS_AUDIT_FINDINGS,
   type ObjectivePillar,
 } from "@/lib/is-audit-ai-seed";
 import AuditCalendarWidget from "./AuditCalendarWidget";
+
+const REPORT_EASE = [0.16, 1, 0.3, 1] as const;
+
+const REPORT_SECTION_MOTION = {
+  initial: { opacity: 0, y: 12, scale: 0.98 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: -8, scale: 0.985 },
+  transition: { duration: 0.28, ease: REPORT_EASE },
+};
+
+const REPORT_HEADER_MOTION = {
+  initial: { opacity: 0, y: 8, scale: 0.975 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  transition: { duration: 0.26, ease: REPORT_EASE },
+};
+
+const REPORT_CARD_MOTION = (idx: number) => ({
+  initial: { opacity: 0, y: 10, scale: 0.965 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  transition: {
+    duration: 0.26,
+    delay: Math.min(idx * 0.04, 0.2),
+    ease: REPORT_EASE,
+  },
+});
 
 export type InternalAuditView =
   | "Audit Dashboard"
@@ -198,6 +225,9 @@ interface FindingItem {
   created_at: string;
   due_date: string | null;
   criteria?: string | null;
+  iso_42001_clauses?: string[];
+  nbe_requirements?: string[];
+  iso_27001_refs?: string[];
   threat?: string | null;
   vulnerability?: string | null;
   impact?: string | null;
@@ -262,88 +292,6 @@ function escapeHtml(value: string): string {
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
 }
-
-const AI_CONTROL_META: Record<
-  string,
-  { scopeCode: string; scopeLabel: string; isoRef: string; findingCode?: string }
-> = {
-  "AI-CTL-01": {
-    scopeCode: "AI-01",
-    scopeLabel: "AI Governance & Oversight",
-    isoRef: "ISO/IEC 42001 Cl. 5.2 · Annex A.2.2",
-    findingCode: "FND-2026-AI-01",
-  },
-  "AI-CTL-02": {
-    scopeCode: "AI-01",
-    scopeLabel: "Roles, Responsibilities & RACI",
-    isoRef: "ISO/IEC 42001 Cl. 5.3 · Annex A.3.2",
-    findingCode: "FND-2026-AI-02",
-  },
-  "AI-CTL-03": {
-    scopeCode: "AI-02",
-    scopeLabel: "AI Application Inventory & Monitoring",
-    isoRef: "ISO/IEC 42001 Cl. 7.5 · Annex A.4.2, A.4.4",
-    findingCode: "FND-2026-AI-03",
-  },
-  "AI-CTL-04": {
-    scopeCode: "AI-03",
-    scopeLabel: "AI Acceptable-Use Policy",
-    isoRef: "ISO/IEC 42001 Cl. 5.2 · Annex A.9",
-    findingCode: "FND-2026-AI-04",
-  },
-  "AI-CTL-05": {
-    scopeCode: "AI-03",
-    scopeLabel: "Pre-Use Review & Approval Gate",
-    isoRef: "ISO/IEC 42001 Cl. 8.1, 6.1.3 · Annex A.9",
-    findingCode: "FND-2026-AI-05",
-  },
-  "AI-CTL-06": {
-    scopeCode: "AI-04",
-    scopeLabel: "Employee Awareness & Verification",
-    isoRef: "ISO/IEC 42001 Cl. 7.2, 7.3 · Annex A.9",
-    findingCode: "FND-2026-AI-06",
-  },
-  "AI-CTL-07": {
-    scopeCode: "AI-05",
-    scopeLabel: "Information Security & Data Protection",
-    isoRef: "ISO/IEC 42001 Cl. 6.1.3, 8.1 · Annex A.7 · NBE",
-    findingCode: "FND-2026-AI-07",
-  },
-  "AI-CTL-08": {
-    scopeCode: "AI-06",
-    scopeLabel: "Third-Party AI Provider Management",
-    isoRef: "ISO/IEC 42001 Cl. 6.1.3, 8.1 · Annex A.10",
-    findingCode: "FND-2026-AI-08",
-  },
-  "AI-CTL-09": {
-    scopeCode: "AI-07",
-    scopeLabel: "AI Risk Assessment & Treatment",
-    isoRef: "ISO/IEC 42001 Cl. 6.1.2, 8.2, 8.3",
-    findingCode: "FND-2026-AI-09",
-  },
-  "AI-CTL-10": {
-    scopeCode: "AI-08",
-    scopeLabel: "Human Oversight & Accountability",
-    isoRef: "ISO/IEC 42001 Annex A.9 · Human-in-the-Loop",
-  },
-  "AI-CTL-11": {
-    scopeCode: "AI-09",
-    scopeLabel: "AI Adoption Readiness",
-    isoRef: "ISO/IEC 42001 Cl. 4.1, 6.2",
-    findingCode: "FND-2026-AI-10",
-  },
-  "AI-CTL-12": {
-    scopeCode: "AI-10 / AI-11",
-    scopeLabel: "Monitoring, Continuity & NBE/ISO Alignment",
-    isoRef: "NBE Directives · ISO/IEC 27001/27002 · ISO/IEC 42001",
-  },
-  "AI-CTL-13": {
-    scopeCode: "AI-01",
-    scopeLabel: "AI Ethical Principles Documentation",
-    isoRef: "ISO/IEC 42001:2023 Cl. 5.2 · Annex A.2.2, A.5",
-    findingCode: "FND-2026-AI-01",
-  },
-};
 
 export default function InternalAuditWorkspace({
   view,
@@ -414,6 +362,10 @@ export default function InternalAuditWorkspace({
   const [fndRootCause, setFndRootCause] = useState("");
   const [fndRec, setFndRec] = useState("");
   const [fndDue, setFndDue] = useState("");
+  const [fndCriteria, setFndCriteria] = useState("");
+  const [fndThreat, setFndThreat] = useState("");
+  const [fndVulnerability, setFndVulnerability] = useState("");
+  const [fndImpact, setFndImpact] = useState("");
   const [selectedFindingId, setSelectedFindingId] = useState<number | null>(null);
   const [mgmtResponseDraft, setMgmtResponseDraft] = useState("");
   const [actionPlanDraft, setActionPlanDraft] = useState("");
@@ -470,6 +422,7 @@ export default function InternalAuditWorkspace({
     methodology: true,
     scope: true,
     findingCriteria: true,
+    complianceMapping: true,
     recommendations: true,
     controlChecklist: true,
   });
@@ -565,10 +518,22 @@ export default function InternalAuditWorkspace({
     });
   }, [findings, findingFilter, findingEngagementFilter]);
 
+  const aiSeedByCode = useMemo(
+    () => new Map(AI_IS_AUDIT_FINDINGS.map((s) => [s.findingCode, s])),
+    []
+  );
+
   const aiAuditEngagement = useMemo(
     () => engagements.find((e) => e.audit_code === AI_IS_AUDIT_DOSSIER.assessmentCode) || null,
     [engagements]
   );
+
+  const aiEngagementFindings = useMemo(() => {
+    const aiId = aiAuditEngagement?.id ?? 6;
+    return findings.filter(
+      (f) => f.engagement_id === aiId || f.finding_code.startsWith("FND-2026-AI-")
+    );
+  }, [findings, aiAuditEngagement]);
 
   const aiAuditChecklist = useMemo(
     () =>
@@ -890,6 +855,30 @@ export default function InternalAuditWorkspace({
         </section>`
       : "";
 
+    const mappingHtml = reportSections.complianceMapping
+      ? `<section>
+          <h2>IV-B. ISO/IEC 42001 &amp; NBE Regulatory Compliance Mapping (${reportFilteredFindings.length} Findings)</h2>
+          <table>
+            <thead><tr><th>Code &amp; Scope</th><th>Finding</th><th>ISO/IEC 42001:2023 Clauses</th><th>NBE Regulatory Requirements</th><th>ISO 27001 / Controls</th><th>Risk</th></tr></thead>
+            <tbody>
+              ${reportFilteredFindings
+                .map(({ seed, live }) => {
+                  const sev = (live?.severity || seed.severity).toUpperCase();
+                  return `<tr>
+                    <td><code>${escapeHtml(seed.findingCode)}</code><br/><small>Scope ${escapeHtml(seed.scopeAreaCode)}</small></td>
+                    <td>${escapeHtml(seed.findingStatement)}</td>
+                    <td>${seed.iso42001Clauses.map((c) => escapeHtml(c)).join("<br/>")}</td>
+                    <td>${seed.nbeRequirements.map((r) => escapeHtml(r)).join("<br/>")}</td>
+                    <td>${seed.iso27001Refs.map((r) => escapeHtml(r)).join(", ")}<br/><code>${escapeHtml(seed.linkedControlRefs.join(", "))}</code></td>
+                    <td><strong>${escapeHtml(sev)}</strong></td>
+                  </tr>`;
+                })
+                .join("")}
+            </tbody>
+          </table>
+        </section>`
+      : "";
+
     const recHtml = reportSections.recommendations
       ? `<section>
           <h2>V. Recommendation &amp; Management CAPA Roadmap Table (${reportFilteredFindings.length} Actions)</h2>
@@ -934,7 +923,7 @@ export default function InternalAuditWorkspace({
                   <td>${escapeHtml(meta ? `${meta.scopeCode} · ${meta.scopeLabel}` : "AI Control")}<br/><small>${escapeHtml(
                   meta?.isoRef || ""
                 )}</small></td>
-                  <td>${escapeHtml(seedItem.question)}</td>
+                  <td>${escapeHtml(seedItem.question)}<br/><small><strong>Expected Evidence:</strong> ${escapeHtml(seedItem.expectedEvidence)}</small></td>
                   <td><strong>${escapeHtml(liveCtl?.result || seedItem.result)}</strong></td>
                   <td>${escapeHtml(liveCtl?.comment || seedItem.auditorComment)}</td>
                 </tr>`;
@@ -996,6 +985,7 @@ export default function InternalAuditWorkspace({
   ${methodHtml}
   ${scopeHtml}
   ${criteriaHtml}
+  ${mappingHtml}
   ${recHtml}
   ${checklistHtml}
   <section class="signoff-grid">
@@ -1107,6 +1097,25 @@ export default function InternalAuditWorkspace({
       lines.push("");
     }
 
+    if (reportSections.complianceMapping) {
+      lines.push("## IV-B. ISO/IEC 42001 & NBE Regulatory Compliance Mapping");
+      lines.push(
+        "| Code | Scope | Finding | ISO/IEC 42001:2023 Clauses | NBE Regulatory Requirements | ISO 27001 / Controls | Risk |"
+      );
+      lines.push("| --- | --- | --- | --- | --- | --- | --- |");
+      reportFilteredFindings.forEach(({ seed, live }) => {
+        const sev = (live?.severity || seed.severity).toUpperCase();
+        lines.push(
+          `| ${seed.findingCode} | ${seed.scopeAreaCode} | ${seed.findingStatement} | ${seed.iso42001Clauses.join(
+            "; "
+          )} | ${seed.nbeRequirements.join("; ")} | ${seed.iso27001Refs.join(
+            ", "
+          )} (${seed.linkedControlRefs.join(", ")}) | ${sev} |`
+        );
+      });
+      lines.push("");
+    }
+
     if (reportSections.recommendations) {
       lines.push("## V. Recommendation & Management CAPA Roadmap Table");
       lines.push(
@@ -1129,7 +1138,7 @@ export default function InternalAuditWorkspace({
 
     if (reportSections.controlChecklist) {
       lines.push("## VI. Control Compliance Checklist Summary");
-      lines.push("| Control Ref | Scope | Requirement | Result | Comment |");
+      lines.push("| Control Ref | Scope | Requirement & Expected Evidence | Result | Comment |");
       lines.push("| --- | --- | --- | --- | --- |");
       AI_IS_AUDIT_CHECKLIST_ITEMS.forEach((seedItem) => {
         const liveCtl = aiControlStatusByRef.get(seedItem.itemRef);
@@ -1137,7 +1146,7 @@ export default function InternalAuditWorkspace({
         lines.push(
           `| ${seedItem.itemRef} | ${meta ? `${meta.scopeCode} ${meta.scopeLabel}` : "AI Control"} | ${
             seedItem.question
-          } | ${liveCtl?.result || seedItem.result} | ${
+          } *(Expected Evidence: ${seedItem.expectedEvidence})* | ${liveCtl?.result || seedItem.result} | ${
             liveCtl?.comment || seedItem.auditorComment
           } |`
         );
@@ -1270,6 +1279,21 @@ export default function InternalAuditWorkspace({
       `${AI_IS_AUDIT_DOSSIER.assessmentCode}-preliminary-is-audit-report-${dateStamp}.pdf`
     );
     onNotify("AI Usage, Awareness & Readiness Preliminary IS Audit Report PDF downloaded");
+  }
+
+  function handleExportAiIntroObjectivesPdf() {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const ctx: AiAuditReportExportContext = {
+      ...buildAiAuditExportContext(true),
+      editionLabel: "Preliminary IS Audit Report",
+      findingFilterLabel: "Sections I & II — Introduction & Objectives",
+    };
+    exportAiIntroObjectivesPdf(
+      ctx,
+      dateStamp,
+      `${AI_IS_AUDIT_DOSSIER.assessmentCode}-introduction-objectives-${dateStamp}.pdf`
+    );
+    onNotify("Introduction & Objectives PDF downloaded (Sections I & II)");
   }
 
   function handleExportAiAuditExcel(useAllFindings = false) {
@@ -1602,6 +1626,10 @@ export default function InternalAuditWorkspace({
           owner: fndOwner || "Unassigned",
           rootCause: fndRootCause,
           recommendation: fndRec,
+          criteria: fndCriteria || null,
+          threat: fndThreat || null,
+          vulnerability: fndVulnerability || null,
+          impact: fndImpact || null,
           dueDate: fndDue || null,
           engagementId: selectedEngagementId,
         }),
@@ -1613,6 +1641,10 @@ export default function InternalAuditWorkspace({
       setFndOwner("");
       setFndRootCause("");
       setFndRec("");
+      setFndCriteria("");
+      setFndThreat("");
+      setFndVulnerability("");
+      setFndImpact("");
       setFndDue("");
       onNotify("Audit finding registered");
       await loadAll();
@@ -2098,7 +2130,32 @@ export default function InternalAuditWorkspace({
           </div>
 
           <div className="ia-gen-toggles-wrap">
-            <span className="ia-gen-toggles-lbl">Included Report Sections:</span>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <span className="ia-gen-toggles-lbl">Included Report Sections:</span>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => {
+                  setReportClassification("PRELIMINARY");
+                  setReportFindingFilter("ALL");
+                  setIsAuditObjPillarFilter("ALL");
+                  setReportSections({
+                    executiveSummary: true,
+                    introduction: true,
+                    objectives: true,
+                    methodology: true,
+                    scope: true,
+                    findingCriteria: true,
+                    complianceMapping: true,
+                    recommendations: true,
+                    controlChecklist: true,
+                  });
+                  onNotify("Restored complete Preliminary IS Audit Report text (all sections & findings)");
+                }}
+              >
+                <RotateCcw size={11} /> Restore Complete Report Text
+              </button>
+            </div>
             <div className="ia-gen-toggles">
               {(
                 [
@@ -2108,6 +2165,7 @@ export default function InternalAuditWorkspace({
                   { key: "objectives", label: "II. Detailed Objectives Checklist (11)" },
                   { key: "scope", label: "III. Scope Areas (AI-01–AI-12)" },
                   { key: "findingCriteria", label: "IV. Finding Criteria Table" },
+                  { key: "complianceMapping", label: "IV-B. ISO 42001 & NBE Mapping" },
                   { key: "recommendations", label: "V. Recommendation & CAPA Table" },
                   { key: "controlChecklist", label: `VI. Control Checklist (${AI_IS_AUDIT_CHECKLIST_ITEMS.length})` },
                 ] as const
@@ -2141,6 +2199,13 @@ export default function InternalAuditWorkspace({
               onClick={handleExportAiPreliminaryReportPdf}
             >
               <FileText size={14} /> Export Preliminary Report PDF
+            </button>
+            <button
+              type="button"
+              className="secondary ia-intro-obj-pdf-btn"
+              onClick={handleExportAiIntroObjectivesPdf}
+            >
+              <Download size={14} /> Export Intro &amp; Objectives PDF
             </button>
             <button
               type="button"
@@ -2179,7 +2244,11 @@ export default function InternalAuditWorkspace({
             </span>
           </div>
 
-          <div className="ia-gen-doc-head">
+          <motion.div
+            key={`${reportClassification}-${reportGeneratedAt}`}
+            {...REPORT_HEADER_MOTION}
+            className="ia-gen-doc-head"
+          >
             <div>
               <div className="ia-gen-doc-badges">
                 <span className="ia-code">{AI_IS_AUDIT_DOSSIER.assessmentCode}</span>
@@ -2205,38 +2274,46 @@ export default function InternalAuditWorkspace({
                 <b>{AI_IS_AUDIT_DOSSIER.assessmentPeriod}</b>
               </div>
               <div>
+                <small>Methodology</small>
+                <b>{AI_IS_AUDIT_DOSSIER.methodology}</b>
+              </div>
+              <div>
+                <small>Auditee Units</small>
+                <b>{AI_IS_AUDIT_DOSSIER.auditeeUnits}</b>
+              </div>
+              <div>
                 <small>Preview Generated</small>
                 <b className="tabular-nums">{reportGeneratedAt}</b>
               </div>
             </div>
-          </div>
+          </motion.div>
 
           <div className="ia-gen-kpis">
-            <div className="ia-gen-kpi">
+            <motion.div {...REPORT_CARD_MOTION(0)} className="ia-gen-kpi">
               <small>Findings in Report</small>
               <strong className="tabular-nums">{reportFilteredFindings.length} / 10</strong>
               <span>
                 {highCount} High · {medCount} Medium
               </span>
-            </div>
-            <div className="ia-gen-kpi">
+            </motion.div>
+            <motion.div {...REPORT_CARD_MOTION(1)} className="ia-gen-kpi">
               <small>Applicable Control Rate</small>
               <strong className="tabular-nums">{aiChecklistStats.complianceRate}%</strong>
               <span>
                 {aiChecklistStats.pass} Pass · {aiChecklistStats.fail} Fail · {aiChecklistStats.na}{" "}
                 N/A
               </span>
-            </div>
-            <div className="ia-gen-kpi">
+            </motion.div>
+            <motion.div {...REPORT_CARD_MOTION(2)} className="ia-gen-kpi">
               <small>Auditable AI Scope</small>
               <strong className="tabular-nums">{AI_IS_AUDIT_DOSSIER.scopeAreas.length} Areas</strong>
               <span>AI-01 through AI-12</span>
-            </div>
-            <div className="ia-gen-kpi">
+            </motion.div>
+            <motion.div {...REPORT_CARD_MOTION(3)} className="ia-gen-kpi">
               <small>Composite Opinion</small>
               <strong>{formatLabel(aiAuditEngagement?.overall_rating || "NEEDS_IMPROVEMENT")}</strong>
               <span>Auditee: {AI_IS_AUDIT_DOSSIER.auditeeUnits}</span>
-            </div>
+            </motion.div>
           </div>
 
           {!anySectionSelected && (
@@ -2249,16 +2326,21 @@ export default function InternalAuditWorkspace({
             </div>
           )}
 
+          <AnimatePresence initial={false}>
           {reportSections.methodology && (
-            <section className="ia-gen-section">
-              <div className="ia-gen-sec-title">
+            <motion.section key="gen-methodology" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
                 <span className="ia-code">OVERVIEW</span>
                 <h4>
                   Section Overview — Executive Background, RBIA Methodology &amp; Scope Coverage
                 </h4>
-              </div>
+              </motion.div>
               <div className="ia-overview-grid">
-                <div className="ia-overview-card">
+                <motion.div
+                  {...REPORT_CARD_MOTION(0)}
+                  whileHover={{ y: -2, scale: 1.005 }}
+                  className="ia-overview-card"
+                >
                   <div className="ia-overview-card-head">
                     <BookOpen size={14} />
                     <b>1. Executive Background &amp; Mandate</b>
@@ -2273,8 +2355,12 @@ export default function InternalAuditWorkspace({
                     <span>Period: {AI_IS_AUDIT_DOSSIER.assessmentPeriod}</span>
                     <span>Units: {AI_IS_AUDIT_DOSSIER.auditeeUnits}</span>
                   </div>
-                </div>
-                <div className="ia-overview-card">
+                </motion.div>
+                <motion.div
+                  {...REPORT_CARD_MOTION(1)}
+                  whileHover={{ y: -2, scale: 1.005 }}
+                  className="ia-overview-card"
+                >
                   <div className="ia-overview-card-head">
                     <ShieldCheck size={14} />
                     <b>2. RBIA Methodology &amp; Assurance Criteria</b>
@@ -2291,7 +2377,7 @@ export default function InternalAuditWorkspace({
                       {aiChecklistStats.na} N/A · {aiChecklistStats.pass} Pass)
                     </span>
                   </div>
-                </div>
+                </motion.div>
               </div>
               <div className="ia-overview-scope-block">
                 <div className="ia-overview-scope-head">
@@ -2299,14 +2385,19 @@ export default function InternalAuditWorkspace({
                   <span>Aligned with ISO/IEC 42001:2023, ISO 27001/27002 &amp; NBE Directives</span>
                 </div>
                 <div className="ia-overview-pillars">
-                  {AI_IS_AUDIT_DOSSIER.sectionOverview.scopeHighlights.map((item) => (
-                    <div className="ia-overview-pillar" key={item.pillar}>
+                  {AI_IS_AUDIT_DOSSIER.sectionOverview.scopeHighlights.map((item, idx) => (
+                    <motion.div
+                      {...REPORT_CARD_MOTION(idx)}
+                      whileHover={{ y: -2, scale: 1.01 }}
+                      className="ia-overview-pillar"
+                      key={item.pillar}
+                    >
                       <div className="ia-overview-pillar-top">
                         <b>{item.pillar}</b>
                         <span className="ia-code">{item.areas}</span>
                       </div>
                       <p>{item.summary}</p>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
               </div>
@@ -2316,15 +2407,15 @@ export default function InternalAuditWorkspace({
                   <em key={std}>{std}</em>
                 ))}
               </div>
-            </section>
+            </motion.section>
           )}
 
           {reportSections.executiveSummary && (
-            <section className="ia-gen-section">
-              <div className="ia-gen-sec-title">
+            <motion.section key="gen-exec" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
                 <span className="ia-code">EXEC</span>
                 <h4>Executive Summary — Preliminary IS Audit Report</h4>
-              </div>
+              </motion.div>
               <div className="ia-prose-stack">
                 {AI_IS_AUDIT_DOSSIER.executiveSummaryIntro.map((para, idx) => (
                   <p key={idx}>{para}</p>
@@ -2351,29 +2442,29 @@ export default function InternalAuditWorkspace({
                 <CheckCircle2 size={15} />
                 <span>{AI_IS_AUDIT_DOSSIER.acknowledgement}</span>
               </div>
-            </section>
+            </motion.section>
           )}
 
           {reportSections.introduction && (
-            <section className="ia-gen-section">
-              <div className="ia-gen-sec-title">
+            <motion.section key="gen-intro" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
                 <span className="ia-code">SEC I</span>
                 <h4>I. Introduction</h4>
-              </div>
+              </motion.div>
               <div className="ia-prose-stack">
                 {AI_IS_AUDIT_DOSSIER.introduction.map((para, idx) => (
                   <p key={idx}>{para}</p>
                 ))}
               </div>
-            </section>
+            </motion.section>
           )}
 
           {reportSections.objectives && (
-            <section className="ia-gen-section">
-              <div className="ia-gen-sec-title">
+            <motion.section key="gen-objectives" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
                 <span className="ia-code">SEC II</span>
                 <h4>II. Objective of the IS Audit Assessment &amp; Detailed Objectives Checklist</h4>
-              </div>
+              </motion.div>
               <p className="ia-section-lead">{AI_IS_AUDIT_DOSSIER.objectiveIntro}</p>
 
               <div className="ia-obj-pillar-strip">
@@ -2537,15 +2628,15 @@ export default function InternalAuditWorkspace({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </motion.section>
           )}
 
           {reportSections.scope && (
-            <section className="ia-gen-section">
-              <div className="ia-gen-sec-title">
+            <motion.section key="gen-scope" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
                 <span className="ia-code">SEC III</span>
                 <h4>III. Scope of the Assessment (12 Auditable AI Control Areas)</h4>
-              </div>
+              </motion.div>
               <p className="ia-section-lead">{AI_IS_AUDIT_DOSSIER.scopeIntro}</p>
               <div className="ia-gen-table-wrap">
                 <table className="ia-gen-table">
@@ -2571,15 +2662,15 @@ export default function InternalAuditWorkspace({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </motion.section>
           )}
 
           {reportSections.findingCriteria && (
-            <section className="ia-gen-section">
-              <div className="ia-gen-sec-title">
+            <motion.section key="gen-criteria" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
                 <span className="ia-code">SEC IV</span>
                 <h4>IV. Finding Criteria Analysis Table ({reportFilteredFindings.length} Findings)</h4>
-              </div>
+              </motion.div>
               <div className="ia-gen-table-wrap">
                 <table className="ia-gen-table">
                   <thead>
@@ -2602,6 +2693,7 @@ export default function InternalAuditWorkspace({
                           <td className="ia-is-no-cell">
                             <b>#{seed.no}</b>
                             <span className="ia-code">{seed.findingCode}</span>
+                            <span className="ia-map-scope-label">Scope {seed.scopeAreaCode}</span>
                             <span className={`status ${status.toLowerCase()}`}>
                               {formatLabel(status)}
                             </span>
@@ -2611,7 +2703,12 @@ export default function InternalAuditWorkspace({
                           </td>
                           <td>{seed.criteria}</td>
                           <td>{seed.threat}</td>
-                          <td>{seed.vulnerability}</td>
+                          <td>
+                            <div>{seed.vulnerability}</div>
+                            <small style={{ display: "block", color: "#52647b", marginTop: 4 }}>
+                              <strong>Root Cause:</strong> {live?.root_cause || seed.rootCause}
+                            </small>
+                          </td>
                           <td>{seed.impact}</td>
                           <td>
                             <span className={`priority ${sev.toLowerCase()}`}>{sev}</span>
@@ -2629,18 +2726,78 @@ export default function InternalAuditWorkspace({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </motion.section>
+          )}
+
+          {reportSections.complianceMapping && (
+            <motion.section key="gen-mapping" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
+                <span className="ia-code">SEC IV-B</span>
+                <h4>
+                  IV-B. ISO/IEC 42001 &amp; NBE Regulatory Compliance Mapping → Findings (
+                  {reportFilteredFindings.length})
+                </h4>
+              </motion.div>
+              <div className="ia-gen-table-wrap">
+                <table className="ia-gen-table">
+                  <thead>
+                    <tr>
+                      <th>CODE &amp; SCOPE</th>
+                      <th>AI IS AUDIT FINDING</th>
+                      <th>ISO/IEC 42001:2023 CLAUSES</th>
+                      <th>NBE REGULATORY REQUIREMENTS</th>
+                      <th>ISO 27001 &amp; CONTROLS</th>
+                      <th>RISK</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportFilteredFindings.map(({ seed, live }) => {
+                      const sev = (live?.severity || seed.severity).toUpperCase();
+                      return (
+                        <tr key={seed.findingCode}>
+                          <td className="ia-is-no-cell">
+                            <span className="ia-code">{seed.findingCode}</span>
+                            <span className="ia-map-scope-label">Scope {seed.scopeAreaCode}</span>
+                          </td>
+                          <td>
+                            <b>{seed.findingStatement}</b>
+                          </td>
+                          <td>{seed.iso42001Clauses.join(" · ")}</td>
+                          <td>{seed.nbeRequirements.join(" · ")}</td>
+                          <td>
+                            <div>{seed.iso27001Refs.join(", ")}</div>
+                            <small style={{ color: "#1f436d", fontWeight: 700 }}>
+                              {seed.linkedControlRefs.join(", ")}
+                            </small>
+                          </td>
+                          <td>
+                            <span className={`priority ${sev.toLowerCase()}`}>{sev}</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {reportFilteredFindings.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="muted" style={{ textAlign: "center", padding: 18 }}>
+                          No compliance mapping entries match the selected report filter.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </motion.section>
           )}
 
           {reportSections.recommendations && (
-            <section className="ia-gen-section">
-              <div className="ia-gen-sec-title">
+            <motion.section key="gen-recs" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
                 <span className="ia-code">SEC V</span>
                 <h4>
                   V. Recommendation &amp; Management CAPA Table ({reportFilteredFindings.length}{" "}
                   Actions)
                 </h4>
-              </div>
+              </motion.div>
               <div className="ia-gen-table-wrap">
                 <table className="ia-gen-table">
                   <thead>
@@ -2687,18 +2844,18 @@ export default function InternalAuditWorkspace({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </motion.section>
           )}
 
           {reportSections.controlChecklist && (
-            <section className="ia-gen-section">
-              <div className="ia-gen-sec-title">
+            <motion.section key="gen-checklist" {...REPORT_SECTION_MOTION} className="ia-gen-section">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-gen-sec-title">
                 <span className="ia-code">SEC VI</span>
                 <h4>
                   VI. AI Control Compliance Checklist Summary (AI-CTL-01 – AI-CTL-
                   {String(AI_IS_AUDIT_CHECKLIST_ITEMS.length).padStart(2, "0")})
                 </h4>
-              </div>
+              </motion.div>
               <div className="ia-gen-table-wrap">
                 <table className="ia-gen-table">
                   <thead>
@@ -2727,7 +2884,12 @@ export default function InternalAuditWorkspace({
                               {meta?.isoRef}
                             </small>
                           </td>
-                          <td>{seedItem.question}</td>
+                          <td>
+                            <div>{seedItem.question}</div>
+                            <small style={{ display: "block", color: "#52647b", marginTop: 4 }}>
+                              <strong>Expected Evidence:</strong> {seedItem.expectedEvidence}
+                            </small>
+                          </td>
                           <td>
                             <span className={`result-tag ${result.toLowerCase().replace("/", "")}`}>
                               {result}
@@ -2740,8 +2902,9 @@ export default function InternalAuditWorkspace({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </motion.section>
           )}
+          </AnimatePresence>
 
           <section className="ia-print-signoff-grid" aria-label="Governance Sign-Off & Endorsement">
             <div className="ia-print-signoff-box">
@@ -3493,6 +3656,7 @@ export default function InternalAuditWorkspace({
       )}
 
       {view === "IS Audit Assessments" && (
+        <MotionConfig reducedMotion="user">
         <div className="ia-is-dossier">
           <div className="ia-header-bar no-print">
             <div>
@@ -3535,6 +3699,13 @@ export default function InternalAuditWorkspace({
               </button>
               <button
                 type="button"
+                className="secondary ia-intro-obj-pdf-btn"
+                onClick={handleExportAiIntroObjectivesPdf}
+              >
+                <Download size={15} /> Intro &amp; Objectives PDF
+              </button>
+              <button
+                type="button"
                 className="primary ia-prelim-pdf-btn"
                 onClick={handleExportAiPreliminaryReportPdf}
               >
@@ -3550,12 +3721,22 @@ export default function InternalAuditWorkspace({
             </div>
           </div>
 
-          <div className="ia-is-banner panel">
+          <motion.div {...REPORT_HEADER_MOTION} className="ia-is-banner ia-record-card panel">
             <div className="ia-is-banner-top">
               <div>
-                <span className="ia-code">{AI_IS_AUDIT_DOSSIER.assessmentCode}</span>
+                <div className="ia-record-badges">
+                  <span className="ia-code">{AI_IS_AUDIT_DOSSIER.assessmentCode}</span>
+                  <span className="ia-record-date-pill">
+                    <Clock3 size={12} /> Conducted: November 2026
+                  </span>
+                  <span className="ia-record-type-pill">
+                    IS Audit Assessment Control Record
+                  </span>
+                </div>
                 <h3>{AI_IS_AUDIT_DOSSIER.title}</h3>
-                <p>{AI_IS_AUDIT_DOSSIER.subtitle}</p>
+                <p>
+                  {AI_IS_AUDIT_DOSSIER.subtitle} · Auditee: {AI_IS_AUDIT_DOSSIER.auditeeUnits}
+                </p>
               </div>
               <div className="ia-is-badges">
                 <span className="status reporting">
@@ -3569,22 +3750,100 @@ export default function InternalAuditWorkspace({
 
             <div className="ia-is-meta-grid">
               <div>
-                <small>Audit Function</small>
+                <small>Audit Function &amp; Team</small>
                 <b>{AI_IS_AUDIT_DOSSIER.auditTeam}</b>
               </div>
               <div>
-                <small>Methodology &amp; Period</small>
+                <small>Conducted &amp; Reporting Period</small>
                 <b>
-                  {AI_IS_AUDIT_DOSSIER.methodology} · {AI_IS_AUDIT_DOSSIER.assessmentPeriod}
+                  November 2026 (Fieldwork) · {AI_IS_AUDIT_DOSSIER.assessmentPeriod}
                 </b>
               </div>
               <div>
-                <small>Auditable Areas</small>
-                <b className="tabular-nums">12 AI Control Areas</b>
+                <small>Checklist Control Coverage</small>
+                <b className="tabular-nums">
+                  {aiChecklistStats.total} Controls ({aiChecklistStats.fail} Fail ·{" "}
+                  {aiChecklistStats.pass} Pass · {aiChecklistStats.na} N/A ·{" "}
+                  {aiChecklistStats.pending} Pending)
+                </b>
               </div>
               <div>
-                <small>Preliminary Findings</small>
+                <small>Preliminary Audit Findings</small>
                 <b className="tabular-nums">10 Findings (9 High · 1 Medium)</b>
+              </div>
+            </div>
+
+            <div className="ia-record-checklist-strip">
+              <div className="ia-record-strip-head">
+                <div>
+                  <b>Assessment Checklist Controls (AI-CTL-01 – AI-CTL-{String(aiChecklistStats.total).padStart(2, "0")})</b>
+                  <span>
+                    Click any control badge or jump directly to the interactive checklist below to update status, comments, and evidence
+                  </span>
+                </div>
+                <div className="ia-record-strip-actions no-print">
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => {
+                      if (isAuditSectionTab !== "ALL" && isAuditSectionTab !== "CHECKLIST") {
+                        setIsAuditSectionTab("CHECKLIST");
+                      }
+                      setTimeout(() => {
+                        document
+                          .getElementById("ia-is-checklist-section")
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }, 80);
+                    }}
+                  >
+                    <ListChecks size={12} /> Checklist Items ({aiChecklistStats.total})
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => jumpToAiFindings()}
+                  >
+                    <AlertTriangle size={12} /> View Findings Register (10)
+                  </button>
+                </div>
+              </div>
+              <div className="ia-record-ctl-chips">
+                {(aiAuditChecklist?.items?.length
+                  ? aiAuditChecklist.items.map((item) => ({
+                      ref: item.item_ref || `CHK-${item.id}`,
+                      result: item.result,
+                    }))
+                  : AI_IS_AUDIT_CHECKLIST_ITEMS.map((seed) => ({
+                      ref: seed.itemRef,
+                      result: seed.result,
+                    }))
+                ).map((ctl) => {
+                  const meta = AI_CONTROL_META[ctl.ref];
+                  const statusSlug = ctl.result.toLowerCase().replace("/", "");
+                  return (
+                    <button
+                      key={ctl.ref}
+                      type="button"
+                      className={`ia-record-ctl-chip status-${statusSlug}`}
+                      title={meta ? `${ctl.ref}: ${meta.scopeLabel} (${ctl.result})` : ctl.ref}
+                      onClick={() => {
+                        setAiChecklistSearch(ctl.ref);
+                        setAiChecklistFilter("ALL");
+                        if (isAuditSectionTab !== "ALL" && isAuditSectionTab !== "CHECKLIST") {
+                          setIsAuditSectionTab("CHECKLIST");
+                        }
+                        setTimeout(() => {
+                          document
+                            .getElementById("ia-is-checklist-section")
+                            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }, 80);
+                      }}
+                    >
+                      <span className="ia-record-ctl-ref">{ctl.ref}</span>
+                      <span className={`ia-comp-status-pill ${statusSlug}`}>{ctl.result}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -3594,7 +3853,7 @@ export default function InternalAuditWorkspace({
                 <em key={std}>{std}</em>
               ))}
             </div>
-          </div>
+          </motion.div>
 
           <div className="ia-is-section-tabs no-print" role="tablist" aria-label="IS Audit Report Sections">
             {(
@@ -3625,8 +3884,12 @@ export default function InternalAuditWorkspace({
           </div>
 
           {(isAuditSectionTab === "ALL" || isAuditSectionTab === "OVERVIEW") && (
-            <section className="panel ia-section-card ia-overview-panel">
-              <div className="panel-head">
+            <motion.section
+              key={`overview-${isAuditSectionTab}`}
+              {...REPORT_SECTION_MOTION}
+              className="panel ia-section-card ia-overview-panel"
+            >
+              <motion.div {...REPORT_HEADER_MOTION} className="panel-head">
                 <div>
                   <h3>Assessment Section Overview — Executive Background, Methodology &amp; Scope</h3>
                   <p>
@@ -3636,10 +3899,14 @@ export default function InternalAuditWorkspace({
                 <span className="panel-icon teal">
                   <Compass size={16} />
                 </span>
-              </div>
+              </motion.div>
 
               <div className="ia-overview-grid">
-                <div className="ia-overview-card">
+                <motion.div
+                  {...REPORT_CARD_MOTION(0)}
+                  whileHover={{ y: -2, scale: 1.005 }}
+                  className="ia-overview-card"
+                >
                   <div className="ia-overview-card-head">
                     <BookOpen size={14} />
                     <b>Executive Background</b>
@@ -3653,9 +3920,13 @@ export default function InternalAuditWorkspace({
                     <span>Plan: FY 2026/2027</span>
                     <span>Units: {AI_IS_AUDIT_DOSSIER.auditeeUnits}</span>
                   </div>
-                </div>
+                </motion.div>
 
-                <div className="ia-overview-card">
+                <motion.div
+                  {...REPORT_CARD_MOTION(1)}
+                  whileHover={{ y: -2, scale: 1.005 }}
+                  className="ia-overview-card"
+                >
                   <div className="ia-overview-card-head">
                     <ShieldCheck size={14} />
                     <b>Methodology &amp; Assurance Criteria</b>
@@ -3669,7 +3940,7 @@ export default function InternalAuditWorkspace({
                     <span>Approach: RBIA</span>
                     <span>Control Tests: {aiChecklistStats.total} Controls ({aiChecklistStats.fail} Fail · {aiChecklistStats.na} N/A · {aiChecklistStats.pass} Pass)</span>
                   </div>
-                </div>
+                </motion.div>
               </div>
 
               <div className="ia-overview-scope-block">
@@ -3690,7 +3961,12 @@ export default function InternalAuditWorkspace({
                         ? "COMPLIANCE"
                         : "READINESS";
                     return (
-                      <div className="ia-overview-pillar" key={item.pillar}>
+                      <motion.div
+                        {...REPORT_CARD_MOTION(idx)}
+                        whileHover={{ y: -2, scale: 1.01 }}
+                        className="ia-overview-pillar"
+                        key={item.pillar}
+                      >
                         <div className="ia-overview-pillar-top">
                           <b>{item.pillar}</b>
                           <span className="ia-code">{item.areas}</span>
@@ -3715,7 +3991,7 @@ export default function InternalAuditWorkspace({
                             Scope Details
                           </button>
                         </div>
-                      </div>
+                      </motion.div>
                     );
                   })}
                 </div>
@@ -3726,43 +4002,69 @@ export default function InternalAuditWorkspace({
                   <em key={std}>{std}</em>
                 ))}
               </div>
-            </section>
+            </motion.section>
           )}
 
           {(isAuditSectionTab === "ALL" || isAuditSectionTab === "INTRO") && (
-            <section className="panel ia-section-card">
-              <div className="panel-head">
+            <motion.section
+              key={`intro-${isAuditSectionTab}`}
+              {...REPORT_SECTION_MOTION}
+              className="panel ia-section-card"
+            >
+              <motion.div {...REPORT_HEADER_MOTION} className="panel-head">
                 <div>
                   <h3>I. Introduction</h3>
                   <p>
                     Context, Risk-Based Internal Audit (RBIA) approach, regulatory/standards alignment, and governance purpose
                   </p>
                 </div>
-                <span className="panel-icon">
-                  <BookOpen size={16} />
-                </span>
-              </div>
+                <div className="ia-prelim-head-actions no-print">
+                  <button
+                    type="button"
+                    className="secondary ia-intro-obj-pdf-btn"
+                    onClick={handleExportAiIntroObjectivesPdf}
+                  >
+                    <Download size={14} /> Export Intro &amp; Objectives PDF
+                  </button>
+                  <span className="panel-icon">
+                    <BookOpen size={16} />
+                  </span>
+                </div>
+              </motion.div>
               <div className="ia-prose-stack">
                 {AI_IS_AUDIT_DOSSIER.introduction.map((para, idx) => (
                   <p key={idx}>{para}</p>
                 ))}
               </div>
-            </section>
+            </motion.section>
           )}
 
           {(isAuditSectionTab === "ALL" || isAuditSectionTab === "OBJECTIVES") && (
-            <section className="panel ia-section-card">
-              <div className="panel-head">
+            <motion.section
+              key={`objectives-${isAuditSectionTab}`}
+              {...REPORT_SECTION_MOTION}
+              className="panel ia-section-card"
+            >
+              <motion.div {...REPORT_HEADER_MOTION} className="panel-head">
                 <div>
                   <h3>II. Objective of the IS Audit Assessment &amp; Detailed Objectives Checklist</h3>
                   <p>
                     Specific compliance, governance, employee awareness, and operational readiness assurance targets
                   </p>
                 </div>
-                <span className="panel-icon teal">
-                  <ListChecks size={16} />
-                </span>
-              </div>
+                <div className="ia-prelim-head-actions no-print">
+                  <button
+                    type="button"
+                    className="secondary ia-intro-obj-pdf-btn"
+                    onClick={handleExportAiIntroObjectivesPdf}
+                  >
+                    <Download size={14} /> Export Intro &amp; Objectives PDF
+                  </button>
+                  <span className="panel-icon teal">
+                    <ListChecks size={16} />
+                  </span>
+                </div>
+              </motion.div>
               <p className="ia-section-lead">{AI_IS_AUDIT_DOSSIER.objectiveIntro}</p>
 
               <div className="ia-obj-pillar-strip">
@@ -3807,7 +4109,7 @@ export default function InternalAuditWorkspace({
                       desc: "Adoption screening, continuity & CAPA roadmap",
                     },
                   ] as const
-                ).map((pill) => {
+                ).map((pill, pIdx) => {
                   const targetsInPill =
                     pill.key === "ALL"
                       ? AI_IS_AUDIT_DOSSIER.objectiveTargets
@@ -3822,9 +4124,12 @@ export default function InternalAuditWorkspace({
                     (r) => aiControlStatusByRef.get(r)?.result === "PASS"
                   ).length;
                   return (
-                    <button
+                    <motion.button
                       key={pill.key}
                       type="button"
+                      {...REPORT_CARD_MOTION(pIdx)}
+                      whileHover={{ y: -2, scale: 1.01 }}
+                      whileTap={{ scale: 0.99 }}
                       className={`ia-obj-pillar-btn ${
                         isAuditObjPillarFilter === pill.key ? "active" : ""
                       }`}
@@ -3838,7 +4143,7 @@ export default function InternalAuditWorkspace({
                       <span className="ia-obj-pillar-stat tabular-nums">
                         {uniqueCtls.length} controls · {passCtls} Pass · {failCtls} Fail
                       </span>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -3922,12 +4227,16 @@ export default function InternalAuditWorkspace({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </motion.section>
           )}
 
           {(isAuditSectionTab === "ALL" || isAuditSectionTab === "SCOPE") && (
-            <section className="panel ia-section-card">
-              <div className="panel-head">
+            <motion.section
+              key={`scope-${isAuditSectionTab}`}
+              {...REPORT_SECTION_MOTION}
+              className="panel ia-section-card"
+            >
+              <motion.div {...REPORT_HEADER_MOTION} className="panel-head">
                 <div>
                   <h3>III. Scope of the Assessment (12 Auditable AI Control Areas)</h3>
                   <p>FY 2026/2027 Internal Audit Plan coverage across AI governance, usage, protection &amp; continuity</p>
@@ -3935,25 +4244,34 @@ export default function InternalAuditWorkspace({
                 <span className="panel-icon">
                   <Layers size={16} />
                 </span>
-              </div>
+              </motion.div>
               <p className="ia-section-lead">{AI_IS_AUDIT_DOSSIER.scopeIntro}</p>
               <div className="ia-scope-grid">
-                {AI_IS_AUDIT_DOSSIER.scopeAreas.map((area) => (
-                  <div className="ia-scope-card" key={area.code}>
+                {AI_IS_AUDIT_DOSSIER.scopeAreas.map((area, idx) => (
+                  <motion.div
+                    {...REPORT_CARD_MOTION(idx)}
+                    whileHover={{ y: -2, scale: 1.008 }}
+                    className="ia-scope-card"
+                    key={area.code}
+                  >
                     <div className="ia-scope-head">
                       <span className="ia-code">{area.code}</span>
                       <b>{area.title}</b>
                     </div>
                     <p>{area.description}</p>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
-            </section>
+            </motion.section>
           )}
 
           {(isAuditSectionTab === "ALL" || isAuditSectionTab === "SUMMARY") && (
-            <section className="panel ia-section-card">
-              <div className="panel-head">
+            <motion.section
+              key={`summary-${isAuditSectionTab}`}
+              {...REPORT_SECTION_MOTION}
+              className="panel ia-section-card"
+            >
+              <motion.div {...REPORT_HEADER_MOTION} className="panel-head">
                 <div>
                   <h3>IV. Executive Summary – AI Usage, Awareness and Readiness Assessment Control</h3>
                   <p>Preliminary IS Audit Report · Key Control Gaps &amp; Stakeholder Appreciation</p>
@@ -3970,7 +4288,7 @@ export default function InternalAuditWorkspace({
                     <ShieldCheck size={16} />
                   </span>
                 </div>
-              </div>
+              </motion.div>
               <div className="ia-prose-stack">
                 {AI_IS_AUDIT_DOSSIER.executiveSummaryIntro.map((para, idx) => (
                   <p key={idx}>{para}</p>
@@ -3996,12 +4314,20 @@ export default function InternalAuditWorkspace({
                 <CheckCircle2 size={15} />
                 <span>{AI_IS_AUDIT_DOSSIER.acknowledgement}</span>
               </div>
-            </section>
+            </motion.section>
           )}
 
           {(isAuditSectionTab === "ALL" || isAuditSectionTab === "FINDINGS") && (
-            <section className="panel ia-section-card">
-              <div className="ia-is-findings-head">
+            <motion.section
+              key={`findings-${isAuditSectionTab}`}
+              {...REPORT_SECTION_MOTION}
+              className="panel ia-section-card"
+            >
+              <motion.div
+                key={`findings-head-${isAuditFindingsViewMode}`}
+                {...REPORT_HEADER_MOTION}
+                className="ia-is-findings-head"
+              >
                 <div>
                   <h3>
                     {isAuditFindingsViewMode === "COMPLIANCE_MAPPING"
@@ -4066,7 +4392,7 @@ export default function InternalAuditWorkspace({
                     ))}
                   </div>
                 </div>
-              </div>
+              </motion.div>
 
               {isAuditFindingsViewMode === "TABLE" ? (
                 <div className="ia-is-findings-table-wrap">
@@ -4198,10 +4524,13 @@ export default function InternalAuditWorkspace({
                           note: "Clauses 4.1, 6.1–6.2, 7.2–7.3, 8.2–8.3",
                         },
                       ] as const
-                    ).map((dom) => (
-                      <button
+                    ).map((dom, dIdx) => (
+                      <motion.button
                         key={dom.key}
                         type="button"
+                        {...REPORT_CARD_MOTION(dIdx)}
+                        whileHover={{ y: -2, scale: 1.01 }}
+                        whileTap={{ scale: 0.99 }}
                         className={`ia-map-domain-btn ${
                           isAuditMappingCategoryFilter === dom.key ? "active" : ""
                         }`}
@@ -4212,7 +4541,7 @@ export default function InternalAuditWorkspace({
                           <b className="tabular-nums">{dom.count}</b>
                         </div>
                         <small>{dom.note}</small>
-                      </button>
+                      </motion.button>
                     ))}
                   </div>
 
@@ -4365,15 +4694,17 @@ export default function InternalAuditWorkspace({
                   </div>
                 </div>
               )}
-            </section>
+            </motion.section>
           )}
 
           {isAuditSectionTab === "MAPPING" && (
-            <section
+            <motion.section
+              key="mapping-standalone"
+              {...REPORT_SECTION_MOTION}
               className="panel ia-section-card"
               aria-label="ISO 42001 and NBE Compliance Mapping to AI Audit Findings"
             >
-              <div className="ia-is-findings-head">
+              <motion.div {...REPORT_HEADER_MOTION} className="ia-is-findings-head">
                 <div>
                   <h3>
                     ISO/IEC 42001 &amp; NBE Regulatory Compliance Mapping → Findings Table (
@@ -4426,7 +4757,7 @@ export default function InternalAuditWorkspace({
                     <Scale size={14} /> Open Findings Table
                   </button>
                 </div>
-              </div>
+              </motion.div>
 
               <div className="ia-map-summary-strip no-print">
                 {(
@@ -4462,10 +4793,13 @@ export default function InternalAuditWorkspace({
                       note: "Clauses 4.1, 6.1–6.2, 7.2–7.3, 8.2–8.3",
                     },
                   ] as const
-                ).map((dom) => (
-                  <button
+                ).map((dom, dIdx) => (
+                  <motion.button
                     key={dom.key}
                     type="button"
+                    {...REPORT_CARD_MOTION(dIdx)}
+                    whileHover={{ y: -2, scale: 1.01 }}
+                    whileTap={{ scale: 0.99 }}
                     className={`ia-map-domain-btn ${
                       isAuditMappingCategoryFilter === dom.key ? "active" : ""
                     }`}
@@ -4476,7 +4810,7 @@ export default function InternalAuditWorkspace({
                       <b className="tabular-nums">{dom.count}</b>
                     </div>
                     <small>{dom.note}</small>
-                  </button>
+                  </motion.button>
                 ))}
               </div>
 
@@ -4628,16 +4962,18 @@ export default function InternalAuditWorkspace({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </motion.section>
           )}
 
           {(isAuditSectionTab === "ALL" || isAuditSectionTab === "FINDINGS") && (
-            <section
+            <motion.section
+              key={`recs-${isAuditSectionTab}`}
+              {...REPORT_SECTION_MOTION}
               className="panel ia-section-card"
               id="ia-is-recommendations-section"
               aria-label="Recommendation and Management CAPA Roadmap Table"
             >
-              <div className="panel-head">
+              <motion.div {...REPORT_HEADER_MOTION} className="panel-head">
                 <div>
                   <h3>
                     V. Recommendation &amp; Management CAPA Roadmap Table (
@@ -4651,7 +4987,7 @@ export default function InternalAuditWorkspace({
                 <span className="panel-icon teal">
                   <CheckCircle2 size={16} />
                 </span>
-              </div>
+              </motion.div>
 
               <div className="ia-gen-table-wrap">
                 <table className="ia-gen-table">
@@ -4700,11 +5036,13 @@ export default function InternalAuditWorkspace({
                   </tbody>
                 </table>
               </div>
-            </section>
+            </motion.section>
           )}
 
           {isAuditSectionTab === "ALL" && (
-            <section
+            <motion.section
+              key="signoff-all"
+              {...REPORT_SECTION_MOTION}
               className="panel ia-section-card ia-print-signoff-section"
               aria-label="Printer-Friendly Report Sign-Off Block"
             >
@@ -4725,17 +5063,31 @@ export default function InternalAuditWorkspace({
                   <div className="ia-print-signoff-line">Endorsement &amp; Date: ___________________</div>
                 </div>
               </div>
-            </section>
+            </motion.section>
           )}
 
-          {isAuditSectionTab === "CHECKLIST" && renderAiComplianceChecklist()}
-          {isAuditSectionTab === "REPORT_PREVIEW" && renderAiReportGeneratorPreview()}
+          {(isAuditSectionTab === "ALL" || isAuditSectionTab === "CHECKLIST") && (
+            <motion.div
+              key={`checklist-${isAuditSectionTab}`}
+              id="ia-is-checklist-section"
+              {...REPORT_SECTION_MOTION}
+            >
+              {renderAiComplianceChecklist()}
+            </motion.div>
+          )}
+          {isAuditSectionTab === "REPORT_PREVIEW" && (
+            <motion.div key="tab-report-preview" {...REPORT_SECTION_MOTION}>
+              {renderAiReportGeneratorPreview()}
+            </motion.div>
+          )}
         </div>
+        </MotionConfig>
       )}
 
       {view === "AI Compliance Checklist" && (
+        <MotionConfig reducedMotion="user">
         <div className="ia-is-dossier">
-          <div className="ia-header-bar no-print">
+          <motion.div {...REPORT_HEADER_MOTION} className="ia-header-bar no-print">
             <div>
               <div className="eyebrow">
                 IS AUDIT ASSESSMENT CONTROL · INTERACTIVE COMPLIANCE CHECKLIST
@@ -4765,10 +5117,11 @@ export default function InternalAuditWorkspace({
                 <Download size={15} /> Export Report Pack
               </button>
             </div>
-          </div>
+          </motion.div>
 
           {renderAiComplianceChecklist()}
         </div>
+        </MotionConfig>
       )}
 
       {view === "Fieldwork & Checklists" && (
@@ -5182,6 +5535,40 @@ export default function InternalAuditWorkspace({
                   />
                 </label>
               </div>
+              <div className="ia-form-grid" style={{ marginTop: 8 }}>
+                <label>
+                  Criteria (ISO/IEC 42001 &amp; NBE Standards)
+                  <input
+                    value={fndCriteria}
+                    onChange={(e) => setFndCriteria(e.target.value)}
+                    placeholder="e.g., ISO/IEC 42001 Cl. 5.2; NBE IT Risk Directive"
+                  />
+                </label>
+                <label>
+                  Threat
+                  <input
+                    value={fndThreat}
+                    onChange={(e) => setFndThreat(e.target.value)}
+                    placeholder="Threat scenario or exposure source"
+                  />
+                </label>
+                <label>
+                  Vulnerability
+                  <input
+                    value={fndVulnerability}
+                    onChange={(e) => setFndVulnerability(e.target.value)}
+                    placeholder="Control or governance weakness"
+                  />
+                </label>
+                <label>
+                  Impact
+                  <input
+                    value={fndImpact}
+                    onChange={(e) => setFndImpact(e.target.value)}
+                    placeholder="Operational, regulatory, or confidentiality impact"
+                  />
+                </label>
+              </div>
               <label style={{ display: "block", marginTop: 8 }}>
                 <span className="ia-field-lbl">Recommendation / CAPA Guidance</span>
                 <input
@@ -5197,6 +5584,55 @@ export default function InternalAuditWorkspace({
               </div>
             </form>
           )}
+
+          <div className="ia-fnd-ai-banner panel">
+            <div>
+              <div className="ia-record-badges">
+                <span className="ia-code">{AI_IS_AUDIT_DOSSIER.assessmentCode}</span>
+                <span className="ia-record-date-pill">
+                  <Clock3 size={12} /> Conducted: November 2026
+                </span>
+              </div>
+              <b>
+                AI Usage, Awareness &amp; Readiness IS Audit — {aiEngagementFindings.length} Preliminary Findings (
+                {aiEngagementFindings.filter((f) => f.severity.toUpperCase() === "HIGH").length} High ·{" "}
+                {aiEngagementFindings.filter((f) => f.severity.toUpperCase() === "MEDIUM").length} Medium)
+              </b>
+              <small>
+                Includes ISO/IEC 42001:2023 &amp; NBE regulatory criteria, Threat, Vulnerability, Impact, and Risk Levels for FND-2026-AI-01 through FND-2026-AI-10.
+              </small>
+            </div>
+            <div className="ia-fnd-ai-actions">
+              <button
+                type="button"
+                className={
+                  findingEngagementFilter === String(aiAuditEngagement?.id ?? 6)
+                    ? "primary ia-navy-btn"
+                    : "secondary"
+                }
+                onClick={() => {
+                  const aiId = String(aiAuditEngagement?.id ?? 6);
+                  setFindingEngagementFilter((prev) => (prev === aiId ? "ALL" : aiId));
+                  setFindingFilter("ALL");
+                }}
+              >
+                <Cpu size={14} />{" "}
+                {findingEngagementFilter === String(aiAuditEngagement?.id ?? 6)
+                  ? "Showing 10 AI Audit Findings (Show All)"
+                  : "Filter: 10 Preliminary AI Audit Findings"}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setIsAuditSectionTab("ALL");
+                  onNavigate("IS Audit Assessments");
+                }}
+              >
+                <FileCheck2 size={14} /> Open IS Audit Assessment
+              </button>
+            </div>
+          </div>
 
           <div className="ia-filter-row">
             <div className="segmented-control">
@@ -5246,13 +5682,13 @@ export default function InternalAuditWorkspace({
           </div>
 
           <div className="tablewrap">
-            <table>
+            <table className="ia-fnd-register-table">
               <thead>
                 <tr>
-                  <th>CODE</th>
+                  <th>CODE &amp; RISK</th>
                   <th>FINDING &amp; ROOT CAUSE</th>
-                  <th>RATING</th>
-                  <th>AGING</th>
+                  <th>CRITERIA (ISO/IEC 42001 &amp; NBE STANDARDS)</th>
+                  <th>THREAT · VULNERABILITY · IMPACT</th>
                   <th>OWNER / DUE</th>
                   <th>STATUS</th>
                   <th>ACTIONS</th>
@@ -5261,25 +5697,95 @@ export default function InternalAuditWorkspace({
               <tbody>
                 {filteredFindings.map((f) => {
                   const ageDays = computeAgeDays(f.created_at);
+                  const aiSeed = aiSeedByCode.get(f.finding_code);
+                  const isoClauses = f.iso_42001_clauses?.length
+                    ? f.iso_42001_clauses
+                    : aiSeed?.iso42001Clauses || [];
+                  const nbeReqs = f.nbe_requirements?.length
+                    ? f.nbe_requirements
+                    : aiSeed?.nbeRequirements || [];
+                  const criteriaText =
+                    f.criteria ||
+                    (aiSeed
+                      ? `${aiSeed.criteria} | NBE Standards: ${aiSeed.nbeRequirements.join("; ")}`
+                      : null);
+                  const threatText = f.threat || aiSeed?.threat || null;
+                  const vulnText = f.vulnerability || aiSeed?.vulnerability || null;
+                  const impactText = f.impact || aiSeed?.impact || null;
                   return (
                     <tr key={f.id}>
                       <td className="mono-cell">
-                        {f.finding_code}
-                        {f.escalated && <span className="ia-overdue-flag">ESCALATED</span>}
+                        <div className="ia-fnd-code-col">
+                          <b>{f.finding_code}</b>
+                          <span className={`priority ${f.severity.toLowerCase()}`}>
+                            {f.severity} RISK
+                          </span>
+                          {f.escalated && <span className="ia-overdue-flag">ESCALATED</span>}
+                        </div>
                       </td>
                       <td>
-                        <b>{f.title}</b>
-                        <small style={{ display: "block", color: "#78859a", marginTop: 3 }}>
-                          Root cause: {f.root_cause || "Pending RCA"}
-                        </small>
+                        <div className="ia-fnd-title-col">
+                          <b>{f.title}</b>
+                          <small>Root cause: {f.root_cause || "Pending RCA"}</small>
+                        </div>
                       </td>
                       <td>
-                        <span className={`priority ${f.severity.toLowerCase()}`}>{f.severity}</span>
+                        <div className="ia-fnd-criteria-col">
+                          {criteriaText ? (
+                            <p className="ia-fnd-criteria-text">{criteriaText}</p>
+                          ) : (
+                            <span className="muted">Bank Internal Policy &amp; ITGC Standard</span>
+                          )}
+                          {(isoClauses.length > 0 || nbeReqs.length > 0) && (
+                            <div className="ia-fnd-std-pills">
+                              {isoClauses.map((cl) => (
+                                <span key={cl} className="ia-fnd-std-pill iso">
+                                  ISO 42001: {cl}
+                                </span>
+                              ))}
+                              {nbeReqs.map((nbe) => (
+                                <span key={nbe} className="ia-fnd-std-pill nbe">
+                                  {nbe}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </td>
-                      <td className="tabular-nums">{ageDays} days</td>
+                      <td>
+                        {threatText || vulnText || impactText ? (
+                          <div className="ia-fnd-tvi-stack">
+                            {threatText && (
+                              <div className="ia-fnd-tvi-item threat">
+                                <small>THREAT</small>
+                                <span>{threatText}</span>
+                              </div>
+                            )}
+                            {vulnText && (
+                              <div className="ia-fnd-tvi-item vuln">
+                                <small>VULNERABILITY</small>
+                                <span>{vulnText}</span>
+                              </div>
+                            )}
+                            {impactText && (
+                              <div className="ia-fnd-tvi-item impact">
+                                <small>IMPACT</small>
+                                <span>{impactText}</span>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="muted">
+                            {f.description || "Operational / control gap tracked for remediation."}
+                          </span>
+                        )}
+                      </td>
                       <td>
                         <div>{f.owner || "Unassigned"}</div>
                         <small className="tabular-nums">{f.due_date || "No due date"}</small>
+                        <small style={{ display: "block", color: "#78859a" }} className="tabular-nums">
+                          {ageDays} days open
+                        </small>
                       </td>
                       <td>
                         <span className={`status ${f.status.toLowerCase()}`}>
@@ -5321,44 +5827,71 @@ export default function InternalAuditWorkspace({
                   Close panel
                 </button>
               </div>
-              {(selectedFinding.criteria ||
-                selectedFinding.threat ||
-                selectedFinding.vulnerability ||
-                selectedFinding.impact ||
-                selectedFinding.recommendation) && (
-                <div className="ia-finding-breakdown">
-                  {selectedFinding.criteria && (
-                    <div className="ia-fb-item full">
-                      <small>AUDIT CRITERIA</small>
-                      <p>{selectedFinding.criteria}</p>
-                    </div>
-                  )}
-                  {selectedFinding.threat && (
-                    <div className="ia-fb-item">
-                      <small>THREAT</small>
-                      <p>{selectedFinding.threat}</p>
-                    </div>
-                  )}
-                  {selectedFinding.vulnerability && (
-                    <div className="ia-fb-item">
-                      <small>VULNERABILITY</small>
-                      <p>{selectedFinding.vulnerability}</p>
-                    </div>
-                  )}
-                  {selectedFinding.impact && (
-                    <div className="ia-fb-item">
-                      <small>IMPACT</small>
-                      <p>{selectedFinding.impact}</p>
-                    </div>
-                  )}
-                  {selectedFinding.recommendation && (
-                    <div className="ia-fb-item full">
-                      <small>RECOMMENDATION</small>
-                      <p>{selectedFinding.recommendation}</p>
-                    </div>
-                  )}
-                </div>
-              )}
+              {(() => {
+                const aiSeed = aiSeedByCode.get(selectedFinding.finding_code);
+                const isoClauses = selectedFinding.iso_42001_clauses?.length
+                  ? selectedFinding.iso_42001_clauses
+                  : aiSeed?.iso42001Clauses || [];
+                const nbeReqs = selectedFinding.nbe_requirements?.length
+                  ? selectedFinding.nbe_requirements
+                  : aiSeed?.nbeRequirements || [];
+                const criteriaText = selectedFinding.criteria || aiSeed?.criteria;
+                const threatText = selectedFinding.threat || aiSeed?.threat;
+                const vulnText = selectedFinding.vulnerability || aiSeed?.vulnerability;
+                const impactText = selectedFinding.impact || aiSeed?.impact;
+                const recText = selectedFinding.recommendation || aiSeed?.recommendation;
+                if (!criteriaText && !threatText && !vulnText && !impactText && !recText) {
+                  return null;
+                }
+                return (
+                  <div className="ia-finding-breakdown">
+                    {criteriaText && (
+                      <div className="ia-fb-item full">
+                        <small>AUDIT CRITERIA (ISO/IEC 42001 &amp; NBE STANDARDS)</small>
+                        <p>{criteriaText}</p>
+                        {(isoClauses.length > 0 || nbeReqs.length > 0) && (
+                          <div className="ia-fnd-std-pills" style={{ marginTop: 6 }}>
+                            {isoClauses.map((cl) => (
+                              <span key={cl} className="ia-fnd-std-pill iso">
+                                ISO/IEC 42001: {cl}
+                              </span>
+                            ))}
+                            {nbeReqs.map((nbe) => (
+                              <span key={nbe} className="ia-fnd-std-pill nbe">
+                                {nbe}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {threatText && (
+                      <div className="ia-fb-item">
+                        <small>THREAT</small>
+                        <p>{threatText}</p>
+                      </div>
+                    )}
+                    {vulnText && (
+                      <div className="ia-fb-item">
+                        <small>VULNERABILITY</small>
+                        <p>{vulnText}</p>
+                      </div>
+                    )}
+                    {impactText && (
+                      <div className="ia-fb-item">
+                        <small>IMPACT</small>
+                        <p>{impactText}</p>
+                      </div>
+                    )}
+                    {recText && (
+                      <div className="ia-fb-item full">
+                        <small>RECOMMENDATION</small>
+                        <p>{recText}</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="ia-detail-grid">
                 <div>
                   <label className="ia-field-lbl">Management Response</label>

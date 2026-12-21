@@ -439,46 +439,188 @@ function riskPdfColors(level: string): { fill: string; border: string; text: str
   return { fill: "0.91 0.97 0.94", border: "0.76 0.91 0.83", text: "0.08 0.45 0.31" };
 }
 
+type PdfTableCol = { label: string; width: number; maxChars: number };
+type PdfTableRow = {
+  cells: string[];
+  badgeCol?: number;
+  badgeValue?: string;
+};
+
+const PDF_W = 842;
+const PDF_H = 595;
+const PDF_M = 32;
+const PDF_CW = PDF_W - PDF_M * 2; // 778pt content width
+const PDF_BOTTOM_MIN = 44;
+
+function pdfDrawText(
+  buf: string[],
+  text: string,
+  x: number,
+  y: number,
+  size: number,
+  bold = false,
+  rgb = "0.10 0.16 0.26"
+) {
+  buf.push(
+    `BT /${bold ? "F2" : "F1"} ${size} Tf ${rgb} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfSanitize(text)}) Tj ET`
+  );
+}
+
+function pdfDrawPageTopHeader(buf: string[], sectionTitle: string, subtitle: string) {
+  pdfDrawText(buf, sectionTitle, PDF_M, PDF_H - 36, 12.5, true, "0.09 0.18 0.29");
+  pdfDrawText(
+    buf,
+    truncateText(subtitle, 134),
+    PDF_M,
+    PDF_H - 51,
+    8.2,
+    false,
+    "0.39 0.46 0.55"
+  );
+  buf.push(`0.86 0.90 0.94 RG 0.7 w ${PDF_M} ${PDF_H - 58} ${PDF_CW} 0 re S`);
+}
+
+function pdfRenderPaginatedTable(
+  pages: string[],
+  sectionTitle: string,
+  sectionSubtitle: string,
+  cols: PdfTableCol[],
+  rows: PdfTableRow[],
+  emptyText: string
+) {
+  let buf: string[] = [];
+  let cursorY = 0;
+
+  const startPage = (cont: boolean) => {
+    buf = [];
+    pdfDrawPageTopHeader(
+      buf,
+      cont ? `${sectionTitle} (Continued)` : sectionTitle,
+      sectionSubtitle
+    );
+    const headerY = PDF_H - 84;
+    buf.push(`0.09 0.18 0.29 rg ${PDF_M} ${headerY} ${PDF_CW} 22 re f`);
+    let cx = PDF_M + 6;
+    cols.forEach((col) => {
+      pdfDrawText(buf, col.label, cx, headerY + 7.5, 7.8, true, "1 1 1");
+      cx += col.width;
+    });
+    cursorY = headerY;
+  };
+
+  startPage(false);
+
+  if (rows.length === 0) {
+    pdfDrawText(buf, emptyText, PDF_M + 10, cursorY - 24, 9, false, "0.42 0.49 0.58");
+    pages.push(buf.join("\n"));
+    return;
+  }
+
+  rows.forEach((row, rIdx) => {
+    const wrappedCols = row.cells.map((txt, cIdx) =>
+      wrapText(txt || "-", cols[cIdx].maxChars, 8)
+    );
+    const maxLines = Math.max(1, ...wrappedCols.map((w) => w.length));
+    const rowH = Math.max(24, maxLines * 9.5 + 10);
+
+    if (cursorY - rowH < PDF_BOTTOM_MIN) {
+      pages.push(buf.join("\n"));
+      startPage(true);
+    }
+
+    const ry = cursorY - rowH;
+    const bg = rIdx % 2 === 0 ? "1 1 1" : "0.97 0.98 0.99";
+    buf.push(`${bg} rg 0.87 0.90 0.94 RG 0.5 w ${PDF_M} ${ry.toFixed(1)} ${PDF_CW} ${rowH.toFixed(1)} re B`);
+
+    let rx = PDF_M + 6;
+    wrappedCols.forEach((lines, cIdx) => {
+      if (row.badgeCol === cIdx && row.badgeValue) {
+        const bc = riskPdfColors(row.badgeValue);
+        const badgeW = Math.min(cols[cIdx].width - 10, 60);
+        buf.push(
+          `${bc.fill} rg ${bc.border} RG 0.7 w ${rx.toFixed(1)} ${(ry + rowH - 19).toFixed(1)} ${badgeW.toFixed(1)} 13 re B`
+        );
+        pdfDrawText(buf, truncateText(row.badgeValue, 12), rx + 5, ry + rowH - 15.5, 7.0, true, bc.text);
+      } else {
+        lines.forEach((ln, li) => {
+          pdfDrawText(
+            buf,
+            ln,
+            rx,
+            ry + rowH - 12 - li * 9.5,
+            7.2,
+            cIdx === 0 && li === 0,
+            cIdx === 0 ? "0.09 0.18 0.29" : "0.21 0.28 0.37"
+          );
+        });
+      }
+      rx += cols[cIdx].width;
+    });
+
+    cursorY = ry;
+  });
+
+  pages.push(buf.join("\n"));
+}
+
+function pdfFinalizeAndDownload(pages: string[], footerLabel: string, filename: string) {
+  const totalPages = pages.length;
+  for (let i = 0; i < totalPages; i++) {
+    pages[i] += `\nBT /F1 7.8 Tf 0.48 0.54 0.62 rg ${PDF_M}.0 20.0 Td (${pdfSanitize(
+      footerLabel
+    )}) Tj ET`;
+    pages[i] += `\nBT /F1 7.8 Tf 0.48 0.54 0.62 rg ${(PDF_W - PDF_M - 58).toFixed(1)} 20.0 Td (Page ${i + 1} of ${totalPages}) Tj ET`;
+  }
+
+  const objects: string[] = [];
+  const pageObjIds: number[] = [];
+  const nextObjId = () => objects.length + 1;
+
+  objects.push("");
+  objects.push("");
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
+
+  for (const stream of pages) {
+    const contentId = nextObjId();
+    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+    const pageId = nextObjId();
+    pageObjIds.push(pageId);
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_W} ${PDF_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`
+    );
+  }
+
+  objects[0] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objects[1] = `<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageObjIds.length} >>`;
+
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [0];
+  objects.forEach((body, idx) => {
+    offsets.push(pdf.length);
+    pdf += `${idx + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+
+  triggerDownload(new Blob([pdf], { type: "application/pdf" }), filename);
+}
+
 export function exportAiAuditReportPdf(
   ctx: AiAuditReportExportContext,
   dateStamp: string,
   customFilename?: string
 ) {
-  // A4 Landscape: 842 x 595 pt
-  const W = 842;
-  const H = 595;
-  const M = 32;
-  const CW = W - M * 2; // 778pt content width
-  const BOTTOM_MIN = 44;
+  const H = PDF_H;
+  const M = PDF_M;
+  const CW = PDF_CW;
   const pages: string[] = [];
-
-  const drawText = (
-    buf: string[],
-    text: string,
-    x: number,
-    y: number,
-    size: number,
-    bold = false,
-    rgb = "0.10 0.16 0.26"
-  ) => {
-    buf.push(
-      `BT /${bold ? "F2" : "F1"} ${size} Tf ${rgb} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${pdfSanitize(text)}) Tj ET`
-    );
-  };
-
-  const drawPageTopHeader = (buf: string[], sectionTitle: string, subtitle: string) => {
-    drawText(buf, sectionTitle, M, H - 36, 12.5, true, "0.09 0.18 0.29");
-    drawText(
-      buf,
-      truncateText(subtitle, 134),
-      M,
-      H - 51,
-      8.2,
-      false,
-      "0.39 0.46 0.55"
-    );
-    buf.push(`0.86 0.90 0.94 RG 0.7 w ${M} ${H - 58} ${CW} 0 re S`);
-  };
+  const drawText = pdfDrawText;
+  const drawPageTopHeader = pdfDrawPageTopHeader;
 
   // ----- PAGE 1: Executive Banner, KPIs, Executive Background, RBIA Methodology & 4 Pillars -----
   const p1: string[] = [];
@@ -749,96 +891,9 @@ export function exportAiAuditReportPdf(
 
   pages.push(p2.join("\n"));
 
-  // Helper for paginated multi-line tables
-  type TableCol = { label: string; width: number; maxChars: number };
-  const renderPaginatedTable = (
-    sectionTitle: string,
-    sectionSubtitle: string,
-    cols: TableCol[],
-    rows: Array<{
-      cells: string[];
-      badgeCol?: number;
-      badgeValue?: string;
-    }>,
-    emptyText: string
-  ) => {
-    let buf: string[] = [];
-    let cursorY = 0;
-
-    const startPage = (cont: boolean) => {
-      buf = [];
-      drawPageTopHeader(
-        buf,
-        cont ? `${sectionTitle} (Continued)` : sectionTitle,
-        sectionSubtitle
-      );
-      const headerY = H - 84;
-      buf.push(`0.09 0.18 0.29 rg ${M} ${headerY} ${CW} 22 re f`);
-      let cx = M + 6;
-      cols.forEach((col) => {
-        drawText(buf, col.label, cx, headerY + 7.5, 7.8, true, "1 1 1");
-        cx += col.width;
-      });
-      cursorY = headerY;
-    };
-
-    startPage(false);
-
-    if (rows.length === 0) {
-      drawText(buf, emptyText, M + 10, cursorY - 24, 9, false, "0.42 0.49 0.58");
-      pages.push(buf.join("\n"));
-      return;
-    }
-
-    rows.forEach((row, rIdx) => {
-      const wrappedCols = row.cells.map((txt, cIdx) =>
-        wrapText(txt || "-", cols[cIdx].maxChars, 8)
-      );
-      const maxLines = Math.max(1, ...wrappedCols.map((w) => w.length));
-      const rowH = Math.max(24, maxLines * 9.5 + 10);
-
-      if (cursorY - rowH < BOTTOM_MIN) {
-        pages.push(buf.join("\n"));
-        startPage(true);
-      }
-
-      const ry = cursorY - rowH;
-      const bg = rIdx % 2 === 0 ? "1 1 1" : "0.97 0.98 0.99";
-      buf.push(`${bg} rg 0.87 0.90 0.94 RG 0.5 w ${M} ${ry.toFixed(1)} ${CW} ${rowH.toFixed(1)} re B`);
-
-      let rx = M + 6;
-      wrappedCols.forEach((lines, cIdx) => {
-        if (row.badgeCol === cIdx && row.badgeValue) {
-          const bc = riskPdfColors(row.badgeValue);
-          const badgeW = Math.min(cols[cIdx].width - 10, 52);
-          buf.push(
-            `${bc.fill} rg ${bc.border} RG 0.7 w ${rx.toFixed(1)} ${(ry + rowH - 19).toFixed(1)} ${badgeW.toFixed(1)} 13 re B`
-          );
-          drawText(buf, truncateText(row.badgeValue, 10), rx + 5, ry + rowH - 15.5, 7.2, true, bc.text);
-        } else {
-          lines.forEach((ln, li) => {
-            drawText(
-              buf,
-              ln,
-              rx,
-              ry + rowH - 12 - li * 9.5,
-              7.2,
-              cIdx === 0 && li === 0,
-              cIdx === 0 ? "0.09 0.18 0.29" : "0.21 0.28 0.37"
-            );
-          });
-        }
-        rx += cols[cIdx].width;
-      });
-
-      cursorY = ry;
-    });
-
-    pages.push(buf.join("\n"));
-  };
-
   // ----- PAGES 4+: Section II Detailed Objectives Checklist Table (OBJ-01 to OBJ-11) -----
-  renderPaginatedTable(
+  pdfRenderPaginatedTable(
+    pages,
     `3B. Detailed Objectives Checklist — Compliance, Governance & Employee Awareness (${ctx.objectiveTargets.length} Targets)`,
     `Mapping assessment targets to Governance, Compliance, Employee Awareness & Readiness pillars and live control status`,
     [
@@ -865,7 +920,8 @@ export function exportAiAuditReportPdf(
   );
 
   // ----- PAGES 5+: Finding Criteria Analysis Table -----
-  renderPaginatedTable(
+  pdfRenderPaginatedTable(
+    pages,
     `6. Finding Criteria Analysis Table (${ctx.findings.length} Findings)`,
     `Criteria: ISO/IEC 42001:2023, ISO/IEC 27001/27002 & NBE Directives | Filter: ${ctx.findingFilterLabel}`,
     [
@@ -894,7 +950,8 @@ export function exportAiAuditReportPdf(
   );
 
   // ----- PAGES 5B+: ISO/IEC 42001 & NBE Regulatory Compliance Mapping -----
-  renderPaginatedTable(
+  pdfRenderPaginatedTable(
+    pages,
     `6B. ISO/IEC 42001 & NBE Regulatory Compliance Mapping (${ctx.findings.length} Findings)`,
     `Direct traceability linking ISO/IEC 42001:2023 clauses, NBE mandates & ISO 27001/27002 to AI audit findings`,
     [
@@ -921,7 +978,8 @@ export function exportAiAuditReportPdf(
   );
 
   // ----- PAGES 5+: Recommendation & Management CAPA Roadmap Table -----
-  renderPaginatedTable(
+  pdfRenderPaginatedTable(
+    pages,
     `7. Recommendation & Management CAPA Roadmap (${ctx.findings.length} Actions)`,
     `Actionable remediation plan, management responses, responsible owners & target dates`,
     [
@@ -950,7 +1008,8 @@ export function exportAiAuditReportPdf(
   );
 
   // ----- FINAL PAGE(S): Control Compliance Checklist Summary -----
-  renderPaginatedTable(
+  pdfRenderPaginatedTable(
+    pages,
     `8. AI Control Compliance Checklist Summary (${ctx.controls.length} Controls)`,
     `Compliance Rate: ${ctx.checklistStats.complianceRate}% (${ctx.checklistStats.pass} Pass / ${ctx.checklistStats.fail} Fail / ${ctx.checklistStats.na} N/A / ${ctx.checklistStats.pending} Pending)`,
     [
@@ -974,54 +1033,230 @@ export function exportAiAuditReportPdf(
     "No control checklist records available."
   );
 
-  // Stamp consistent footers across all pages
-  const totalPages = pages.length;
-  for (let i = 0; i < totalPages; i++) {
-    pages[i] += `\nBT /F1 7.8 Tf 0.48 0.54 0.62 rg ${M}.0 20.0 Td (${pdfSanitize(
-      `Enterprise GRC 360 - ${ctx.assessmentCode} AI Usage, Awareness & Readiness IS Audit Control (${ctx.editionLabel})`
-    )}) Tj ET`;
-    pages[i] += `\nBT /F1 7.8 Tf 0.48 0.54 0.62 rg ${(W - M - 58).toFixed(1)} 20.0 Td (Page ${i + 1} of ${totalPages}) Tj ET`;
-  }
-
-  // Assemble PDF 1.4 objects
-  const objects: string[] = [];
-  const pageObjIds: number[] = [];
-  const nextObjId = () => objects.length + 1;
-
-  objects.push("");
-  objects.push("");
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-  objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>");
-
-  for (const stream of pages) {
-    const contentId = nextObjId();
-    objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
-    const pageId = nextObjId();
-    pageObjIds.push(pageId);
-    objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`
-    );
-  }
-
-  objects[0] = "<< /Type /Catalog /Pages 2 0 R >>";
-  objects[1] = `<< /Type /Pages /Kids [${pageObjIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageObjIds.length} >>`;
-
-  let pdf = "%PDF-1.4\n";
-  const offsets: number[] = [0];
-  objects.forEach((body, idx) => {
-    offsets.push(pdf.length);
-    pdf += `${idx + 1} 0 obj\n${body}\nendobj\n`;
-  });
-  const xrefOffset = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (let i = 1; i <= objects.length; i++) {
-    pdf += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
-  }
-  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-
-  triggerDownload(
-    new Blob([pdf], { type: "application/pdf" }),
+  pdfFinalizeAndDownload(
+    pages,
+    `Enterprise GRC 360 - ${ctx.assessmentCode} AI Usage, Awareness & Readiness IS Audit Control (${ctx.editionLabel})`,
     customFilename ||
       `${ctx.assessmentCode}-ai-audit-report-${slugToken(ctx.editionLabel)}-${dateStamp}.pdf`
   );
 }
+
+export function exportAiIntroObjectivesPdf(
+  ctx: AiAuditReportExportContext,
+  dateStamp: string,
+  customFilename?: string
+) {
+  const H = PDF_H;
+  const M = PDF_M;
+  const CW = PDF_CW;
+  const pages: string[] = [];
+
+  // ----- PAGE 1: Header Banner, Assessment Metadata, Standards & Section I. Introduction -----
+  const p1: string[] = [];
+  p1.push(`0.09 0.18 0.29 rg ${M} ${H - 88} ${CW} 58 re f`);
+  p1.push(`0.14 0.62 0.57 rg ${M} ${H - 91} ${CW} 3 re f`);
+  pdfDrawText(
+    p1,
+    `${ctx.assessmentCode} | SECTION I (INTRODUCTION) & SECTION II (OBJECTIVES CHECKLIST)`,
+    M + 14,
+    H - 46,
+    8.5,
+    true,
+    "0.58 0.90 0.85"
+  );
+  pdfDrawText(p1, truncateText(ctx.title, 95), M + 14, H - 64, 13.5, true, "1 1 1");
+  pdfDrawText(
+    p1,
+    truncateText(
+      `Prepared By: ${ctx.preparedBy}  |  Audience: ${ctx.audience}  |  Period: ${ctx.assessmentPeriod}  |  Generated: ${ctx.generatedAt}`,
+      138
+    ),
+    M + 14,
+    H - 79,
+    7.8,
+    false,
+    "0.84 0.89 0.95"
+  );
+
+  // Applicable Standards & Methodology Strip
+  const metaY = H - 134;
+  p1.push(`0.97 0.98 1.00 rg 0.86 0.90 0.94 RG 0.8 w ${M} ${metaY} ${CW} 34 re B`);
+  pdfDrawText(
+    p1,
+    truncateText(
+      `Methodology: ${ctx.methodology}  |  Auditee Units: ${ctx.auditeeUnits}  |  Scope: ${ctx.scopeAreas.length} AI Control Areas (AI-01 to AI-12)`,
+      138
+    ),
+    M + 10,
+    metaY + 20,
+    8.0,
+    true,
+    "0.09 0.18 0.29"
+  );
+  pdfDrawText(
+    p1,
+    truncateText(`Benchmarks & Standards: ${ctx.standards.join("  |  ")}`, 144),
+    M + 10,
+    metaY + 7,
+    7.4,
+    false,
+    "0.24 0.35 0.48"
+  );
+
+  // Section I. Introduction Card
+  const introBoxTop = metaY - 12;
+  const introBoxH = introBoxTop - 48;
+  p1.push(
+    `0.99 0.99 1.00 rg 0.86 0.90 0.94 RG 0.8 w ${M} ${introBoxTop - introBoxH} ${CW} ${introBoxH} re B`
+  );
+  p1.push(`0.09 0.18 0.29 rg ${M} ${introBoxTop - 24} ${CW} 24 re f`);
+  pdfDrawText(
+    p1,
+    "I. INTRODUCTION — CONTEXT, RBIA MANDATE & GOVERNANCE PURPOSE",
+    M + 12,
+    introBoxTop - 16,
+    9.2,
+    true,
+    "1 1 1"
+  );
+
+  let yIntro = introBoxTop - 42;
+  ctx.introduction.forEach((para, idx) => {
+    const lines = wrapText(para, 140, 8);
+    pdfDrawText(p1, `Paragraph ${idx + 1}`, M + 14, yIntro, 7.6, true, "0.08 0.47 0.36");
+    yIntro -= 12;
+    lines.forEach((ln) => {
+      if (yIntro > introBoxTop - introBoxH + 22) {
+        pdfDrawText(p1, ln, M + 14, yIntro, 8.8, false, "0.18 0.25 0.35");
+        yIntro -= 12.2;
+      }
+    });
+    yIntro -= 10;
+  });
+
+  pages.push(p1.join("\n"));
+
+  // ----- PAGE 2: Section II. Objective Statement, 4 Pillar Cards & 11-Target Checklist -----
+  const p2: string[] = [];
+  pdfDrawPageTopHeader(
+    p2,
+    "II. Objective of the IS Audit Assessment & Assurance Targets",
+    `${ctx.assessmentCode} | Compliance, Governance, Employee Awareness & Readiness Checklist (${ctx.objectiveTargets.length} Targets)`
+  );
+
+  let y2 = H - 78;
+  wrapText(ctx.objectiveIntro, 150, 4).forEach((ln) => {
+    pdfDrawText(p2, ln, M, y2, 8.4, false, "0.18 0.25 0.35");
+    y2 -= 11.2;
+  });
+
+  // 4 Pillar Breakdown Cards
+  const countByPillar = (labelPart: string) =>
+    ctx.objectiveTargets.filter((o) =>
+      o.pillarLabel.toUpperCase().includes(labelPart.toUpperCase())
+    ).length;
+
+  const pillarCards = [
+    {
+      label: "GOVERNANCE",
+      count: `${countByPillar("GOV")} Targets`,
+      sub: "AI Framework, RACI, Inventory & Approval Policy",
+      accent: "0.24 0.34 0.72",
+    },
+    {
+      label: "COMPLIANCE & SECURITY",
+      count: `${countByPillar("COMP")} Targets`,
+      sub: "Data Protection, 3rd-Party Clauses & NBE / ISO 42001",
+      accent: "0.70 0.14 0.22",
+    },
+    {
+      label: "EMPLOYEE AWARENESS",
+      count: `${countByPillar("AWARE")} Targets`,
+      sub: "Staff AI Literacy, Verification & Human Oversight",
+      accent: "0.08 0.47 0.36",
+    },
+    {
+      label: "READINESS & CONTROL RATE",
+      count: `${countByPillar("READ")} Targets (${ctx.checklistStats.complianceRate}%)`,
+      sub: `${ctx.checklistStats.pass} Pass · ${ctx.checklistStats.fail} Fail · ${ctx.checklistStats.na} N/A`,
+      accent: "0.76 0.38 0.08",
+    },
+  ];
+  const pCardGap = 10;
+  const pCardW = (CW - pCardGap * 3) / 4;
+  const pCardY = y2 - 54;
+  pillarCards.forEach((card, idx) => {
+    const cx = M + idx * (pCardW + pCardGap);
+    p2.push(`0.98 0.99 1.00 rg 0.87 0.90 0.94 RG 0.8 w ${cx.toFixed(1)} ${pCardY} ${pCardW.toFixed(1)} 48 re B`);
+    p2.push(`${card.accent} rg ${cx.toFixed(1)} ${pCardY + 45} ${pCardW.toFixed(1)} 3 re f`);
+    pdfDrawText(p2, card.label, cx + 9, pCardY + 34, 7.4, true, "0.40 0.47 0.56");
+    pdfDrawText(p2, card.count, cx + 9, pCardY + 18, 10.6, true, "0.09 0.18 0.29");
+    pdfDrawText(p2, truncateText(card.sub, 38), cx + 9, pCardY + 6, 6.9, false, "0.44 0.51 0.60");
+  });
+
+  // 11 Specific Objectives Checklist Box
+  const listTop = pCardY - 12;
+  const listH = listTop - 44;
+  p2.push(`0.98 0.99 1.00 rg 0.86 0.90 0.94 RG 0.8 w ${M} ${listTop - listH} ${CW} ${listH} re B`);
+  pdfDrawText(
+    p2,
+    `SPECIFIC ASSESSMENT OBJECTIVES CHECKLIST (${ctx.objectives.length} VERBATIM TARGETS)`,
+    M + 10,
+    listTop - 16,
+    8.6,
+    true,
+    "0.08 0.42 0.36"
+  );
+  const colW = (CW - 32) / 2;
+  ctx.objectives.slice(0, 12).forEach((objText, idx) => {
+    const col = idx < 6 ? 0 : 1;
+    const row = idx % 6;
+    const ox = M + 12 + col * (colW + 10);
+    const oy = listTop - 36 - row * 48;
+    if (oy > listTop - listH + 14) {
+      const code = `OBJ-${String(idx + 1).padStart(2, "0")}`;
+      pdfDrawText(p2, code, ox, oy, 7.5, true, "0.09 0.18 0.29");
+      wrapText(objText, 64, 3).forEach((ln, li) => {
+        pdfDrawText(p2, ln, ox + 38, oy - li * 10.2, 7.6, false, "0.20 0.27 0.36");
+      });
+    }
+  });
+
+  pages.push(p2.join("\n"));
+
+  // ----- PAGE 3+: Detailed Objectives Target Matrix (OBJ-01 to OBJ-11) -----
+  pdfRenderPaginatedTable(
+    pages,
+    `II-B. Detailed Objectives Target Matrix — Compliance, Governance & Awareness (${ctx.objectiveTargets.length} Targets)`,
+    `Traceability of audit objectives to expected target outcomes, ISO/NBE benchmarks & live checklist controls`,
+    [
+      { label: "TARGET", width: 56, maxChars: 10 },
+      { label: "PILLAR", width: 92, maxChars: 18 },
+      { label: "TARGET AREA & AUDIT OBJECTIVE", width: 232, maxChars: 50 },
+      { label: "EXPECTED TARGET OUTCOME", width: 168, maxChars: 36 },
+      { label: "BENCHMARK REFERENCE", width: 132, maxChars: 28 },
+      { label: "LINKED CONTROLS", width: 98, maxChars: 20 },
+    ],
+    ctx.objectiveTargets.map((o) => ({
+      cells: [
+        o.id,
+        o.pillarLabel.toUpperCase(),
+        `${o.targetArea}: ${o.statement}`,
+        o.expectedOutcome,
+        o.benchmarkRef,
+        o.linkedControlsSummary || "-",
+      ],
+      badgeCol: 1,
+      badgeValue: o.pillarLabel.toUpperCase(),
+    })),
+    "No assessment objectives defined."
+  );
+
+  pdfFinalizeAndDownload(
+    pages,
+    `Enterprise GRC 360 - ${ctx.assessmentCode} Introduction & Objectives Report (${ctx.editionLabel})`,
+    customFilename ||
+      `${ctx.assessmentCode}-introduction-objectives-${dateStamp}.pdf`
+  );
+}
+

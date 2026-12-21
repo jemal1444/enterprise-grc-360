@@ -39,6 +39,12 @@ export async function POST(req: NextRequest) {
     created_at: new Date().toISOString(),
     due_date: body.dueDate ? String(body.dueDate) : null,
     criteria: body.criteria ? String(body.criteria) : null,
+    iso_42001_clauses: Array.isArray(body.iso42001Clauses)
+      ? body.iso42001Clauses.map((x: unknown) => String(x))
+      : undefined,
+    nbe_requirements: Array.isArray(body.nbeRequirements)
+      ? body.nbeRequirements.map((x: unknown) => String(x))
+      : undefined,
     threat: body.threat ? String(body.threat) : null,
     vulnerability: body.vulnerability ? String(body.vulnerability) : null,
     impact: body.impact ? String(body.impact) : null,
