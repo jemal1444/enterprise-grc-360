@@ -350,6 +350,13 @@ export default function GrcCatalogPage() {
 
   return (
     <main className="shell">
+      {mobileNav && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMobileNav(false)}
+          aria-hidden="true"
+        />
+      )}
       <aside className={`sidebar ${mobileNav ? "mobile-open" : ""}`}>
         <div className="brand">
           <div className="brandmark">
@@ -370,13 +377,15 @@ export default function GrcCatalogPage() {
           <Landmark size={17} /> Hijra Bank · IFB GRC
         </div>
 
-        <div className="navlabel">NAVIGATION</div>
-        <Link href="/" className="nav" style={{ textDecoration: "none" }}>
-          <LayoutDashboard /> Executive Dashboard
-        </Link>
-        <Link href="/grc-catalog" className="nav active" style={{ textDecoration: "none" }}>
-          <BookOpenCheck /> IFB Control Catalog
-        </Link>
+        <div className="sidebar-scroll">
+          <div className="navlabel">NAVIGATION</div>
+          <Link href="/" title="Executive Dashboard" className="nav" style={{ textDecoration: "none" }}>
+            <LayoutDashboard /> Executive Dashboard
+          </Link>
+          <Link href="/grc-catalog" title="IFB Control Catalog" className="nav active" style={{ textDecoration: "none" }}>
+            <BookOpenCheck /> IFB Control Catalog
+          </Link>
+        </div>
 
         <div className="navbottom">
           <div className="support-card">
@@ -386,7 +395,7 @@ export default function GrcCatalogPage() {
             <b>R1.8 IFB Taxonomy</b>
             <small>13 domains · 104 controls · 16 frameworks</small>
           </div>
-          <button className="nav" onClick={logout}>
+          <button className="nav" title="Sign out" onClick={logout}>
             <LogOut /> Sign out
           </button>
           <div className="profile">

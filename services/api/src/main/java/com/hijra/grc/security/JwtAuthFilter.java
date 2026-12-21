@@ -48,7 +48,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 String username = jwt.subject(header.substring(BEARER.length()).trim());
 
                 // Re-check the account on every request so disabling/locking takes effect immediately
-                var user = users.findByUsernameIgnoreCase(username).orElse(null);
+                var user = users.findAllByUsernameNormalized(username)
+                        .stream()
+                        .findFirst()
+                        .orElse(null);
                 if (user != null && user.isEnabled() && !user.isLocked()) {
                     List<String> roleCodes = users.findRoleCodesByUserId(user.getId());
                     List<SimpleGrantedAuthority> authorities = mapAuthorities(roleCodes);

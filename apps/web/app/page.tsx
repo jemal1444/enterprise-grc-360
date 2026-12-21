@@ -11,6 +11,7 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   ClipboardCheck,
   ClipboardList,
@@ -91,6 +92,14 @@ const modules: [string, string, string][] = [
 ];
 
 const sidebarGrcModules = modules.filter(([name]) => name !== "Internal Audit");
+const PRIMARY_GRC_MODULE_NAMES = new Set([
+  "Enterprise Risk",
+  "Compliance",
+  "Dashboards & Analytics",
+  "IT Infrastructure Assessment",
+]);
+const primaryGrcModules = sidebarGrcModules.filter(([name]) => PRIMARY_GRC_MODULE_NAMES.has(name));
+const secondaryGrcModules = sidebarGrcModules.filter(([name]) => !PRIMARY_GRC_MODULE_NAMES.has(name));
 
 const INTERNAL_AUDIT_VIEWS: Array<{ key: InternalAuditView; icon: typeof LayoutDashboard }> = [
   { key: "Audit Dashboard", icon: LayoutDashboard },
@@ -100,6 +109,14 @@ const INTERNAL_AUDIT_VIEWS: Array<{ key: InternalAuditView; icon: typeof LayoutD
   { key: "Fieldwork & Checklists", icon: ClipboardCheck },
   { key: "Findings Register", icon: AlertTriangle },
 ];
+const PRIMARY_INTERNAL_AUDIT_KEYS = new Set<InternalAuditView>([
+  "Audit Dashboard",
+  "IS Audit Assessments",
+  "AI Compliance Checklist",
+  "Findings Register",
+]);
+const primaryAuditViews = INTERNAL_AUDIT_VIEWS.filter((v) => PRIMARY_INTERNAL_AUDIT_KEYS.has(v.key));
+const secondaryAuditViews = INTERNAL_AUDIT_VIEWS.filter((v) => !PRIMARY_INTERNAL_AUDIT_KEYS.has(v.key));
 
 const NBE_AUDIT_VIEWS: Array<{ key: NbeAuditView; icon: typeof Landmark }> = [
   { key: "NBE Audit Checklist", icon: FileCheck2 },
@@ -168,6 +185,8 @@ export default function Home() {
   const [owner, setOwner] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
   const [mobileNav, setMobileNav] = useState(false);
+  const [showMoreAuditNav, setShowMoreAuditNav] = useState(false);
+  const [showMoreGrcNav, setShowMoreGrcNav] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [toast, setToast] = useState("");
@@ -850,6 +869,13 @@ export default function Home() {
 
   return (
     <main className="shell">
+      {mobileNav && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMobileNav(false)}
+          aria-hidden="true"
+        />
+      )}
       <aside className={`sidebar ${mobileNav ? "mobile-open" : ""}`}>
         <div className="brand">
           <div className="brandmark">
@@ -870,8 +896,10 @@ export default function Home() {
           <Landmark size={17} /> Hijra Bank · GRC Workspace
         </div>
 
+        <div className="sidebar-scroll">
         <div className="navlabel">WORKSPACE</div>
         <button
+          title="Executive Dashboard"
           className={effectiveActive === "Overview" ? "nav active" : "nav"}
           onClick={() => {
             setActive("Overview");
@@ -882,6 +910,7 @@ export default function Home() {
         </button>
         <Link
           href="/grc-catalog"
+          title="IFB Control Catalog"
           className="nav"
           style={{ textDecoration: "none" }}
           onClick={() => setMobileNav(false)}
@@ -889,6 +918,7 @@ export default function Home() {
           <BookOpenCheck /> IFB Control Catalog
         </Link>
         <button
+          title="Workflow Center"
           className={effectiveActive === "Workflow Center" ? "nav active" : "nav"}
           onClick={() => {
             setActive("Workflow Center");
@@ -898,10 +928,11 @@ export default function Home() {
           <Layers /> Workflow Center
         </button>
 
-        <div className="navlabel">INTERNAL AUDIT</div>
-        {INTERNAL_AUDIT_VIEWS.map(({ key, icon: Icon }) => (
+        <div className="navlabel">AUDIT &amp; ASSURANCE</div>
+        {primaryAuditViews.map(({ key, icon: Icon }) => (
           <button
             key={key}
+            title={key}
             className={effectiveActive === key ? "nav active" : "nav"}
             onClick={() => {
               setActive(key);
@@ -911,28 +942,80 @@ export default function Home() {
             <Icon /> {key}
           </button>
         ))}
+        <button
+          title="NBE Audit Checklist"
+          className={effectiveActive === "NBE Audit Checklist" ? "nav active" : "nav"}
+          onClick={() => {
+            setActive("NBE Audit Checklist");
+            setMobileNav(false);
+          }}
+        >
+          <FileCheck2 /> NBE Audit Checklist
+        </button>
 
-        <div className="navlabel">NBE AUDIT</div>
-        {NBE_AUDIT_VIEWS.map(({ key, icon: Icon }) => (
-          <button
-            key={key}
-            className={effectiveActive === key ? "nav active" : "nav"}
-            onClick={() => {
-              setActive(key);
-              setMobileNav(false);
-            }}
-          >
-            <Icon /> {key}
-          </button>
-        ))}
+        {(() => {
+          const secondaryAuditActive =
+            secondaryAuditViews.some((v) => v.key === effectiveActive) ||
+            effectiveActive === "NBE Follow-up Tracker";
+          const auditExpanded = showMoreAuditNav || secondaryAuditActive;
+          return (
+            <>
+              <button
+                type="button"
+                title="More Audit Views"
+                className="nav-collapse-btn"
+                onClick={() => setShowMoreAuditNav((prev) => !prev)}
+                aria-expanded={auditExpanded}
+              >
+                <span className="nav-collapse-left">
+                  {auditExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span>More Audit Views</span>
+                </span>
+                <span className="nav-collapse-count">{secondaryAuditViews.length + 1}</span>
+              </button>
+              {auditExpanded && (
+                <div className="nav-sub-group">
+                  {secondaryAuditViews.map(({ key, icon: Icon }) => (
+                    <button
+                      key={key}
+                      title={key}
+                      className={effectiveActive === key ? "nav nav-sub active" : "nav nav-sub"}
+                      onClick={() => {
+                        setActive(key);
+                        setMobileNav(false);
+                      }}
+                    >
+                      <Icon /> {key}
+                    </button>
+                  ))}
+                  <button
+                    title="NBE Follow-up Tracker"
+                    className={
+                      effectiveActive === "NBE Follow-up Tracker"
+                        ? "nav nav-sub active"
+                        : "nav nav-sub"
+                    }
+                    onClick={() => {
+                      setActive("NBE Follow-up Tracker");
+                      setMobileNav(false);
+                    }}
+                  >
+                    <ClipboardList /> NBE Follow-up Tracker
+                  </button>
+                </div>
+              )}
+            </>
+          );
+        })()}
 
         <div className="navlabel">GRC MODULES</div>
-        {sidebarGrcModules.map(([n]) => {
+        {primaryGrcModules.map(([n]) => {
           const origIdx = modules.findIndex(([m]) => m === n);
           const Icon = iconSet[origIdx >= 0 ? origIdx : 0];
           return (
             <button
               key={n}
+              title={n}
               className={effectiveActive === n ? "nav active" : "nav"}
               onClick={() => {
                 setActive(n);
@@ -945,10 +1028,55 @@ export default function Home() {
           );
         })}
 
+        {(() => {
+          const secondaryGrcActive = secondaryGrcModules.some(([n]) => n === effectiveActive);
+          const grcExpanded = showMoreGrcNav || secondaryGrcActive;
+          return (
+            <>
+              <button
+                type="button"
+                title="More GRC Modules"
+                className="nav-collapse-btn"
+                onClick={() => setShowMoreGrcNav((prev) => !prev)}
+                aria-expanded={grcExpanded}
+              >
+                <span className="nav-collapse-left">
+                  {grcExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span>More GRC Modules</span>
+                </span>
+                <span className="nav-collapse-count">{secondaryGrcModules.length}</span>
+              </button>
+              {grcExpanded && (
+                <div className="nav-sub-group">
+                  {secondaryGrcModules.map(([n]) => {
+                    const origIdx = modules.findIndex(([m]) => m === n);
+                    const Icon = iconSet[origIdx >= 0 ? origIdx : 0];
+                    return (
+                      <button
+                        key={n}
+                        title={n}
+                        className={effectiveActive === n ? "nav nav-sub active" : "nav nav-sub"}
+                        onClick={() => {
+                          setActive(n);
+                          setMobileNav(false);
+                        }}
+                      >
+                        <Icon />
+                        {n}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          );
+        })()}
+
         {permissions.canManageUsersAndConfig && (
           <>
             <div className="navlabel navlabel-bottom">ADMINISTRATION</div>
             <button
+              title="User & Role Management"
               className={effectiveActive === "User & Role Management" ? "nav active" : "nav"}
               onClick={() => {
                 setActive("User & Role Management");
@@ -958,6 +1086,7 @@ export default function Home() {
               <Users /> User &amp; Role Management
             </button>
             <button
+              title="Configuration"
               className={effectiveActive === "Configuration" ? "nav active" : "nav"}
               onClick={() => {
                 setActive("Configuration");
@@ -968,22 +1097,10 @@ export default function Home() {
             </button>
           </>
         )}
+        </div>
 
         <div className="navbottom">
-          <div className="support-card">
-            <div className="support-icon">
-              <ShieldCheck size={17} />
-            </div>
-            <b>{formatRoleLabel(role)}</b>
-            <small>
-              {role === "GRC_ADMIN"
-                ? "Full enterprise GRC & admin rights"
-                : role === "INTERNAL_AUDITOR"
-                ? "Audit edit · Non-audit GRC read-only"
-                : "Read-only executive dashboard"}
-            </small>
-          </div>
-          <button className="nav" onClick={logout}>
+          <button className="nav" title="Sign out" onClick={logout}>
             <LogOut /> Sign out
           </button>
           <div className="profile">

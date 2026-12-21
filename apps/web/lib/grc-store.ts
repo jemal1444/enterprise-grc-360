@@ -1988,7 +1988,7 @@ export function authenticateUserCredentials(
 ): { ok: true; user: UserAccountRecord } | { ok: false; status: number; message: string } {
   const store = getStore();
   const clean = username.trim().toLowerCase();
-  const user = store.users.find((u) => u.username.toLowerCase() === clean);
+  const user = store.users.find((u) => u.username.trim().toLowerCase() === clean);
   if (!user || !verifyPassword(password, user.passwordHash)) {
     return { ok: false, status: 401, message: "Invalid username or password" };
   }

@@ -44,7 +44,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 // "/error" MUST be open, otherwise any exception is rewritten into a 401
-                .requestMatchers("/auth/login", "/auth/refresh", "/auth/logout", "/error", "/health", "/actuator/**").permitAll()
+                .requestMatchers("/auth/login", "/auth/refresh", "/auth/logout", "/auth/setup-status", "/auth/bootstrap", "/error", "/health", "/actuator/**").permitAll()
                 .anyRequest().authenticated()
             )
             .exceptionHandling(e -> e

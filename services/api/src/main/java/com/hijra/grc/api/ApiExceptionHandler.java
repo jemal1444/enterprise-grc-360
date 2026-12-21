@@ -28,8 +28,11 @@ public class ApiExceptionHandler {
         // 404, 405, 415, malformed request, etc. keep their own status
         if (e instanceof ErrorResponse er) {
             HttpStatus status = HttpStatus.valueOf(er.getStatusCode().value());
+            String detail = (er instanceof org.springframework.web.server.ResponseStatusException rse && rse.getReason() != null)
+                ? rse.getReason()
+                : status.getReasonPhrase();
             return ResponseEntity.status(status)
-                .body(Map.of("error", status.name().toLowerCase(), "message", status.getReasonPhrase()));
+                .body(Map.of("error", status.name().toLowerCase(), "message", detail));
         }
         log.error("Unhandled error", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

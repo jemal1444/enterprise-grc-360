@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 
 @Service
 public class AuthService {
@@ -51,23 +52,40 @@ public class AuthService {
             throw new IllegalArgumentException(BAD_CREDENTIALS);
         }
 
-        var user = users.findByUsernameIgnoreCase(username.trim()).orElse(null);
+        String cleanUsername = username.trim();
+        var user = users.findAllByUsernameNormalized(cleanUsername)
+                .stream()
+                .findFirst()
+                .orElse(null);
         if (user == null) {
-            log.warn("Login failed: user '{}' not found", username);
+            log.warn("Login failed: user '{}' not found", cleanUsername);
             throw new IllegalArgumentException(BAD_CREDENTIALS);
         }
         if (!user.isEnabled()) {
-            log.warn("Login failed: user '{}' is disabled", username);
+            log.warn("Login failed: user '{}' is disabled", cleanUsername);
             throw new IllegalArgumentException(BAD_CREDENTIALS);
         }
         if (user.isLocked()) {
-            log.warn("Login failed: user '{}' is locked", username);
+            log.warn("Login failed: user '{}' is locked", cleanUsername);
             throw new IllegalArgumentException(BAD_CREDENTIALS);
         }
-        if (!encoder.matches(password, user.getPasswordHash())) {
-            log.warn("Login failed: password mismatch for '{}' (stored hash prefix: {})",
-                    username, prefix(user.getPasswordHash()));
+        String storedHash = user.getPasswordHash() == null ? "" : user.getPasswordHash().trim();
+        boolean validBcryptPrefix = storedHash.startsWith("$2a$")
+                || storedHash.startsWith("$2b$")
+                || storedHash.startsWith("$2y$");
+        if (!validBcryptPrefix) {
+            log.warn("Login failed: stored password_hash for '{}' is not a BCrypt hash (prefix: {}); re-seed via GRC_AUDITOR_PASSWORD/GRC_ADMIN_PASSWORD or reset password",
+                    cleanUsername, prefix(storedHash));
             throw new IllegalArgumentException(BAD_CREDENTIALS);
+        }
+        if (!encoder.matches(password, storedHash)) {
+            log.warn("Login failed: BCrypt password mismatch for '{}' (stored hash prefix: {})",
+                    cleanUsername, prefix(storedHash));
+            throw new IllegalArgumentException(BAD_CREDENTIALS);
+        }
+        List<String> roleCodes = users.findRoleCodesByUserId(user.getId());
+        if (roleCodes == null || roleCodes.isEmpty()) {
+            log.warn("User '{}' has no rows in user_role; defaulting to EXECUTIVE_VIEWER", cleanUsername);
         }
         return issue(user);
     }
