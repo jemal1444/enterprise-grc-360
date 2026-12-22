@@ -1,0 +1,2428 @@
+
+Loading older messages…
+what an internal IS audit could conduct audit related task for banking that has cbs, third party integrations with many banking,mfi, ethioswiches, telebirr, safaricom,...corporate services, in house developed systems, patch management, inicdent management, risk register, change management, threat intelligence, ...
+Internal IS Audit Task Universe for a Banking Institution
+For a bank operating a Core Banking System (CBS), multiple financial integrations, digital banking, internally developed applications, corporate IT services, security platforms, infrastructure and regulatory systems, the Internal IS Audit function should conduct a risk-based, technology-focused audit program covering the complete banking technology lifecycle.
+
+The audit should not only verify whether policies exist. It should independently assess whether technology controls are:
+
+Properly designed.
+
+Implemented and operating effectively.
+
+Supported by sufficient audit evidence.
+
+Adequate to protect banking services, customer information, financial transactions and regulatory compliance.
+
+Remediating identified risks in a timely and sustainable manner.
+
+A useful structure is to establish an IS Audit Universe containing auditable systems, processes, services, interfaces, infrastructure, vendors and governance functions.
+
+1. Core Banking System (CBS) Audit
+Critical risk
+The CBS is one of the highest-priority auditable systems in a bank.
+
+Audit-related tasks
+CBS application security and configuration audit.
+
+CBS user access and privileged access audit.
+
+CBS role-based access control (RBAC) and segregation of duties (SoD) review.
+
+CBS transaction authorization and maker-checker audit.
+
+Customer account creation, modification and closure control review.
+
+Transaction posting, reversal and adjustment control review.
+
+CBS parameter and product configuration audit.
+
+CBS audit trail and transaction log review.
+
+CBS database security audit.
+
+CBS batch processing and end-of-day (EOD) processing audit.
+
+CBS interface and reconciliation audit.
+
+CBS backup, recovery and disaster recovery audit.
+
+CBS change management audit.
+
+CBS availability, performance and capacity audit.
+
+CBS vendor support and access audit.
+
+CBS upgrade, migration and release audit.
+
+High-value audit tests
+Audit test
+
+What Internal IS Audit should verify
+
+Privileged access
+
+Administrative access is approved, restricted and periodically reviewed
+
+SoD
+
+Conflicting roles are identified and mitigated
+
+Transaction authorization
+
+High-risk financial transactions require appropriate approval
+
+Audit trails
+
+Sensitive transactions and administrative changes are traceable
+
+Parameter changes
+
+Changes to limits, products, fees and profit parameters are approved
+
+EOD
+
+Exceptions, failed batches and unreconciled items are reviewed
+
+Database access
+
+Direct database access is restricted and monitored
+
+Recovery
+
+Recovery procedures and backups are tested against approved recovery objectives
+
+For an Islamic Financial Bank, include Shariah-related product configuration, contract execution sequence, profit calculation parameters, approved product terms, and related disclosure controls in the scope where applicable.
+
+2. Third-Party Banking and Payment Integration Audit
+Critical risk
+This should be a dedicated audit area because integrations with banks, MFIs, payment switches, mobile-money providers and external financial services introduce operational, cybersecurity, reconciliation and third-party risks.
+
+Integration audit universe
+Other commercial banks.
+
+Microfinance institutions (MFIs).
+
+EthSwitch.
+
+Telebirr.
+
+Safaricom.
+
+Other mobile-money operators.
+
+Card payment and ATM networks.
+
+SWIFT and international payment services.
+
+Remittance and foreign-exchange platforms.
+
+Digital wallet providers.
+
+Fintechs and payment aggregators.
+
+External credit, identity or verification services.
+
+Corporate customer payment integrations.
+
+Audit-related tasks
+Third-party integration security audit.
+
+API security and authentication audit.
+
+Inter-system connectivity and network segmentation audit.
+
+Interface account and service credential audit.
+
+Certificate and cryptographic key lifecycle audit.
+
+Transaction reconciliation audit.
+
+Settlement and exception management audit.
+
+Integration change management audit.
+
+Third-party SLA and availability audit.
+
+Vendor access and remote support audit.
+
+Third-party incident notification and response audit.
+
+Integration continuity and recovery audit.
+
+Third-party risk assessment review.
+
+Contractual security obligation audit.
+
+Audit tests
+Test
+
+Audit objective
+
+Integration inventory
+
+All interfaces are registered, owned and risk-classified
+
+Authentication
+
+Each interface uses approved authentication and credential management
+
+Authorization
+
+Integration identities have least-privilege permissions
+
+Reconciliation
+
+Transaction totals, amounts and statuses are reconciled
+
+Exceptions
+
+Failed, duplicate, delayed and unmatched transactions are tracked
+
+Connectivity
+
+External connections are approved and appropriately segmented
+
+Certificates
+
+Expiry, ownership, renewal and protection are controlled
+
+Vendor changes
+
+External changes are reviewed and approved
+
+Incident handling
+
+Provider incidents are reported, assessed and escalated
+
+Recovery
+
+Critical integrations have tested recovery arrangements
+
+3. Digital Banking and Customer Channels Audit
+Include mobile banking, Internet banking, USSD, wallets, agency banking and customer-facing digital services.
+
+Audit tasks:
+
+Mobile banking application security audit.
+
+Internet banking security audit.
+
+USSD service security and business logic audit.
+
+Digital wallet audit.
+
+Customer authentication and MFA review.
+
+Customer onboarding and identity verification audit.
+
+Transaction limit and approval audit.
+
+Fraud prevention control audit.
+
+API gateway and WAF configuration audit.
+
+Application session management audit.
+
+Customer data protection audit.
+
+Digital channel availability and resilience audit.
+
+Application release and update audit.
+
+Customer complaint and fraud incident review.
+
+4. In-House Developed Systems and Secure SDLC Audit
+High / Critical based on application
+For systems developed internally by the bank, Internal IS Audit should review the complete Software Development Lifecycle (SDLC).
+
+Audit tasks
+Secure Software Development Lifecycle audit.
+
+Source code governance and repository security audit.
+
+Application architecture and security design review.
+
+Application threat modeling review.
+
+Application security testing (SAST, DAST, SCA) governance audit.
+
+Vulnerability remediation and release approval audit.
+
+Dev, Test, UAT and Production segregation audit.
+
+Developer privileged access audit.
+
+CI/CD pipeline security audit.
+
+Secrets and credentials management audit.
+
+Application change and release management audit.
+
+Database migration and schema change audit.
+
+Software dependency and open-source risk audit.
+
+Application logging and monitoring audit.
+
+API security audit.
+
+Production support and emergency release audit.
+
+Software ownership, documentation and maintainability audit.
+
+Audit evidence
+Approved SDLC policies and procedures.
+
+Source repository access lists.
+
+Pull request and code review records.
+
+Security testing reports.
+
+Vulnerability remediation records.
+
+Release approvals.
+
+UAT sign-off.
+
+Deployment logs.
+
+Change records.
+
+Production access records.
+
+5. Change Management and Change Advisory Board (CAB) Audit
+Audit tasks
+IT change management process audit.
+
+CAB governance and effectiveness audit.
+
+Standard, normal and emergency change audit.
+
+Change risk assessment audit.
+
+Change approval and maker-checker review.
+
+Change segregation of duties audit.
+
+Production deployment audit.
+
+Unauthorized change detection audit.
+
+Change rollback and recovery audit.
+
+Post-implementation review (PIR) audit.
+
+Configuration baseline and change traceability audit.
+
+Change-related incident and problem correlation audit.
+
+Sample audit test
+Select a risk-based sample of production changes and verify:
+
+Business justification.
+
+Risk and impact assessment.
+
+Security assessment.
+
+Required approval.
+
+UAT evidence.
+
+Deployment authorization.
+
+Implementation logs.
+
+Rollback arrangements.
+
+Post-implementation review.
+
+Closure evidence.
+
+Include CBS changes, database changes, firewall changes, API integrations, application releases, security policy changes and infrastructure changes.
+
+6. Patch Management and Vulnerability Management Audit
+Audit tasks
+Enterprise patch management process audit.
+
+Windows Server patch management audit.
+
+Linux server patch management audit.
+
+Database patch management audit.
+
+CBS infrastructure patch review.
+
+Application and middleware patch review.
+
+Endpoint patch compliance audit.
+
+Security appliance firmware review.
+
+Vulnerability scanning governance audit.
+
+Vulnerability prioritization and risk scoring review.
+
+Critical vulnerability remediation SLA audit.
+
+Exception and risk acceptance audit.
+
+Unsupported and end-of-life technology audit.
+
+Patch testing and deployment approval audit.
+
+Patch rollback and recovery audit.
+
+Vulnerability closure verification audit.
+
+Audit test criteria
+Test area
+
+Audit task
+
+Asset coverage
+
+Compare CMDB/inventory with patch platform coverage
+
+Critical vulnerabilities
+
+Verify remediation within approved SLA
+
+Missing patches
+
+Identify overdue and unpatched critical assets
+
+Exceptions
+
+Verify risk acceptance, owner, expiry and compensating controls
+
+Deployment
+
+Verify testing, approval and successful installation
+
+Verification
+
+Independently validate patch status
+
+Reporting
+
+Confirm dashboards reflect actual endpoint/server coverage
+
+7. Incident Management and Problem Management Audit
+Audit tasks
+IT incident management audit.
+
+Information security incident management audit.
+
+Major incident management audit.
+
+Cybersecurity incident response audit.
+
+Incident classification and severity review.
+
+Incident escalation and notification audit.
+
+Incident SLA audit.
+
+Root cause analysis (RCA) review.
+
+Problem management audit.
+
+Recurring incident analysis.
+
+Incident evidence preservation audit.
+
+Lessons-learned and corrective action audit.
+
+Incident-to-risk register linkage audit.
+
+Incident-to-change correlation audit.
+
+Security incident reporting and regulatory notification review.
+
+High-value tests
+Sample critical and high incidents.
+
+Verify classification, ownership, timeline and escalation.
+
+Review evidence supporting the RCA.
+
+Verify remediation actions and owners.
+
+Check whether incidents caused changes to risk ratings.
+
+Verify recurring incidents are subject to problem management.
+
+Check whether closure was independently or appropriately reviewed.
+
+8. Enterprise IT Risk Register and Technology Risk Management Audit
+Audit tasks
+IT risk register completeness audit.
+
+Risk identification and assessment methodology audit.
+
+Risk scoring and inherent/residual risk review.
+
+Risk appetite and tolerance alignment audit.
+
+Risk ownership and accountability review.
+
+Risk treatment plan audit.
+
+Risk mitigation effectiveness audit.
+
+Risk acceptance approval audit.
+
+Risk due-date and overdue treatment audit.
+
+IT risk reporting audit.
+
+Risk-to-asset and risk-to-control mapping audit.
+
+Risk-to-incident correlation audit.
+
+Risk-to-vulnerability correlation audit.
+
+Risk-to-audit-finding correlation audit.
+
+Emerging technology risk review.
+
+Third-party and concentration risk review.
+
+The audit should verify whether the register covers CBS, payment integrations, infrastructure, digital banking, data, software development, corporate IT services, cybersecurity, vendors and business continuity.
+
+9. Threat Intelligence and SOC Audit
+Audit tasks
+Threat intelligence governance audit.
+
+Threat intelligence source reliability review.
+
+Threat intelligence relevance and prioritization audit.
+
+Threat intelligence-to-risk mapping audit.
+
+Threat intelligence-to-detection use case audit.
+
+SOC monitoring coverage audit.
+
+SIEM log source coverage audit.
+
+Security event correlation rule review.
+
+Alert triage and investigation audit.
+
+Detection rule tuning governance audit.
+
+Threat hunting governance review.
+
+Incident escalation and SOC SLA audit.
+
+Threat intelligence dissemination and reporting audit.
+
+Detection coverage review for critical banking services.
+
+Audit questions
+Are intelligence sources documented and assessed for reliability?
+
+Are threats relevant to banking systems prioritized?
+
+Are critical assets mapped to detection use cases?
+
+Are alert rules periodically reviewed?
+
+Are detection gaps tracked as risks?
+
+Is threat intelligence used to improve controls and risk assessments?
+
+10. Identity and Access Management (IAM / PAM) Audit
+Audit tasks
+Active Directory security audit.
+
+User provisioning and de-provisioning audit.
+
+Privileged Access Management (PAM) audit.
+
+Identity Governance and Administration (IGA) audit.
+
+Role-based access control audit.
+
+Segregation of Duties audit.
+
+Periodic access recertification audit.
+
+Service account management audit.
+
+Dormant and orphaned account audit.
+
+MFA implementation audit.
+
+Password policy and authentication audit.
+
+Remote access audit.
+
+Third-party account review.
+
+Emergency access and break-glass audit.
+
+Privileged session logging and monitoring review.
+
+Prioritize CBS users, administrators, database administrators, developers, security administrators, payment integration service accounts and vendor support accounts.
+
+11. Data Centre and Infrastructure Audit
+Audit tasks
+Data centre physical security audit.
+
+Server infrastructure security audit.
+
+Virtualization platform audit.
+
+Storage and SAN audit.
+
+Backup infrastructure audit.
+
+Network infrastructure audit.
+
+Firewall and network segmentation audit.
+
+IDS/IPS configuration audit.
+
+DNS, DHCP and NTP security audit.
+
+Infrastructure configuration baseline audit.
+
+Infrastructure capacity and performance audit.
+
+Server hardening audit.
+
+Monitoring coverage audit.
+
+Infrastructure lifecycle and EOL audit.
+
+Data centre environmental control audit.
+
+12. Backup, Disaster Recovery and Business Continuity Audit
+Audit tasks
+Backup policy and process audit.
+
+Backup coverage audit.
+
+Backup retention and encryption review.
+
+Backup access and segregation of duties audit.
+
+Backup immutability or resilience control review.
+
+Restore testing audit.
+
+Disaster Recovery (DR) plan audit.
+
+DR site readiness audit.
+
+CBS DR recovery test audit.
+
+Digital banking recovery test audit.
+
+Third-party integration recovery test audit.
+
+Recovery Time Objective (RTO) and Recovery Point Objective (RPO) review.
+
+Business Continuity Plan (BCP) audit.
+
+Crisis management governance audit.
+
+DR test result and remediation follow-up audit.
+
+13. Corporate IT Services Audit
+This area covers technology services that support the bank's employees and business operations.
+
+Service
+
+Internal IS Audit tasks
+
+Email / Exchange
+
+Email security, access, retention, anti-phishing and administrative access
+
+Active Directory
+
+Domain security, privileged groups, GPO, authentication and account lifecycle
+
+Endpoint management
+
+Device inventory, patching, hardening, compliance and software deployment
+
+Kaspersky / endpoint security
+
+Agent coverage, policy configuration, threat response, update status and licensing controls
+
+IT Service Desk
+
+Ticket lifecycle, access control, SLA, approval and closure evidence
+
+IT Asset Management
+
+Asset inventory, ownership, lifecycle, disposal and software licensing
+
+File Services
+
+Access permissions, data classification, sensitive data exposure and backup
+
+Collaboration systems
+
+Access control, data sharing, retention and external collaboration
+
+Printing services
+
+Sensitive document access, secure printing and device configuration
+
+Remote IT support
+
+Authorization, session recording where applicable, MFA and vendor access
+
+Monitoring systems
+
+Availability, alert coverage, administrator access and configuration
+
+Corporate applications
+
+Access, change management, logging, backup and vulnerability management
+
+14. Database Management and Data Security Audit
+Audit tasks
+Database access control audit.
+
+Database administrator privilege review.
+
+Database activity monitoring audit.
+
+Database configuration and hardening audit.
+
+Database patching audit.
+
+Database backup and restore audit.
+
+Sensitive data protection audit.
+
+Data masking and test data governance audit.
+
+Database encryption audit.
+
+Database audit trail review.
+
+Data retention and archival audit.
+
+Database change management audit.
+
+CBS database and application account segregation review.
+
+Database replication and recovery audit.
+
+15. Regulatory Compliance and NBE IS Audit
+Audit tasks
+NBE IT regulatory compliance assessment.
+
+NBE information security requirement audit.
+
+NBE IT risk management control review.
+
+Regulatory obligation inventory review.
+
+Regulatory compliance mapping audit.
+
+Regulatory compliance evidence review.
+
+NBE finding remediation follow-up.
+
+Regulatory reporting control audit.
+
+Policy and procedure compliance audit.
+
+Compliance attestation review.
+
+Regulatory change management audit.
+
+The bank should maintain a traceability chain:
+
+Applicable NBE Requirement
+Bank Policy
+Internal Control
+Control Owner
+Control Assessment
+Audit Evidence
+IS Audit Testing
+Finding and Risk Rating
+Corrective Action Plan
+Independent ClosureVerification
+16. Third-Party Risk and Outsourced IT Services Audit
+Audit tasks
+Third-party IT risk management audit.
+
+Vendor inventory completeness audit.
+
+Critical supplier classification review.
+
+Vendor due diligence and security assessment audit.
+
+Outsourcing risk assessment review.
+
+Contractual security requirements audit.
+
+SLA and performance monitoring audit.
+
+Vendor privileged access audit.
+
+Vendor incident notification audit.
+
+Third-party vulnerability management review.
+
+Vendor continuity and DR audit.
+
+Vendor concentration risk review.
+
+Vendor exit strategy and data return/destruction audit.
+
+External support access and session monitoring review.
+
+17. Security Architecture and Network Security Audit
+Audit tasks
+Enterprise network architecture audit.
+
+Network segmentation and zone separation review.
+
+Firewall rule governance audit.
+
+Firewall recertification and cleanup audit.
+
+VPN and IPsec configuration audit.
+
+DMZ architecture audit.
+
+API gateway security audit.
+
+Web Application Firewall (WAF) audit.
+
+IDS/IPS deployment and configuration review.
+
+Zero Trust Architecture (ZTA) maturity assessment.
+
+Remote branch connectivity security audit.
+
+Network access control review.
+
+Network change management audit.
+
+Secure configuration baseline audit.
+
+18. Security Operations Tools and Configuration Audit
+The internal IS Audit function should independently assess the coverage and governance of the bank's security tools.
+
+Security platform
+
+Audit-related tasks
+
+FortiSIEM / SIEM
+
+Log coverage, correlation rules, retention, alert triage and access controls
+
+Wazuh
+
+Agent coverage, policies, alerting, vulnerability monitoring and configuration
+
+FortiGate
+
+Firewall policy, administrative access, logging, configuration backup and change approval
+
+FortiWeb / WAF
+
+Protected application coverage, rule configuration, tuning and exception management
+
+Kaspersky Security Center
+
+Endpoint agent coverage, policy compliance, updates, detection and remediation
+
+PAM
+
+Privileged account onboarding, approvals, session monitoring and review
+
+IAM
+
+Identity lifecycle, access certification, role governance and SoD
+
+Vulnerability scanners
+
+Asset coverage, scan scheduling, credential protection and remediation tracking
+
+Zabbix / monitoring
+
+Critical asset coverage, availability thresholds, alert delivery and escalation
+
+SOAR
+
+Playbook approval, action authorization, logging and effectiveness testing
+
+Internal IS Audit should not administer these tools or perform day-to-day SOC duties. It should assess their control design and operating effectiveness.
+
+19. AI Governance and Emerging Technology Audit
+This can be a dedicated annual audit, especially given the AI Usage, Awareness and Readiness assessment you shared.
+
+Audit tasks
+AI governance framework audit.
+
+AI application inventory audit.
+
+AI acceptable-use policy audit.
+
+AI application review and approval audit.
+
+AI awareness and readiness audit.
+
+AI data protection audit.
+
+AI risk assessment audit.
+
+AI third-party provider audit.
+
+AI output validation and human oversight audit.
+
+AI model monitoring audit.
+
+AI adoption readiness audit.
+
+AI business continuity and contingency audit.
+
+ISO/IEC 42001 alignment assessment.
+
+20. Islamic Finance / IFB Technology Audit
+For an Islamic Financial Bank, add technology-related Shariah governance controls to the IS Audit Universe.
+
+Audit tasks
+Islamic banking product configuration audit.
+
+Shariah governance system and workflow audit.
+
+Islamic finance contract and product approval traceability review.
+
+Profit calculation parameter and disclosure controls audit.
+
+Shariah compliance monitoring system audit.
+
+Shariah review evidence and audit trail review.
+
+Islamic finance transaction workflow audit.
+
+Shariah-related product change management audit.
+
+Non-compliant transaction identification and reporting control review.
+
+Shariah finding remediation tracking audit.
+
+These audits should be performed in coordination with the authorized Shariah governance function. Internal IS Audit assesses technology controls and evidence, not independently issuing Shariah rulings.
+
+21. Recommended annual IS Audit Plan
+For a bank with this technology footprint, I recommend organizing audits into a rolling 12-month plan. This is an illustrative risk-based schedule, not a prescribed regulatory calendar.
+
+Quarter
+
+Proposed audit engagements
+
+Priority
+
+Q1
+
+CBS security and access audit
+
+Critical
+
+Q1
+
+Third-party integration and payment reconciliation audit
+
+Critical
+
+Q1
+
+Change management and production release audit
+
+High
+
+Q1
+
+AI governance and readiness audit
+
+High
+
+Q2
+
+Patch and vulnerability management audit
+
+Critical
+
+Q2
+
+Incident management and SOC effectiveness audit
+
+High
+
+Q2
+
+IAM / PAM / Active Directory audit
+
+Critical
+
+Q2
+
+NBE IS regulatory compliance assessment
+
+High
+
+Q3
+
+In-house application SDLC and DevSecOps audit
+
+High
+
+Q3
+
+Data centre, virtualization and infrastructure audit
+
+High
+
+Q3
+
+Backup, DR and business continuity audit
+
+Critical
+
+Q3
+
+Third-party risk and outsourced IT services audit
+
+High
+
+Q4
+
+Digital banking and customer channel audit
+
+Critical
+
+Q4
+
+Database security and data protection audit
+
+High
+
+Q4
+
+IT risk register and risk treatment effectiveness audit
+
+High
+
+Q4
+
+Corporate IT services and endpoint management audit
+
+Medium–High
+
+Q4
+
+Follow-up audit of prior findings
+
+Critical
+
+Q4
+
+Annual IS Audit Universe and risk-based plan refresh
+
+High
+
+Engagements should be rescheduled according to significant incidents, major system changes, regulatory developments, risk exposure and audit results.
+
+22. Continuous audit activities
+In addition to scheduled audits, Internal IS Audit can maintain continuous or periodic assurance activities.
+
+Frequency
+
+Assurance activity
+
+Monthly
+
+Review overdue critical/high audit findings and remediation plans
+
+Monthly
+
+Analyze major IT/security incidents and recurring root causes
+
+Monthly
+
+Review critical vulnerability remediation reporting
+
+Monthly
+
+Review critical system change and emergency change trends
+
+Quarterly
+
+Review privileged access certification completion
+
+Quarterly
+
+Review third-party integration availability and reconciliation exceptions
+
+Quarterly
+
+Review critical systems' backup/DR testing evidence
+
+Quarterly
+
+Review SIEM/security monitoring coverage reports
+
+Quarterly
+
+Review IT risk register changes and overdue treatments
+
+Quarterly
+
+Review control exceptions and risk acceptance expiry
+
+Semiannual
+
+Conduct selected follow-up audits and targeted control testing
+
+Annual
+
+Refresh the IS Audit Universe, risk assessment and annual audit plan
+
+Continuous audit should use controlled, read-only access to reporting and evidence wherever possible.
+
+23. Recommended Internal IS Audit Department Structure
+Head of Internal Audit
+
+IS Audit Manager / IS Audit Lead
+
+Core Banking & Digital Banking Audit
+
+Infrastructure & Cybersecurity Audit
+
+Application & DevSecOps Audit
+
+IT Risk, Compliance & Third-Party Audit
+
+The audit function should have sufficient independence from IS Security, IS Infrastructure, IT Operations, Application Development and the Risk/Compliance functions it audits.
+
+24. Internal IS Audit task management system
+Your Enterprise GRC 360 platform could support the full audit lifecycle through the following workspace:
+
+Internal IS Audit Workspace
+
+IS Audit Dashboard
+
+Audit Universe
+
+Risk-Based Audit Plan
+
+Audit Engagements
+
+Audit Programs & Checklists
+
+Fieldwork & Testing
+
+Working Papers
+
+Evidence Repository
+
+Findings Register
+
+Management Responses
+
+Action Plans & CAPA
+
+Follow-up & Verification
+
+Audit Reports
+
+Audit Analytics
+
+Quality Assurance
+
+Recommended audit engagement workflow
+Audit Universe
+Risk Assessment
+Annual Audit Plan
+Audit Engagement
+Planning and Scope
+Audit Program and Checklist
+Fieldwork and Evidence
+Control Testing
+Findings and Risk Rating
+Management Response
+Corrective Action Plan
+Follow-up Audit
+Independent Verification
+Effective?
+Verified Closure
+Reopen Finding
+Audit Report and Analytics
+Yes
+No
+25. My recommendation
+For your banking environment, the most important IS Audit focus areas should be:
+
+CBS and financial transaction integrity
+
+Third-party banking/payment integration security and reconciliation
+
+Privileged access and segregation of duties
+
+Change management and production release control
+
+Patch and vulnerability remediation
+
+Incident management and SOC effectiveness
+
+Business continuity and disaster recovery
+
+In-house developed banking application security
+
+NBE compliance and audit finding follow-up
+
+AI governance and responsible AI usage
+
+These should form the high-priority portion of the IS Audit Universe. Corporate services, infrastructure, data protection, vendor management and emerging technology should also be included in the rolling audit program.
+
+The best next step is to convert these areas into an Internal IS Audit Universe & Risk-Based Annual Audit Plan with auditable entities, inherent risk scoring, control objectives, audit procedures, sample tests, evidence requirements, audit frequency and a complete 2026/2027 engagement calendar.
+
+by adding others give me in word
+It seems like I can’t do more advanced data analysis right now. Please try again later.
+
+I was unable to invoke the Word document creation tool right now, so I couldn't generate the downloadable .docx file.
+
+give me final by adding others give me in word
+I've prepared the comprehensive Word document for the IFB Internal IS Audit function, expanding the audit universe and including additional banking technology audit areas.
+
+Word document created
+Download the complete Internal IS Audit Universe & Risk-Based Annual Plan 2026/2027 (.docx)⁠
+
+The document includes:
+
+36 audit domains covering CBS, third-party integrations, payment systems, digital banking, cybersecurity, corporate IT, infrastructure, AI governance, IFB technology controls and more.
+
+Risk-based audit scoring and frequency methodology.
+
+Illustrative annual audit plan for Q1–Q4.
+
+Detailed audit procedures and sample testing.
+
+Finding severity ratings and corrective action plans (CAPA).
+
+Audit follow-up, escalation and independent verification.
+
+Internal IS Audit dashboard KPIs.
+
+Governance, RACI and independence requirements.
+
+Evidence request catalog and audit report template.
+
+The document is a professional draft for management customization and authorized approval.
+
+
+IFB_Internal_IS_Audit_Universe_Risk_Based_Plan_2026_2027.docx
+Word
+
+
+
+
+INTERNAL IS AUDIT | AUDIT UNIVERSE & RISK-BASED PLAN
+
+INTERNAL IS AUDIT
+
+Comprehensive Audit Universe,
+Risk-Based Annual Plan & Audit Programs
+
+Islamic Financial Banking Institution | 2026/2027
+
+CBS • Digital Banking • Payment Integrations • Cybersecurity • IT Operations • Governance • Resilience
+
+Document control
+
+Description
+
+Status
+
+Draft for Internal Audit management customization and authorized approval
+
+Planning horizon
+
+2026/2027; illustrative dates
+
+Purpose
+
+Universe, risk scoring, audit plan, programs, evidence, findings, CAPA, follow-up and reporting
+
+Independence
+
+Internal Audit provides independent assurance; management owns controls and remediation
+
+Executive Summary
+
+This document provides a comprehensive risk-based Internal IS Audit framework for an Islamic financial banking institution operating CBS, digital channels, third-party bank/MFI/payment integrations, in-house systems, corporate IT, infrastructure, security operations and regulatory obligations. Focus areas include transaction integrity, confidentiality, availability, resilience, governance, compliance and control effectiveness.
+
+Prioritize CBS and financial interfaces, privileged access/SoD, production changes, vulnerabilities, incident response, DR and regulatory remediation.
+
+Use risk-based audit entities, repeatable test programs, evidence standards, finding ratings, corrective action plans and independent verification.
+
+Preserve Internal Audit independence from IS Security, IT Operations, development and risk/control ownership.
+
+Confirm regulatory and framework applicability with Compliance/Legal; this is a planning template, not legal advice.
+
+1. Mandate, Objectives and Principles
+
+Evaluate control design and operating effectiveness with sufficient reliable evidence.
+
+Protect banking transaction integrity, customer information, critical services and financial reporting.
+
+Assess governance, technology risk, cybersecurity, compliance, third-party oversight and resilience.
+
+Document root causes and practical actions; independently verify remediation.
+
+Management owns controls, risk treatment, implementation and authorized risk acceptance.
+
+Internal Audit should not operate security tools, administer production, approve management changes or self-verify remediation.
+
+2. Internal IS Audit Universe
+
+Auditable domain
+
+Coverage / audit entities
+
+Tier
+
+CBS & Core Banking
+
+Access/roles and SoD; maker-checker; posting/reversal/limits; product parameters; EOD/batch; suspense exceptions; logs; database; vendor access; upgrades; backup/DR
+
+Critical
+
+Third-Party Bank, MFI & Payment Integrations
+
+EthSwitch, Telebirr, Safaricom, banks, MFIs, wallets, aggregators, card/ATM, SWIFT/remittance; API security; reconciliation/settlement; credentials/certificates; exceptions; SLA/incidents/continuity
+
+Critical
+
+Digital Banking & Customer Channels
+
+Mobile/web, USSD, wallets, agency; onboarding; MFA; session security; limits; fraud controls; API/WAF; data privacy; availability; release controls
+
+Critical
+
+In-house Applications & Secure SDLC
+
+Architecture/threat model; repositories; peer review; SAST/DAST/SCA; CI/CD; secrets; environment segregation; UAT; release; dependency risk; logging; DB migrations
+
+High/Critical
+
+Change, Release & CAB
+
+Standard/normal/emergency changes; risk; CAB; approvals; SoD; UAT; deployment; rollback; unauthorized changes; PIR; configuration traceability
+
+High/Critical
+
+Patch & Vulnerability Management
+
+OS/DB/middleware/app/endpoint/appliance patching; scan coverage; critical SLA; testing; exceptions; EOL; closure validation
+
+Critical
+
+Incident, Problem & Crisis Management
+
+Classification/severity; escalation/SLA; evidence; RCA; problem management; recurring incidents; risk/change linkage; notification; lessons learned
+
+High/Critical
+
+Enterprise IT Risk Register & ERM
+
+Completeness; methodology; inherent/residual score; appetite; owners; treatment; acceptance; overdue actions; mapping to assets, controls, incidents and findings
+
+High
+
+SOC, SIEM & Threat Intelligence
+
+SIEM/FortiSIEM/Wazuh; log coverage/retention; detection use cases; triage; intelligence sources; threat-risk mapping; tuning; SLA; hunting governance
+
+High/Critical
+
+IAM, PAM, AD & Authentication
+
+Joiner/mover/leaver; privileged access; RBAC; SoD; recertification; service/orphan/dormant accounts; MFA; break-glass; vendor/remote access; session review
+
+Critical
+
+Data Centre, Network & Infrastructure
+
+Physical DC; servers; virtualization; storage; segmentation; firewall; IDS/IPS; VPN/IPsec; DNS/DHCP/NTP; hardening; capacity; lifecycle
+
+High/Critical
+
+Backup, DR, BCP & Resilience
+
+Backup scope/retention/encryption/access; restore tests; DR site; RTO/RPO; CBS/channel/interface recovery; BCP; crisis exercises and remediation
+
+Critical
+
+Corporate IT Services
+
+Email/collaboration; endpoint; service desk; assets/licensing; file/print; remote support; employee services; SLA/security/continuity
+
+Medium/High
+
+Database & Data Protection
+
+DBA access; hardening; patching; activity monitoring; encryption; masking; audit trails; retention; replication; backup; identity segregation
+
+High/Critical
+
+NBE & Regulatory Compliance
+
+Obligation inventory/applicability; control mapping; evidence; attestations; reporting; regulatory change; findings and remediation
+
+High/Critical
+
+Third-Party Risk & Outsourcing
+
+Inventory/criticality; due diligence; contracts/security clauses; SLA; remote access; provider incidents/vulnerabilities; concentration; continuity; exit
+
+High
+
+Security Architecture & Zero Trust
+
+Architecture; network zones; firewall lifecycle; DMZ; WAF/API gateway; VPN; ZTA; NAC; assurance; exceptions and risk acceptance
+
+High/Critical
+
+Security Tools & Endpoint Protection
+
+Endpoint/Kaspersky/KSC; SIEM; WAF; firewall; PAM/IAM; scanners; SOAR; agent coverage; policies/updates; alert response; admin/change controls
+
+High
+
+AI Governance & Emerging Technology
+
+AI inventory; acceptable use; approval; risk assessment; human oversight; data protection; vendor/model terms; training; monitoring; ISO 42001 reference
+
+High
+
+IFB/Shariah-Related Technology
+
+Product approval traceability; contract/product workflows; profit parameters/disclosures; review evidence; monitoring systems; change and remediation, coordinated with authorized Shariah function
+
+High
+
+Fraud & Financial Crime Technology
+
+Fraud rules; alert/case workflows; access; evidence; rule changes; interfaces; data quality; reporting; segregation; model/rule governance
+
+High/Critical
+
+Data Governance, Privacy & Records
+
+Classification; ownership; lineage; quality; access; privacy/consent where applicable; retention; archival; provider handling; disposal; sensitive-data monitoring
+
+High
+
+IT Project & Investment Governance
+
+Business case; project governance; security gates; architecture; procurement; milestones; testing; budget/benefits; post-implementation review
+
+Medium/High
+
+ITSM, CMDB & Configuration Management
+
+Service catalog; incident/change/problem records; asset/config accuracy; dependency mapping; SLA; request approvals; ticket evidence; CMDB reconciliation
+
+High
+
+IT Asset, Licensing & Lifecycle
+
+Inventory; ownership; licensing; acquisition; warranty; EOL/EOS; secure disposal; reconciliation; shadow IT
+
+Medium/High
+
+Physical Security & Environmental Controls
+
+Critical room access; visitor logs; CCTV governance; power/cooling/fire; environmental alerts; access review; maintenance
+
+High
+
+Internal Audit Governance & Quality
+
+Universe refresh; plan; supervision; workpapers; reporting; independence; ratings; CAPA; escalation; closure verification
+
+High
+
+Security Culture, Awareness & Attestation
+
+Awareness; role training; policy acknowledgment; phishing education; exceptions; speak-up channels and metrics
+
+Medium/High
+
+Business Process Automation/RPA
+
+Bot inventory/ownership; bot identities; change control; input/output validation; exception handling; logging; resilience; owner oversight
+
+Medium/High
+
+Open Banking/API Ecosystem
+
+API inventory; consent/data sharing as applicable; authentication; rate limits; input validation; partner onboarding; lifecycle; monitoring; revocation
+
+High/Critical
+
+Financial Reporting/Data Interfaces
+
+Finance, AML/fraud, analytics and regulatory feeds; completeness/accuracy; reconciliation; access; transformations; lineage; exceptions
+
+High/Critical
+
+Cryptographic & Certificate Lifecycle
+
+Certificate/key inventory; renewal/expiry; HSM/key custody where used; policy; access segregation; secrets rotation; recovery
+
+High
+
+Email & Collaboration Security
+
+Email gateway; anti-phishing; admin roles; mailbox permissions; retention; external sharing; audit; continuity
+
+High
+
+Branch/ATM/POS & Remote Connectivity
+
+Branch networks, ATM/POS; remote connectivity; hardening; access; monitoring; patching; physical controls; transaction security
+
+High/Critical
+
+Capacity, Availability & Performance
+
+Service SLA/SLO; capacity forecasts; availability metrics; thresholds; incidents; bottlenecks; changes and reporting
+
+Medium/High
+
+Records, Legal Hold & Secure Disposal
+
+Retention schedules; legal hold; archival access/integrity; disposal authorization; media sanitization; provider evidence
+
+Medium
+
+3. Risk-Based Scoring & Frequency
+
+Factor
+
+Weight
+
+Assessment
+
+Financial/transaction impact
+
+20%
+
+Value/volume, settlement, customer funds, reporting
+
+Cybersecurity/data sensitivity
+
+20%
+
+CIA, privileged access, attack surface
+
+Service criticality/availability
+
+15%
+
+CBS/payment dependency, outage and recovery
+
+Regulatory/contractual exposure
+
+15%
+
+Applicable obligations and reporting
+
+Change/complexity/integration
+
+10%
+
+Complexity, interfaces, changes
+
+Third-party/concentration
+
+10%
+
+Critical providers, access, concentration/exit
+
+Prior findings/incidents
+
+10%
+
+Repeat/overdue issues, incidents
+
+Weighted score = Σ (factor rating 1–5 × weight). Suggested bands: 4.20–5 Critical; 3.50–4.19 High; 2.60–3.49 Medium; 1.00–2.59 Low. Approve bands and document risk overrides.
+
+Tier
+
+Cycle
+
+Treatment
+
+Critical
+
+Annual or more / continuous targeted assurance
+
+Prioritize; reassess triggers
+
+High
+
+12–24 months
+
+Risk/capacity based
+
+Medium
+
+24–36 months
+
+Rotational/thematic
+
+Low
+
+3–5 years or combined
+
+Management assurance/analytics
+
+4. Illustrative 2026/2027 Annual Plan
+
+Period
+
+Engagement
+
+Tier
+
+Scope summary
+
+Auditee
+
+Q1
+
+CBS access, transaction integrity/configuration
+
+Critical
+
+Roles/SoD, maker-checker, transactions, parameters, EOD, logs
+
+CBS, Finance, IS
+
+Q1
+
+Third-party payment integration/reconciliation
+
+Critical
+
+EthSwitch, Telebirr, Safaricom, banks/MFIs; security, settlement, exceptions, credentials, SLA
+
+Integration owners, Finance
+
+Q1
+
+Production change management/CAB
+
+High
+
+CBS/app/DB/network/security changes; approvals, UAT, release, rollback, PIR
+
+Change and technology owners
+
+Q1
+
+AI governance/readiness/awareness
+
+High
+
+Inventory, policies, approval, risk, data, human oversight, vendors, training
+
+AI sponsor, Risk, HR, Compliance
+
+Q2
+
+Patch and vulnerability management
+
+Critical
+
+Asset/scanner coverage, SLA, exceptions, remediation, EOL
+
+Infrastructure/app owners
+
+Q2
+
+IAM/PAM/AD privileged access and SoD
+
+Critical
+
+Lifecycle, admin roles, MFA, recertification, service/vendor accounts
+
+IAM/AD/system owners
+
+Q2
+
+Incident/problem management and SOC
+
+High
+
+Severity, escalation, RCA, detection coverage, evidence, CAPA
+
+SOC, ITSM
+
+Q2
+
+NBE obligations and finding remediation
+
+High
+
+Applicability, mapping, evidence, reporting, prior findings
+
+Compliance/Risk/control owners
+
+Q3
+
+Secure SDLC/DevSecOps/in-house apps
+
+High
+
+Repo/pipeline, security tests, segregation, secrets, release/dependencies
+
+Development/DevOps
+
+Q3
+
+Data centre/network/virtualization
+
+High
+
+Hardening, segmentation, firewall, admin, physical controls, lifecycle
+
+Infrastructure/DC
+
+Q3
+
+Backup/DR/BCP recovery
+
+Critical
+
+Restore, RTO/RPO, CBS/channels/interfaces, exercises, CAPA
+
+BCM/DC/service owners
+
+Q3
+
+Third-party risk/outsourcing
+
+High
+
+Due diligence, contracts, access, incidents, continuity, exit
+
+Procurement/Legal/vendor owners
+
+Q4
+
+Digital banking/customer channels/fraud
+
+Critical
+
+Mobile/web/USSD/wallet, MFA, limits, API/WAF, fraud, release
+
+Digital Banking/business
+
+Q4
+
+Database security/data protection
+
+High
+
+DBA access, logs, encryption, retention, patch, masking, backup
+
+DBA/data owners
+
+Q4
+
+Technology risk register/treatment
+
+High
+
+Completeness, scores, appetite, treatment, acceptance, links
+
+Risk/technology owners
+
+Q4
+
+Corporate IT/endpoint/asset governance
+
+Medium/High
+
+Email, endpoint, service desk, inventory, licensing, remote support
+
+IT Operations
+
+Q4
+
+Prior finding follow-up/repeat themes
+
+Critical
+
+Closure evidence, effectiveness, recurrence, overdue escalation
+
+Action owners; audit verifier
+
+Q4
+
+Universe refresh/next-year plan
+
+High
+
+Risk, incidents, changes, regulation, stakeholder input
+
+IS Audit Manager/Head Audit
+
+5. Engagement Lifecycle
+
+Define objective, criteria, scope, period, exclusions and stakeholders.
+
+Assess risks and understand architecture, data flows, dependencies and ownership.
+
+Prepare audit program, evidence request, sampling rationale, workpapers and timeline.
+
+Opening meeting; agree secure evidence exchange and communication.
+
+Walkthroughs and control design assessment; document narratives/matrices.
+
+Test operating effectiveness using risk-based samples and read-only evidence.
+
+Validate exceptions; document criteria, condition, cause, consequence and recommendation.
+
+Agree management response, accountable owner, milestones, target date and closure evidence.
+
+Issue reviewed report preserving independent conclusion.
+
+Track CAPA and independently verify sustainable effectiveness.
+
+Escalate material, overdue and repeat findings under governance.
+
+6. Sample Audit Procedures
+
+6.1 CBS and transaction integrity
+
+Test
+
+Procedure
+
+Evidence
+
+Access
+
+Sample active/privileged/transferred/terminated/service accounts; role and SoD compare
+
+User/role exports, approvals, HR, recertification
+
+Transaction authorization
+
+Sample types/thresholds; maker-checker, limits, exceptions
+
+CBS trails, workflows, limits
+
+Parameter change
+
+Sample product/fee/profit/limit changes; approval, testing, release
+
+RFC, logs, UAT
+
+Processing
+
+Inspect EOD/batch, suspense, reversals, exception aging
+
+Batch logs, reconciliations
+
+Privileged activity
+
+Sample admin actions for unique IDs, logging, monitoring
+
+DB/app logs, PAM/SIEM
+
+6.2 Payment integration
+
+Test
+
+Procedure
+
+Evidence
+
+Inventory
+
+Reconcile interface catalog to architecture, contracts, gateways
+
+Inventory, diagrams, contracts
+
+Auth/least privilege
+
+Review identities, privileges, credential/certificate lifecycle
+
+Sanitized configs, IAM
+
+Reconciliation
+
+Trace totals/statuses provider-to-settlement-to-CBS; inspect unmatched
+
+Reconciliation reports, tickets
+
+Failure handling
+
+Review timeout/retry/duplicate/reversal workflows
+
+Interface logs, rules
+
+Provider oversight
+
+Sample provider incidents/changes, notice, approval, testing, SLA
+
+Notices, tickets, SLA
+
+6.3 Change management
+
+Test
+
+Procedure
+
+Evidence
+
+Authorization
+
+Sample change types for justification, risk, approval/CAB
+
+RFC, risk, CAB
+
+SoD
+
+Requester/implementer/approver separation or compensating control
+
+Workflow IDs, SoD
+
+Testing/deployment
+
+UAT/security test, release authorization, logs
+
+Test results, deployment
+
+Rollback/PIR
+
+Rollback readiness and post-review, failed changes linkage
+
+Plan, PIR, tickets
+
+6.4 Patch/vulnerability
+
+Test
+
+Procedure
+
+Evidence
+
+Coverage
+
+Reconcile critical assets with scanner/patch platforms
+
+CMDB, exports
+
+SLA
+
+Sample critical/high vulnerabilities through remediation
+
+Scan, tickets, patch
+
+Exceptions
+
+Owner, authorized acceptance, control, expiry, review
+
+Risk acceptance
+
+Closure
+
+Independently rescan/version-check selected closure
+
+Follow-up evidence
+
+6.5 Incident/SOC
+
+Test
+
+Procedure
+
+Evidence
+
+Lifecycle
+
+Sample by severity; classify, assign, escalate, SLA
+
+ITSM, alerts
+
+RCA/CAPA
+
+Major/repeat incident root cause and risk/action links
+
+RCA, CAPA
+
+Detection coverage
+
+Map critical assets to log sources/use cases and triage
+
+SIEM coverage, metrics
+
+Evidence/notification
+
+Evidence preservation and required notifications
+
+Evidence log, reports
+
+6.6 IAM/PAM & SoD
+
+Test joiner/mover/leaver samples and revocation timeliness.
+
+Inspect privileged group memberships, PAM onboarding, MFA and session monitoring.
+
+Review certification completeness, reviewer independence and rejected access cleanup.
+
+Inspect service/shared/dormant/orphan/emergency accounts for owner and controls.
+
+Evaluate CBS/payment role conflicts and compensating controls.
+
+6.7 Backup/DR & resilience
+
+Reconcile backup scope to critical assets and service dependencies.
+
+Inspect encryption, retention, access segregation and production/backup admin separation.
+
+Sample restore tests for integrity and documented results.
+
+Review DR exercise RTO/RPO, actual recovery, deviations and CAPA.
+
+Trace CBS, channel and critical interface recovery including provider dependencies.
+
+6.8 SDLC/DevSecOps
+
+Inspect environment segregation and production access approvals.
+
+Sample repo/pipeline access, peer review and branch protection.
+
+Review SAST/DAST/SCA findings, disposition and release gates.
+
+Assess secrets, dependencies and deployment logs.
+
+Trace releases commit-to-UAT-to-approval-to-deployment.
+
+7. Finding Ratings & CAPA
+
+Rating
+
+Indicative definition
+
+Response
+
+Critical
+
+Immediate/severe threat to transaction integrity, critical service, sensitive data or material regulatory exposure
+
+Contain; executive owner; accelerated milestones/escalation
+
+High
+
+Material exposure, significant weakness, critical asset gap or repeated overdue failure
+
+Formal CAPA; senior owner; monitoring/verification
+
+Medium
+
+Meaningful but bounded weakness or inconsistent operation
+
+Owner, due date and monitoring
+
+Low
+
+Limited exposure/improvement opportunity
+
+Proportionate action or rationale
+
+7.1 CAPA fields
+
+Finding ID, engagement, criteria, condition, root cause, impact, rating, recommendation.
+
+Management response, action, one accountable owner, supporting parties, milestones and due date.
+
+Closure evidence, status, residual risk, authorized risk acceptance and expiry.
+
+Completion attestation, audit verification, effectiveness, close/reopen date.
+
+Age/escalation, repeat flag and links to risk, asset, control, incident, change, obligation.
+
+7.2 Follow-up controls
+
+Control
+
+Requirement
+
+Tracking
+
+Central CAPA register, owner, date, milestones, evidence/status
+
+Reminders
+
+Automated pre-due and periodic reminders
+
+Escalation
+
+Severity/age-based escalation to owner, management and audit governance
+
+Verification
+
+Test implementation and effectiveness; completion alone is insufficient
+
+Reopen
+
+Insufficient evidence, ineffective action or recurrence
+
+Reporting
+
+Rating/domain/owner/age/overdue/repeat/verified closure
+
+8. IS Audit Dashboard KPIs
+
+KPI
+
+Definition
+
+Plan completion
+
+Completed engagements ÷ approved engagements (effort-weighted optionally)
+
+Critical/High overdue
+
+Count/exposure of CAPA past due
+
+Verified closure rate
+
+Independently verified closures ÷ submissions for closure
+
+Repeat finding rate
+
+Repeat findings ÷ findings in period
+
+Average finding age
+
+Mean days report-to-verified closure
+
+Remediation effectiveness
+
+Sampled closed actions with effective sustainable control
+
+Risk-weighted coverage
+
+Audited risk-weighted universe / planned universe
+
+Report timeliness
+
+Reports issued within approved schedule
+
+Audit utilization
+
+Actual engagement hours / estimate
+
+Recommendation acceptance
+
+Accepted/resolved recommendations with rationale
+
+9. Governance, RACI and Independence
+
+Activity
+
+Management/control owner
+
+IS Audit
+
+Audit governance
+
+Control design/operation
+
+Own and operate
+
+Independent assurance
+
+Oversight
+
+Risk register/acceptance
+
+Own; authorized acceptance
+
+Assess governance/evidence
+
+Oversight
+
+Universe/plan
+
+Provide input
+
+Prepare risk-based plan
+
+Approve per charter
+
+Testing/conclusion
+
+Provide evidence/response
+
+Independent conclusion
+
+Receive material reports
+
+CAPA
+
+Implement
+
+Monitor/verify independently
+
+Escalation
+
+Report
+
+Factual response
+
+Issue independent report
+
+Review significant issues
+
+Internal Audit should not own operational IS Security, SOC, IT Operations, development, risk treatment or compliance controls that it audits. Advisory activity needs independence safeguards.
+
+10. Evidence & Workpaper Standards
+
+Evidence relevant, reliable, sufficient, dated and attributable.
+
+Record source, extraction/query, population, period, sample rationale, tests, exceptions and conclusion.
+
+Prefer system-generated evidence; preserve source/integrity metadata when appropriate.
+
+Redact credentials and unnecessary customer data; store in approved restricted repository.
+
+Maintain preparer/reviewer sign-off, version history, review notes and engagement approval.
+
+Follow Bank retention, confidentiality and secure disposal rules.
+
+11. Planning Triggers & Continuous Audit
+
+CBS/channel upgrade or migration, new integration/payment product.
+
+Major cyber incident, fraud, outage or failed DR test.
+
+Critical vulnerability, unsupported technology or material patch delay.
+
+New NBE direction, contractual obligation or regulatory finding.
+
+AI/cloud/SaaS adoption, fintech outsourcing or concentration change.
+
+Repeat/overdue finding, risk acceptance expiry or control failure.
+
+Frequency
+
+Continuous assurance
+
+Monthly
+
+Overdue critical/high CAPA; major incidents/RCA; critical patch SLA; emergency changes
+
+Quarterly
+
+Privileged access certification; reconciliation exceptions; backup/DR evidence; SIEM coverage; risk register; exceptions
+
+Semiannual
+
+Targeted thematic follow-up/repeat-finding tests
+
+Annual
+
+Refresh universe, risk scoring, plan, methodology, resources
+
+12. Frameworks & Criteria Applicability
+
+NBE applicable banking/IT/security requirements and circulars—verify current applicability and editions.
+
+ISO/IEC 27001/27002; ISO 31000; COSO ERM; COBIT as references.
+
+Global Internal Audit Standards and Bank-approved charter/methodology.
+
+PCI DSS only if cardholder data scope applies; SWIFT CSP when SWIFT connectivity applies.
+
+ISO 22301 and ISO/IEC 42001 where adopted/appropriate.
+
+AAOIFI/IFSB where adopted/applicable; coordinate with authorized Shariah function.
+
+DORA, NIS2, EU AI Act or foreign regimes only if legal/contractual/geographic applicability confirmed.
+
+Frameworks are audit criteria only after documented applicability assessment and approval.
+
+13. Audit Universe Register Template
+
+Field
+
+Description
+
+Entity ID/name/domain
+
+Unique auditable process, system or service
+
+Owner/auditee
+
+Accountable owner and contact
+
+Criticality/dependencies
+
+Service tier, CBS/payment, interfaces, providers
+
+Risk scores
+
+Factors, weights, total, override rationale
+
+Prior audit/findings
+
+Last audit, result, repeat/overdue
+
+Trigger profile
+
+Changes, incidents, vulnerabilities, regulatory events
+
+Frequency/next due
+
+Approved cycle and planned date
+
+Plan/effort/auditor
+
+Status, resource estimate, lead and skills
+
+Objective/scope/criteria
+
+Engagement purpose and criteria references
+
+14. Action Plan Preparation Guide
+
+Define finding accurately: condition, approved criterion, root cause, consequence and risk.
+
+Address root cause, not only symptom; classify causes (process, people, technology, governance, capacity, vendor).
+
+Write a SMART action with deliverable, measurable acceptance criteria, accountable owner and realistic date.
+
+Break complex remediation into milestones; capture dependencies and interim compensating controls.
+
+Specify closure evidence in advance (configuration, procedure, test, report, sample records).
+
+Management approves plan; risk acceptance belongs to authorized risk owner, not Internal Audit.
+
+Track evidence and extensions with rationale/approval.
+
+Internal Audit independently verifies implementation and effectiveness; reopen if unmet.
+
+CAPA field
+
+Expected content
+
+Finding/root cause
+
+Finding reference and cause statement
+
+Action/deliverable
+
+Specific improvement and measurable acceptance criteria
+
+Owner
+
+One accountable role; supporting functions
+
+Milestones/dependencies
+
+Sequenced deliverables and dependency owner
+
+Due date/interim control
+
+Approved target and temporary mitigation
+
+Closure evidence
+
+Artifacts, system evidence, test results, sample records
+
+Residual risk/acceptance
+
+Residual score, authorized approver, expiry/review
+
+Verification
+
+Audit test, conclusion and close/reopen decision
+
+15. Management Customization & Approval Checklist
+
+Confirm entity, audit charter, reporting lines, period, methodology and approval route.
+
+Validate NBE applicability with Compliance/Legal.
+
+Score universe; document overrides and cycle.
+
+Validate calendar against auditor capacity, skills, budget and specialists.
+
+Confirm auditee owners, evidence protocols and dates.
+
+Approve through governance; quarterly reprioritize for risk changes.
+
+Appendix A – Evidence Request Catalog
+
+Architecture diagrams, CMDB, system/interface/service inventory, criticality and data-flow maps.
+
+Policies, procedures, control matrices, risk assessments, regulatory mapping and attestations.
+
+User/privileged exports, recertification, SoD, service account reports.
+
+Change tickets, CAB minutes, UAT/security tests, deployment/rollback/PIR.
+
+Patch reports, vulnerability scans, exceptions, acceptance and closure validation.
+
+Incident/problem records, timelines, RCA, alert records, CAPA and notifications.
+
+Payment reconciliation/settlement, unmatched queues, provider SLA/incidents/changes.
+
+Backup/restore, DR/BCP plans, exercises, RTO/RPO and remediation.
+
+Vendor inventory, due diligence, contracts, access, continuity and exit plans.
+
+Training/attestation, AI inventory/assessments and awareness metrics.
+
+Audit register, responses, action plans, closure evidence and repeat analysis.
+
+Appendix B – Audit Report Format
+
+Title, engagement ID, period, auditee and distribution.
+
+Executive summary, objective, scope and overall conclusion.
+
+Background, criteria and limitations.
+
+Approach, population, samples and rationale.
+
+Findings: rating, criteria, condition, cause, impact, recommendation and evidence.
+
+Management response, owner, milestones and due date.
+
+Overall rating, residual risk, escalation and follow-up.
+
+Reviewer/approval and issue date.
+
+Appendix C – Disclaimer
+
+This is a comprehensive planning template, not a completed audit opinion or exhaustive legal interpretation. Tailor scope, criteria, samples, ratings, owners, dates and resources to the Bank’s approved charter, current obligations, risk appetite and professional judgment before adoption.
+
+Confidential – Internal Audit working document | Draft for authorized review
+

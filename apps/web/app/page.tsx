@@ -105,6 +105,8 @@ const INTERNAL_AUDIT_VIEWS: Array<{ key: InternalAuditView; icon: typeof LayoutD
   { key: "Audit Dashboard", icon: LayoutDashboard },
   { key: "Audit Plan & Universe", icon: Globe2 },
   { key: "IS Audit Assessments", icon: Cpu },
+  { key: "AI Governance Framework", icon: ShieldCheck },
+  { key: "AI Acceptable-Use Policy", icon: FileCheck2 },
   { key: "AI Compliance Checklist", icon: ListChecks },
   { key: "Fieldwork & Checklists", icon: ClipboardCheck },
   { key: "Findings Register", icon: AlertTriangle },
@@ -112,6 +114,8 @@ const INTERNAL_AUDIT_VIEWS: Array<{ key: InternalAuditView; icon: typeof LayoutD
 const PRIMARY_INTERNAL_AUDIT_KEYS = new Set<InternalAuditView>([
   "Audit Dashboard",
   "IS Audit Assessments",
+  "AI Governance Framework",
+  "AI Acceptable-Use Policy",
   "AI Compliance Checklist",
   "Findings Register",
 ]);

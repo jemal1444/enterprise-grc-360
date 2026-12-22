@@ -49,6 +49,12 @@ import {
   type ObjectivePillar,
 } from "@/lib/is-audit-ai-seed";
 import AuditCalendarWidget from "./AuditCalendarWidget";
+import IsAuditPlanFramework, { type IsPlanSubTab } from "./IsAuditPlanFramework";
+import AiGovernanceGrcWorkspace, { Iso42001ClauseMappingPanel } from "./AiGovernanceGrcWorkspace";
+import {
+  AiAcceptableUsePolicyView,
+  AiGovernanceFrameworkDashboard,
+} from "./AiGovernanceAndAupViews";
 
 const REPORT_EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -113,6 +119,8 @@ export type InternalAuditView =
   | "Audit Dashboard"
   | "Audit Plan & Universe"
   | "IS Audit Assessments"
+  | "AI Governance Framework"
+  | "AI Acceptable-Use Policy"
   | "AI Compliance Checklist"
   | "Fieldwork & Checklists"
   | "Findings Register";
@@ -369,7 +377,8 @@ export default function InternalAuditWorkspace({
   const [auditObjectives, setAuditObjectives] = useState("");
   const [auditProgram, setAuditProgram] = useState("");
 
-  // Universe form
+  // Universe form & IS Audit Plan framework tab
+  const [planSubTab, setPlanSubTab] = useState<"live" | IsPlanSubTab>("live");
   const [showUniverseForm, setShowUniverseForm] = useState(false);
   const [uniName, setUniName] = useState("");
   const [uniUnit, setUniUnit] = useState("");
@@ -418,11 +427,12 @@ export default function InternalAuditWorkspace({
     | "SUMMARY"
     | "FINDINGS"
     | "MAPPING"
+    | "GOVERNANCE_FRAMEWORK"
     | "CHECKLIST"
     | "REPORT_PREVIEW"
   >("ALL");
   const [isAuditFindingsViewMode, setIsAuditFindingsViewMode] = useState<
-    "TABLE" | "COMPLIANCE_MAPPING"
+    "TABLE" | "ISO_CLAUSE_MATRIX" | "COMPLIANCE_MAPPING"
   >("TABLE");
   const [isAuditMappingCategoryFilter, setIsAuditMappingCategoryFilter] = useState<
     "ALL" | "GOVERNANCE_POLICY" | "DATA_THIRD_PARTY" | "RISK_AWARENESS"
@@ -3781,6 +3791,58 @@ export default function InternalAuditWorkspace({
             </div>
           </div>
 
+          <div className="ia-plan-subtabs">
+            <div className="segmented-control" role="tablist" aria-label="Audit Plan & Universe Views">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={planSubTab === "live"}
+                className={`seg-btn ${planSubTab === "live" ? "active" : ""}`}
+                onClick={() => setPlanSubTab("live")}
+              >
+                <Globe2 size={13} /> Live Register &amp; Plan ({universe.length} entities · {engagements.length} engagements)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={planSubTab === "universe36"}
+                className={`seg-btn ${planSubTab === "universe36" ? "active" : ""}`}
+                onClick={() => setPlanSubTab("universe36")}
+              >
+                <Layers size={13} /> 36 IS Audit Domains
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={planSubTab === "annual2026"}
+                className={`seg-btn ${planSubTab === "annual2026" ? "active" : ""}`}
+                onClick={() => setPlanSubTab("annual2026")}
+              >
+                <SlidersHorizontal size={13} /> 2026/2027 Plan &amp; Risk Scoring (18)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={planSubTab === "programs8"}
+                className={`seg-btn ${planSubTab === "programs8" ? "active" : ""}`}
+                onClick={() => setPlanSubTab("programs8")}
+              >
+                <ClipboardList size={13} /> Sample Audit Programs (8)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={planSubTab === "governance"}
+                className={`seg-btn ${planSubTab === "governance" ? "active" : ""}`}
+                onClick={() => setPlanSubTab("governance")}
+              >
+                <Scale size={13} /> Governance, CAPA &amp; Appendices
+              </button>
+            </div>
+          </div>
+
+          {planSubTab === "live" && (
+            <>
           {showUniverseForm && (
             <form className="panel ia-form-card" onSubmit={createUniverseEntity}>
               <h3>Register auditable entity in Audit Universe</h3>
@@ -3977,6 +4039,35 @@ export default function InternalAuditWorkspace({
               ))}
             </div>
           </div>
+            </>
+          )}
+
+          {planSubTab !== "live" && (
+            <IsAuditPlanFramework
+              activeSubTab={planSubTab}
+              apiBase={apiBase}
+              token={token}
+              canEdit={canEdit}
+              universe={universe}
+              engagements={engagements}
+              onRefresh={loadAll}
+              onNotify={onNotify}
+              onAddUniverseLocal={(item) => setUniverse((prev) => [item, ...prev])}
+              onPrefillEngagementModal={(prefill) => {
+                setAuditCode(prefill.auditCode);
+                setAuditTitle(prefill.title);
+                setAuditEntity(prefill.entityName);
+                setAuditType(prefill.auditType);
+                setAuditRisk(prefill.riskRating);
+                setAuditScope(prefill.scope);
+                setAuditObjectives(prefill.objectives);
+                setAuditProgram(prefill.auditProgram);
+                setAuditStart(prefill.startDate);
+                setAuditEnd(prefill.endDate);
+                setNewAuditOpen(true);
+              }}
+            />
+          )}
         </>
       )}
 
@@ -4007,6 +4098,20 @@ export default function InternalAuditWorkspace({
                 onClick={() => openControlMappingModal()}
               >
                 <Link2 size={15} /> Control Mapping Modal
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onNavigate("AI Governance Framework")}
+              >
+                <ShieldCheck size={15} /> Governance Dashboard
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onNavigate("AI Acceptable-Use Policy")}
+              >
+                <FileCheck2 size={15} /> Acceptable-Use Policy
               </button>
               <button
                 type="button"
@@ -4197,7 +4302,8 @@ export default function InternalAuditWorkspace({
                 { key: "SCOPE", label: "III. Scope Areas (12)" },
                 { key: "SUMMARY", label: "IV. Executive Summary" },
                 { key: "FINDINGS", label: "Findings & Recommendations (10)" },
-                { key: "MAPPING", label: "ISO 42001 & NBE Mapping" },
+                { key: "MAPPING", label: "ISO 42001 Clause Mapping" },
+                { key: "GOVERNANCE_FRAMEWORK", label: "AI Governance & 2026 GRC" },
                 { key: "CHECKLIST", label: `Compliance Checklist (${aiChecklistStats.total})` },
                 { key: "REPORT_PREVIEW", label: "Generate & Preview Report" },
               ] as const
@@ -4684,13 +4790,24 @@ export default function InternalAuditWorkspace({
                     <button
                       type="button"
                       className={
+                        isAuditFindingsViewMode === "ISO_CLAUSE_MATRIX"
+                          ? "seg-btn active"
+                          : "seg-btn"
+                      }
+                      onClick={() => setIsAuditFindingsViewMode("ISO_CLAUSE_MATRIX")}
+                    >
+                      ISO 42001 Clause Matrix
+                    </button>
+                    <button
+                      type="button"
+                      className={
                         isAuditFindingsViewMode === "COMPLIANCE_MAPPING"
                           ? "seg-btn active"
                           : "seg-btn"
                       }
                       onClick={() => setIsAuditFindingsViewMode("COMPLIANCE_MAPPING")}
                     >
-                      ISO 42001 &amp; NBE Mapping
+                      ISO 42001 &amp; NBE Crosswalk
                     </button>
                   </div>
                   <div className="ia-is-search">
@@ -4829,6 +4946,25 @@ export default function InternalAuditWorkspace({
                     </tbody>
                   </table>
                 </div>
+              ) : isAuditFindingsViewMode === "ISO_CLAUSE_MATRIX" ? (
+                <Iso42001ClauseMappingPanel
+                  findingsSeed={AI_IS_AUDIT_FINDINGS}
+                  liveFindings={aiEngagementFindings}
+                  controlStatusByRef={aiControlStatusByRef}
+                  searchQuery={isAuditSearch}
+                  categoryFilter={isAuditMappingCategoryFilter}
+                  onSearchChange={setIsAuditSearch}
+                  onSelectFindingInTable={(code) => {
+                    setIsAuditSearch(code);
+                    setIsAuditFindingsViewMode("TABLE");
+                  }}
+                  onOpenMapModal={(code) => openControlMappingModal(code)}
+                  onVerifyControls={(code) => {
+                    setAiChecklistFilter("ALL");
+                    setAiChecklistSearch(code);
+                    setIsAuditSectionTab("CHECKLIST");
+                  }}
+                />
               ) : (
                 <div className="ia-map-container">
                   <div className="ia-map-summary-strip no-print">
@@ -5184,7 +5320,27 @@ export default function InternalAuditWorkspace({
                 </div>
               )}
 
-              <div className="ia-is-findings-table-wrap">
+              <Iso42001ClauseMappingPanel
+                findingsSeed={AI_IS_AUDIT_FINDINGS}
+                liveFindings={aiEngagementFindings}
+                controlStatusByRef={aiControlStatusByRef}
+                searchQuery={isAuditSearch}
+                categoryFilter={isAuditMappingCategoryFilter}
+                onSearchChange={setIsAuditSearch}
+                onSelectFindingInTable={(code) => {
+                  setIsAuditSearch(code);
+                  setIsAuditFindingsViewMode("TABLE");
+                  setIsAuditSectionTab("FINDINGS");
+                }}
+                onOpenMapModal={(code) => openControlMappingModal(code)}
+                onVerifyControls={(code) => {
+                  setAiChecklistFilter("ALL");
+                  setAiChecklistSearch(code);
+                  setIsAuditSectionTab("CHECKLIST");
+                }}
+              />
+
+              <div className="ia-is-findings-table-wrap" style={{ marginTop: 18 }}>
                 <table className="ia-is-findings-table ia-map-table">
                   <thead>
                     <tr>
@@ -5437,6 +5593,19 @@ export default function InternalAuditWorkspace({
               {renderAiComplianceChecklist()}
             </motion.div>
           )}
+          {isAuditSectionTab === "GOVERNANCE_FRAMEWORK" && (
+            <motion.div key="tab-governance-framework" {...REPORT_SECTION_MOTION}>
+              <AiGovernanceGrcWorkspace
+                onOpenMappingTab={() => setIsAuditSectionTab("MAPPING")}
+                onJumpToFinding={(code) => {
+                  setIsAuditSearch(code);
+                  setIsAuditFindingsViewMode("TABLE");
+                  setIsAuditSectionTab("FINDINGS");
+                }}
+                onNotify={onNotify}
+              />
+            </motion.div>
+          )}
           {isAuditSectionTab === "REPORT_PREVIEW" && (
             <motion.div key="tab-report-preview" {...REPORT_SECTION_MOTION}>
               {renderAiReportGeneratorPreview()}
@@ -5497,6 +5666,39 @@ export default function InternalAuditWorkspace({
           {renderAiComplianceChecklist()}
         </motion.div>
         </MotionConfig>
+      )}
+
+      {view === "AI Governance Framework" && (
+        <AiGovernanceFrameworkDashboard
+          controlStatusByRef={aiControlStatusByRef}
+          canEdit={canEdit}
+          onOpenAcceptableUse={() => onNavigate("AI Acceptable-Use Policy")}
+          onOpenClauseMapping={() => {
+            setIsAuditSectionTab("MAPPING");
+            onNavigate("IS Audit Assessments");
+          }}
+          onJumpToFinding={(code) => {
+            setIsAuditSearch(code);
+            setIsAuditFindingsViewMode("TABLE");
+            setIsAuditSectionTab("FINDINGS");
+            onNavigate("IS Audit Assessments");
+          }}
+          onNotify={onNotify}
+        />
+      )}
+
+      {view === "AI Acceptable-Use Policy" && (
+        <AiAcceptableUsePolicyView
+          canEdit={canEdit}
+          onOpenGovernanceDashboard={() => onNavigate("AI Governance Framework")}
+          onJumpToFinding={(code) => {
+            setIsAuditSearch(code);
+            setIsAuditFindingsViewMode("TABLE");
+            setIsAuditSectionTab("FINDINGS");
+            onNavigate("IS Audit Assessments");
+          }}
+          onNotify={onNotify}
+        />
       )}
 
       {view === "Fieldwork & Checklists" && (

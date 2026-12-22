@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  BarChart3,
   BookOpenCheck,
   Check,
   CheckCircle2,
@@ -21,6 +22,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import type {
   ControlDomainRecord,
   ControlFrequency,
@@ -91,8 +93,11 @@ interface CatalogPayload {
   governanceNotice: string;
 }
 
-type CatalogTab = "controls" | "frameworks" | "domains" | "mappings";
+type CatalogTab = "controls" | "frameworks" | "domains" | "mappings" | "coverage";
 type MappingCoverageFilter = "ALL" | "UNMAPPED" | "UNAPPROVED" | "APPROVED";
+type DirectCoverageFilter = "ALL" | "UNMAPPED" | "PENDING_OR_DRAFT" | "APPROVED" | "VERIFIED";
+
+const CATALOG_EASE = [0.16, 1, 0.3, 1] as const;
 
 interface IfbGrcCatalogProps {
   apiBase: string;
@@ -154,6 +159,18 @@ export default function IfbGrcCatalog({
   const [newCtrlEvidence, setNewCtrlEvidence] = useState("");
   const [newCtrlOwner, setNewCtrlOwner] = useState("Head of Shariah Governance");
   const [newCtrlShariah, setNewCtrlShariah] = useState(true);
+
+  // Dedicated Direct Mapping & Coverage tab state
+  const [covDomainFilter, setCovDomainFilter] = useState("ALL");
+  const [covFrameworkFilter, setCovFrameworkFilter] = useState("ALL");
+  const [covStatusFilter, setCovStatusFilter] = useState<DirectCoverageFilter>("ALL");
+  const [covQuery, setCovQuery] = useState("");
+  const [showDirectWorkbench, setShowDirectWorkbench] = useState(false);
+  const [directMapControlId, setDirectMapControlId] = useState<number>(0);
+  const [directMapFrameworkId, setDirectMapFrameworkId] = useState<number>(0);
+  const [directMapClause, setDirectMapClause] = useState("");
+  const [directMapRationale, setDirectMapRationale] = useState("");
+  const [directMapSubmitImmediately, setDirectMapSubmitImmediately] = useState(true);
 
   const loadCatalog = useCallback(async () => {
     if (!token) return;
@@ -253,6 +270,80 @@ export default function IfbGrcCatalog({
     return payload.controls.filter((c) => unmappedSet.has(c.id));
   }, [payload]);
 
+  const activeDomainSummary = useMemo(() => {
+    if (domainFilter === "ALL") return null;
+    return (payload?.domains || []).find((d) => d.code === domainFilter) || null;
+  }, [payload, domainFilter]);
+
+  const coverageMetrics = useMemo(() => {
+    const controls = payload?.controls || [];
+    const total = controls.length;
+    const mapped = payload?.summary.mappedControlsCount ?? 0;
+    const approved = payload?.summary.approvedMappedControlsCount ?? 0;
+    const verified = payload?.summary.independentlyVerifiedControlsCount ?? 0;
+    const ifbCtrls = controls.filter((c) => c.domain_code === "IFB");
+    const shariahCtrls = controls.filter((c) => c.shariah_relevant);
+
+    const hasApproved = (id: number) =>
+      (mappingsByControl.get(id) || []).some((m) => m.mapping_status === "APPROVED");
+
+    const ifbApproved = ifbCtrls.filter((c) => hasApproved(c.id)).length;
+    const shariahApproved = shariahCtrls.filter((c) => hasApproved(c.id)).length;
+
+    return {
+      total,
+      mapped,
+      mappedPct: total ? Math.round((mapped / total) * 100) : 0,
+      approved,
+      approvedPct: total ? Math.round((approved / total) * 100) : 0,
+      verified,
+      verifiedPct: total ? Math.round((verified / total) * 100) : 0,
+      ifbTotal: ifbCtrls.length,
+      ifbApproved,
+      ifbPct: ifbCtrls.length ? Math.round((ifbApproved / ifbCtrls.length) * 100) : 0,
+      shariahTotal: shariahCtrls.length,
+      shariahApproved,
+      shariahPct: shariahCtrls.length ? Math.round((shariahApproved / shariahCtrls.length) * 100) : 0,
+    };
+  }, [payload, mappingsByControl]);
+
+  const filteredCoverageControls = useMemo(() => {
+    const controls = payload?.controls || [];
+    const q = covQuery.trim().toLowerCase();
+    const fwIdNum = covFrameworkFilter !== "ALL" ? Number(covFrameworkFilter) : null;
+
+    return controls.filter((c) => {
+      if (covDomainFilter !== "ALL" && c.domain_code !== covDomainFilter) return false;
+      const linked = mappingsByControl.get(c.id) || [];
+
+      if (fwIdNum !== null && !linked.some((m) => m.framework_id === fwIdNum)) {
+        return false;
+      }
+
+      const relevantMappings =
+        fwIdNum !== null ? linked.filter((m) => m.framework_id === fwIdNum) : linked;
+      const isMapped = relevantMappings.length > 0;
+      const isApproved = relevantMappings.some((m) => m.mapping_status === "APPROVED");
+      const isVerified = relevantMappings.some(
+        (m) => m.mapping_status === "APPROVED" && m.independent_review_status === "VERIFIED"
+      );
+
+      if (covStatusFilter === "UNMAPPED" && isMapped) return false;
+      if (covStatusFilter === "PENDING_OR_DRAFT" && (!isMapped || isApproved)) return false;
+      if (covStatusFilter === "APPROVED" && !isApproved) return false;
+      if (covStatusFilter === "VERIFIED" && !isVerified) return false;
+
+      if (q) {
+        const fwText = linked
+          .map((m) => `${m.framework_name} ${m.clause_reference} ${m.mapping_rationale}`)
+          .join(" ");
+        const hay = `${c.control_code} ${c.title} ${c.domain} ${c.owner || ""} ${fwText}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [payload, covDomainFilter, covFrameworkFilter, covStatusFilter, covQuery, mappingsByControl]);
+
   function openNewMappingModalForControl(controlId?: number) {
     const defaultCtrl =
       controlId || unmappedControlsList[0]?.id || payload?.controls[0]?.id || 0;
@@ -264,6 +355,54 @@ export default function IfbGrcCatalog({
     setNewMapSubmitImmediately(true);
     setActiveTab("mappings");
     setShowNewMapping(true);
+  }
+
+  function openDirectWorkbenchForControl(controlId?: number) {
+    const defaultCtrl =
+      controlId || unmappedControlsList[0]?.id || payload?.controls[0]?.id || 0;
+    const defaultFw =
+      covFrameworkFilter !== "ALL"
+        ? Number(covFrameworkFilter)
+        : payload?.frameworks[0]?.id || 0;
+    setDirectMapControlId(defaultCtrl);
+    setDirectMapFrameworkId(defaultFw);
+    setDirectMapClause("");
+    setDirectMapRationale("");
+    setDirectMapSubmitImmediately(true);
+    setShowDirectWorkbench(true);
+  }
+
+  async function handleCreateDirectMapping(e: React.FormEvent) {
+    e.preventDefault();
+    if (!directMapControlId || !directMapFrameworkId) return;
+    setBusyAction(true);
+    try {
+      const res = await fetch(`${apiBase}/grc-catalog`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          controlId: directMapControlId,
+          frameworkId: directMapFrameworkId,
+          clauseReference: directMapClause,
+          mappingRationale: directMapRationale,
+          submitForApproval: directMapSubmitImmediately,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.message || "Could not create direct mapping");
+      setDirectMapClause("");
+      setDirectMapRationale("");
+      setShowDirectWorkbench(false);
+      onNotify("Direct control-to-framework mapping saved");
+      await loadCatalog();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyAction(false);
+    }
   }
 
   async function handleCreateMapping(e: React.FormEvent) {
@@ -410,7 +549,8 @@ export default function IfbGrcCatalog({
   const summary = payload?.summary;
 
   return (
-    <section className="cat-wrap" aria-label="IFB GRC Control & Framework Catalog">
+    <MotionConfig reducedMotion="user">
+      <section className="cat-wrap" aria-label="IFB GRC Control & Framework Catalog">
       {/* Header Banner */}
       <div className="cat-hero">
         <div>
@@ -544,119 +684,237 @@ export default function IfbGrcCatalog({
             <GitMerge size={14} /> Framework Mappings &amp; Approval (
             {summary?.totalMappingsCount ?? 0})
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "coverage"}
+            className={activeTab === "coverage" ? "seg-btn active" : "seg-btn"}
+            onClick={() => setActiveTab("coverage")}
+          >
+            <BarChart3 size={14} /> Direct Mapping &amp; Coverage (
+            {summary?.approvedCoveragePct ?? 0}%)
+          </button>
         </div>
       </div>
 
       {/* TAB 1: CONTROL LIBRARY */}
       {activeTab === "controls" && (
-        <div className="panel cat-panel">
-          <div className="cat-filter-toolbar">
-            <div className="rm-header-search" style={{ maxWidth: 320 }}>
-              <Search size={15} />
-              <input
-                placeholder="Search code, title, objective, evidence, or owner..."
-                value={controlQuery}
-                onChange={(e) => setControlQuery(e.target.value)}
-              />
-              {controlQuery && (
-                <button
-                  type="button"
-                  className="rm-search-clear"
-                  onClick={() => setControlQuery("")}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+        <motion.div
+          key="tab-controls"
+          initial={{ opacity: 0, y: 8, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.2, ease: CATALOG_EASE }}
+          className="panel cat-panel"
+        >
+          <motion.div
+            className="cat-filter-shell"
+            initial={{ opacity: 0, y: -6, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.22, ease: CATALOG_EASE }}
+          >
+            <div className="cat-filter-toolbar">
+              <div className="rm-header-search" style={{ maxWidth: 320 }}>
+                <Search size={15} />
+                <input
+                  placeholder="Search code, title, objective, evidence, or owner..."
+                  value={controlQuery}
+                  onChange={(e) => setControlQuery(e.target.value)}
+                />
+                {controlQuery && (
+                  <button
+                    type="button"
+                    className="rm-search-clear"
+                    onClick={() => setControlQuery("")}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
 
-            <div className="cat-filter-controls">
-              <select
-                className="rm-category-select"
-                aria-label="Filter by Control Domain"
-                value={domainFilter}
-                onChange={(e) => setDomainFilter(e.target.value)}
-              >
-                <option value="ALL">All 13 Domains</option>
-                {(payload?.domains || []).map((d) => (
-                  <option key={d.code} value={d.code}>
-                    {d.sort_order}. {d.name} ({d.control_count})
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="rm-category-select"
-                aria-label="Filter by Control Type"
-                value={typeFilter}
-                onChange={(e) => setTypeFilter(e.target.value)}
-              >
-                <option value="ALL">All Types</option>
-                <option value="Preventive">Preventive</option>
-                <option value="Detective">Detective</option>
-                <option value="Corrective">Corrective</option>
-                <option value="Directive">Directive</option>
-              </select>
-
-              <select
-                className="rm-category-select"
-                aria-label="Filter by Criticality"
-                value={criticalityFilter}
-                onChange={(e) => setCriticalityFilter(e.target.value)}
-              >
-                <option value="ALL">All Criticalities</option>
-                <option value="CRITICAL">Critical</option>
-                <option value="HIGH">High</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="LOW">Low</option>
-              </select>
-
-              <select
-                className="rm-category-select"
-                aria-label="Filter by Mapping Coverage"
-                value={coverageFilter}
-                onChange={(e) => setCoverageFilter(e.target.value as MappingCoverageFilter)}
-              >
-                <option value="ALL">All Coverage</option>
-                <option value="UNMAPPED">Unmapped Controls Only</option>
-                <option value="UNAPPROVED">Without Approved Mapping</option>
-                <option value="APPROVED">Approved Mapped</option>
-              </select>
-
-              <button
-                type="button"
-                className={shariahOnly ? "mini-btn cat-toggle-active" : "mini-btn"}
-                onClick={() => setShariahOnly((v) => !v)}
-              >
-                <Landmark size={12} /> Shariah Review Flag
-              </button>
-
-              {(controlQuery ||
-                domainFilter !== "ALL" ||
-                typeFilter !== "ALL" ||
-                criticalityFilter !== "ALL" ||
-                coverageFilter !== "ALL" ||
-                shariahOnly) && (
-                <button
-                  type="button"
-                  className="mini-btn"
-                  onClick={() => {
-                    setControlQuery("");
-                    setDomainFilter("ALL");
-                    setTypeFilter("ALL");
-                    setCriticalityFilter("ALL");
-                    setCoverageFilter("ALL");
-                    setShariahOnly(false);
+              <div className="cat-filter-controls">
+                <select
+                  className="rm-category-select"
+                  aria-label="Filter by Control Domain"
+                  value={domainFilter}
+                  onChange={(e) => {
+                    setDomainFilter(e.target.value);
+                    setExpandedControlId(null);
                   }}
                 >
-                  <RotateCcw size={12} /> Reset
+                  <option value="ALL">All 13 Domains</option>
+                  {(payload?.domains || []).map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.sort_order}. {d.name} ({d.control_count})
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="rm-category-select"
+                  aria-label="Filter by Control Type"
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                >
+                  <option value="ALL">All Types</option>
+                  <option value="Preventive">Preventive</option>
+                  <option value="Detective">Detective</option>
+                  <option value="Corrective">Corrective</option>
+                  <option value="Directive">Directive</option>
+                </select>
+
+                <select
+                  className="rm-category-select"
+                  aria-label="Filter by Criticality"
+                  value={criticalityFilter}
+                  onChange={(e) => setCriticalityFilter(e.target.value)}
+                >
+                  <option value="ALL">All Criticalities</option>
+                  <option value="CRITICAL">Critical</option>
+                  <option value="HIGH">High</option>
+                  <option value="MEDIUM">Medium</option>
+                  <option value="LOW">Low</option>
+                </select>
+
+                <select
+                  className="rm-category-select"
+                  aria-label="Filter by Mapping Coverage"
+                  value={coverageFilter}
+                  onChange={(e) => setCoverageFilter(e.target.value as MappingCoverageFilter)}
+                >
+                  <option value="ALL">All Coverage</option>
+                  <option value="UNMAPPED">Unmapped Controls Only</option>
+                  <option value="UNAPPROVED">Without Approved Mapping</option>
+                  <option value="APPROVED">Approved Mapped</option>
+                </select>
+
+                <button
+                  type="button"
+                  className={shariahOnly ? "mini-btn cat-toggle-active" : "mini-btn"}
+                  onClick={() => setShariahOnly((v) => !v)}
+                >
+                  <Landmark size={12} /> Shariah Review Flag
                 </button>
-              )}
+
+                {(controlQuery ||
+                  domainFilter !== "ALL" ||
+                  typeFilter !== "ALL" ||
+                  criticalityFilter !== "ALL" ||
+                  coverageFilter !== "ALL" ||
+                  shariahOnly) && (
+                  <motion.button
+                    type="button"
+                    className="mini-btn"
+                    initial={{ opacity: 0, scale: 0.92 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: 0.16, ease: CATALOG_EASE }}
+                    onClick={() => {
+                      setControlQuery("");
+                      setDomainFilter("ALL");
+                      setTypeFilter("ALL");
+                      setCriticalityFilter("ALL");
+                      setCoverageFilter("ALL");
+                      setShariahOnly(false);
+                      setExpandedControlId(null);
+                    }}
+                  >
+                    <RotateCcw size={12} /> Reset
+                  </motion.button>
+                )}
+              </div>
             </div>
-          </div>
+
+            {/* Quick Domain Switch Strip */}
+            <div className="cat-domain-strip" role="group" aria-label="Quick Domain Switch">
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                className={domainFilter === "ALL" ? "cat-domain-chip active" : "cat-domain-chip"}
+                onClick={() => {
+                  setDomainFilter("ALL");
+                  setExpandedControlId(null);
+                }}
+              >
+                <span>All Domains</span>
+                <span className="cat-domain-chip-count">
+                  {payload?.controls.length ?? 104}
+                </span>
+              </motion.button>
+              {(payload?.domains || []).map((d) => {
+                const isSelected = domainFilter === d.code;
+                return (
+                  <motion.button
+                    key={d.code}
+                    type="button"
+                    whileTap={{ scale: 0.97 }}
+                    className={`cat-domain-chip ${isSelected ? "active" : ""} ${
+                      d.is_ifb_specific ? "ifb-chip" : ""
+                    }`}
+                    onClick={() => {
+                      setDomainFilter(d.code);
+                      setExpandedControlId(null);
+                    }}
+                  >
+                    <span>
+                      {d.code} · {d.name}
+                    </span>
+                    <span className="cat-domain-chip-count">{d.control_count}</span>
+                  </motion.button>
+                );
+              })}
+            </div>
+
+            {/* Animated Active Domain Context Banner */}
+            <AnimatePresence mode="wait">
+              {activeDomainSummary && (
+                <motion.div
+                  key={activeDomainSummary.code}
+                  className="cat-domain-banner"
+                  initial={{ opacity: 0, y: -6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -4, scale: 0.985 }}
+                  transition={{ duration: 0.18, ease: CATALOG_EASE }}
+                >
+                  <div className="cat-domain-banner-info">
+                    <div className="cat-domain-banner-kicker">
+                      <span>
+                        DOMAIN {String(activeDomainSummary.sort_order).padStart(2, "0")} ·{" "}
+                        {activeDomainSummary.code}
+                      </span>
+                      <span>·</span>
+                      <span>Lead: {activeDomainSummary.lead_role}</span>
+                      {activeDomainSummary.is_ifb_specific && (
+                        <>
+                          <span>·</span>
+                          <span>IFB Shariah Domain</span>
+                        </>
+                      )}
+                    </div>
+                    <b>{activeDomainSummary.name}</b>
+                    <p>{activeDomainSummary.description}</p>
+                  </div>
+                  <div className="cat-domain-banner-metrics tabular-nums">
+                    <div className="cat-domain-banner-stat">
+                      <small>Controls</small>
+                      <strong>{activeDomainSummary.control_count}</strong>
+                    </div>
+                    <div className="cat-domain-banner-stat">
+                      <small>Approved</small>
+                      <strong>{activeDomainSummary.coverage_pct}%</strong>
+                    </div>
+                    <div className="cat-domain-banner-stat">
+                      <small>Unmapped</small>
+                      <strong>{activeDomainSummary.unmapped_count}</strong>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
 
           <div className="cat-result-meta tabular-nums">
             Showing <b>{filteredControls.length}</b> of{" "}
             <b>{payload?.controls.length ?? 104}</b> baseline controls
+            {activeDomainSummary ? ` in ${activeDomainSummary.name}` : ""}
           </div>
 
           <div className="cat-table-wrap">
@@ -673,8 +931,13 @@ export default function IfbGrcCatalog({
                   <th>Action</th>
                 </tr>
               </thead>
-              <tbody>
-                {filteredControls.map((ctrl) => {
+              <motion.tbody
+                key={`${domainFilter}-${typeFilter}-${criticalityFilter}-${coverageFilter}-${shariahOnly}`}
+                initial={{ opacity: 0.4, scale: 0.995 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.16, ease: CATALOG_EASE }}
+              >
+                {filteredControls.map((ctrl, idx) => {
                   const linked = mappingsByControl.get(ctrl.id) || [];
                   const approvedCount = linked.filter(
                     (m) => m.mapping_status === "APPROVED"
@@ -682,9 +945,15 @@ export default function IfbGrcCatalog({
                   const isExpanded = expandedControlId === ctrl.id;
                   const critLower = (ctrl.criticality || "MEDIUM").toLowerCase();
                   return (
-                    <>
-                      <tr
-                        key={ctrl.id}
+                    <Fragment key={ctrl.id}>
+                      <motion.tr
+                        initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{
+                          duration: 0.18,
+                          delay: Math.min(idx * 0.014, 0.16),
+                          ease: CATALOG_EASE,
+                        }}
                         className={isExpanded ? "cat-row-expanded" : ""}
                         onClick={() =>
                           setExpandedControlId(isExpanded ? null : ctrl.id)
@@ -753,9 +1022,15 @@ export default function IfbGrcCatalog({
                             </button>
                           )}
                         </td>
-                      </tr>
+                      </motion.tr>
                       {isExpanded && (
-                        <tr key={`${ctrl.id}-detail`} className="cat-detail-row">
+                        <motion.tr
+                          key={`${ctrl.id}-detail`}
+                          className="cat-detail-row"
+                          initial={{ opacity: 0, y: -4, scale: 0.99 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          transition={{ duration: 0.16, ease: CATALOG_EASE }}
+                        >
                           <td colSpan={8}>
                             <div className="cat-ctrl-detail-grid">
                               <div>
@@ -789,9 +1064,9 @@ export default function IfbGrcCatalog({
                               </div>
                             </div>
                           </td>
-                        </tr>
+                        </motion.tr>
                       )}
-                    </>
+                    </Fragment>
                   );
                 })}
                 {!filteredControls.length && (
@@ -802,10 +1077,10 @@ export default function IfbGrcCatalog({
                     </td>
                   </tr>
                 )}
-              </tbody>
+              </motion.tbody>
             </table>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* TAB 2: FRAMEWORK REGISTER (16 Major Frameworks) */}
@@ -1263,6 +1538,606 @@ export default function IfbGrcCatalog({
         </div>
       )}
 
+      {/* TAB 5: DIRECT CONTROL-TO-FRAMEWORK MAPPINGS & COMPLIANCE COVERAGE METRICS */}
+      {activeTab === "coverage" && (
+        <motion.div
+          key="tab-coverage"
+          initial={{ opacity: 0, y: 8, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.2, ease: CATALOG_EASE }}
+          className="cat-mappings-stack"
+        >
+          {/* Coverage Metric Strip */}
+          <div className="cat-cov-kpi-strip">
+            <div className="cat-cov-kpi">
+              <small>Direct Mapped Controls</small>
+              <strong className="tabular-nums">{coverageMetrics.mappedPct}%</strong>
+              <span className="tabular-nums">
+                {coverageMetrics.mapped} of {coverageMetrics.total} baseline controls linked
+              </span>
+              <div className="cat-cov-bar blue">
+                <i style={{ width: `${coverageMetrics.mappedPct}%` }} />
+              </div>
+            </div>
+            <div className="cat-cov-kpi">
+              <small>Checker-Approved Coverage</small>
+              <strong className="tabular-nums">{coverageMetrics.approvedPct}%</strong>
+              <span className="tabular-nums">
+                {coverageMetrics.approved} controls with Maker/Checker sign-off
+              </span>
+              <div className="cat-cov-bar">
+                <i style={{ width: `${coverageMetrics.approvedPct}%` }} />
+              </div>
+            </div>
+            <div className="cat-cov-kpi">
+              <small>Independently Verified Coverage</small>
+              <strong className="tabular-nums">{coverageMetrics.verifiedPct}%</strong>
+              <span className="tabular-nums">
+                {coverageMetrics.verified} controls verified by independent review
+              </span>
+              <div className="cat-cov-bar teal">
+                <i style={{ width: `${coverageMetrics.verifiedPct}%` }} />
+              </div>
+            </div>
+            <div className="cat-cov-kpi">
+              <small>IFB &amp; Shariah Assurance Coverage</small>
+              <strong className="tabular-nums">{coverageMetrics.shariahPct}%</strong>
+              <span className="tabular-nums">
+                {coverageMetrics.ifbApproved}/{coverageMetrics.ifbTotal} IFB ·{" "}
+                {coverageMetrics.shariahApproved}/{coverageMetrics.shariahTotal} Shariah-flagged
+                approved
+              </span>
+              <div className="cat-cov-bar amber">
+                <i style={{ width: `${coverageMetrics.shariahPct}%` }} />
+              </div>
+            </div>
+          </div>
+
+          {/* Domain & Framework Coverage Breakdowns */}
+          <div className="cat-coverage-grid">
+            <div className="panel cat-panel">
+              <div className="cat-filter-toolbar">
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 13, color: "#182e4b" }}>
+                    Domain Compliance Coverage (13)
+                  </h3>
+                  <small className="muted">
+                    Select a domain to filter the direct control-to-framework matrix below.
+                  </small>
+                </div>
+                {covDomainFilter !== "ALL" && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => setCovDomainFilter("ALL")}
+                  >
+                    Clear Domain
+                  </button>
+                )}
+              </div>
+              <div className="cat-cov-list">
+                {(payload?.domains || []).map((d) => {
+                  const selected = covDomainFilter === d.code;
+                  return (
+                    <button
+                      key={d.code}
+                      type="button"
+                      className={selected ? "cat-cov-row selected" : "cat-cov-row"}
+                      onClick={() => setCovDomainFilter(selected ? "ALL" : d.code)}
+                    >
+                      <div className="cat-cov-row-top">
+                        <b>
+                          {String(d.sort_order).padStart(2, "0")}. {d.name}
+                        </b>
+                        <span className="tabular-nums" style={{ fontWeight: 800, color: "#182e4b", fontSize: 10 }}>
+                          {d.coverage_pct}%
+                        </span>
+                      </div>
+                      <div className="cat-cov-row-meta tabular-nums">
+                        <span>{d.approved_mapped_count} approved</span>
+                        <span>·</span>
+                        <span>{d.control_count} total</span>
+                        <span>·</span>
+                        <span>{d.unmapped_count} unmapped</span>
+                        {d.shariah_relevant_count > 0 && (
+                          <>
+                            <span>·</span>
+                            <span>{d.shariah_relevant_count} Shariah</span>
+                          </>
+                        )}
+                      </div>
+                      <div className="cat-cov-bar">
+                        <i style={{ width: `${d.coverage_pct}%` }} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="panel cat-panel">
+              <div className="cat-filter-toolbar">
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 13, color: "#182e4b" }}>
+                    Framework Coverage Register (16)
+                  </h3>
+                  <small className="muted">
+                    Select any standard to inspect directly mapped controls and clause gaps.
+                  </small>
+                </div>
+                {covFrameworkFilter !== "ALL" && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => setCovFrameworkFilter("ALL")}
+                  >
+                    Clear Framework
+                  </button>
+                )}
+              </div>
+              <div className="cat-cov-list">
+                {(payload?.frameworks || []).map((f) => {
+                  const selected = covFrameworkFilter === String(f.id);
+                  const pct = coverageMetrics.total
+                    ? Math.round((f.approved_mapping_count / coverageMetrics.total) * 100)
+                    : 0;
+                  return (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className={selected ? "cat-cov-row selected" : "cat-cov-row"}
+                      onClick={() => setCovFrameworkFilter(selected ? "ALL" : String(f.id))}
+                    >
+                      <div className="cat-cov-row-top">
+                        <b>
+                          {f.name} ({f.code})
+                        </b>
+                        <span className="tabular-nums" style={{ fontWeight: 800, color: "#182e4b", fontSize: 10 }}>
+                          {f.approved_mapping_count} approved
+                        </span>
+                      </div>
+                      <div className="cat-cov-row-meta tabular-nums">
+                        <span>{f.applicability_status.replaceAll("_", " ")}</span>
+                        <span>·</span>
+                        <span>{f.mapping_count} linked clauses</span>
+                        <span>·</span>
+                        <span>{f.pending_mapping_count} pending checker</span>
+                        <span>·</span>
+                        <span>{pct}% of baseline</span>
+                      </div>
+                      <div className="cat-cov-bar blue">
+                        <i style={{ width: `${Math.min(100, Math.max(pct, f.mapping_count > 0 ? 4 : 0))}%` }} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Direct Control-to-Framework Matrix & Inline Linker */}
+          <div className="panel cat-panel">
+            <div className="cat-filter-toolbar">
+              <div className="rm-header-search" style={{ maxWidth: 300 }}>
+                <Search size={15} />
+                <input
+                  placeholder="Search control, framework, or clause..."
+                  value={covQuery}
+                  onChange={(e) => setCovQuery(e.target.value)}
+                />
+                {covQuery && (
+                  <button
+                    type="button"
+                    className="rm-search-clear"
+                    onClick={() => setCovQuery("")}
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+
+              <div className="cat-filter-controls">
+                <select
+                  className="rm-category-select"
+                  aria-label="Filter matrix by domain"
+                  value={covDomainFilter}
+                  onChange={(e) => setCovDomainFilter(e.target.value)}
+                >
+                  <option value="ALL">All 13 Domains</option>
+                  {(payload?.domains || []).map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.sort_order}. {d.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="rm-category-select"
+                  aria-label="Filter matrix by framework"
+                  value={covFrameworkFilter}
+                  onChange={(e) => setCovFrameworkFilter(e.target.value)}
+                >
+                  <option value="ALL">All 16 Frameworks</option>
+                  {(payload?.frameworks || []).map((f) => (
+                    <option key={f.id} value={String(f.id)}>
+                      {f.name}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  className="rm-category-select"
+                  aria-label="Filter matrix by coverage status"
+                  value={covStatusFilter}
+                  onChange={(e) => setCovStatusFilter(e.target.value as DirectCoverageFilter)}
+                >
+                  <option value="ALL">All Coverage States</option>
+                  <option value="UNMAPPED">Unmapped Gaps</option>
+                  <option value="PENDING_OR_DRAFT">Pending / Draft Only</option>
+                  <option value="APPROVED">Checker Approved</option>
+                  <option value="VERIFIED">Independently Verified</option>
+                </select>
+
+                {(covQuery ||
+                  covDomainFilter !== "ALL" ||
+                  covFrameworkFilter !== "ALL" ||
+                  covStatusFilter !== "ALL") && (
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => {
+                      setCovQuery("");
+                      setCovDomainFilter("ALL");
+                      setCovFrameworkFilter("ALL");
+                      setCovStatusFilter("ALL");
+                    }}
+                  >
+                    <RotateCcw size={12} /> Reset
+                  </button>
+                )}
+
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() =>
+                      showDirectWorkbench
+                        ? setShowDirectWorkbench(false)
+                        : openDirectWorkbenchForControl()
+                    }
+                  >
+                    <Plus size={14} />{" "}
+                    {showDirectWorkbench ? "Close Linker" : "Direct Link Control"}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <AnimatePresence>
+              {canEdit && showDirectWorkbench && (
+                <motion.form
+                  className="cat-direct-workbench"
+                  onSubmit={handleCreateDirectMapping}
+                  initial={{ opacity: 0, y: -8, scale: 0.985 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -6, scale: 0.985 }}
+                  transition={{ duration: 0.18, ease: CATALOG_EASE }}
+                >
+                  <div className="cat-filter-toolbar">
+                    <div>
+                      <b style={{ fontSize: 12, color: "#182e4b" }}>
+                        Direct Control-to-Framework Clause Linker
+                      </b>
+                      <small className="muted" style={{ display: "block" }}>
+                        Link a baseline control to a regulatory or standard clause. Maker/Checker
+                        Segregation of Duties applies upon submission.
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="iconbtn"
+                      onClick={() => setShowDirectWorkbench(false)}
+                      aria-label="Close direct linker"
+                    >
+                      ×
+                    </button>
+                  </div>
+
+                  <div className="cat-direct-form-grid">
+                    <label>
+                      Baseline Control
+                      <select
+                        value={directMapControlId}
+                        onChange={(e) => setDirectMapControlId(Number(e.target.value))}
+                        required
+                      >
+                        {(payload?.controls || []).map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.control_code} — {c.title} ({c.domain_code})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Target Framework
+                      <select
+                        value={directMapFrameworkId}
+                        onChange={(e) => setDirectMapFrameworkId(Number(e.target.value))}
+                        required
+                      >
+                        {(payload?.frameworks || []).map((f) => (
+                          <option key={f.id} value={f.id}>
+                            {f.name} ({f.code})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Clause / Article Reference
+                      <input
+                        required
+                        value={directMapClause}
+                        onChange={(e) => setDirectMapClause(e.target.value)}
+                        placeholder="e.g. ISO 37301 Cl. 8.2 or IFSB-10 Sec. 3.1"
+                      />
+                    </label>
+                  </div>
+
+                  <label>
+                    Mapping Rationale
+                    <textarea
+                      rows={2}
+                      required
+                      value={directMapRationale}
+                      onChange={(e) => setDirectMapRationale(e.target.value)}
+                      placeholder="Explain how this control fulfills the selected framework clause..."
+                    />
+                  </label>
+
+                  <div className="cat-filter-toolbar">
+                    <label className="report-check" style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <input
+                        type="checkbox"
+                        checked={directMapSubmitImmediately}
+                        onChange={(e) => setDirectMapSubmitImmediately(e.target.checked)}
+                        style={{ width: "auto" }}
+                      />
+                      Submit immediately for Checker approval
+                    </label>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button
+                        type="button"
+                        className="secondary"
+                        onClick={() => setShowDirectWorkbench(false)}
+                      >
+                        Cancel
+                      </button>
+                      <button type="submit" className="primary" disabled={busyAction}>
+                        <Link2 size={14} /> {busyAction ? "Saving..." : "Save Direct Mapping"}
+                      </button>
+                    </div>
+                  </div>
+                </motion.form>
+              )}
+            </AnimatePresence>
+
+            <div className="cat-result-meta tabular-nums">
+              Showing <b>{filteredCoverageControls.length}</b> controls in coverage matrix
+            </div>
+
+            <div className="cat-table-wrap">
+              <table className="cat-table">
+                <thead>
+                  <tr>
+                    <th>Control</th>
+                    <th>Domain &amp; Criticality</th>
+                    <th>Coverage Status</th>
+                    <th>Direct Control-to-Framework Mappings</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <motion.tbody
+                  key={`${covDomainFilter}-${covFrameworkFilter}-${covStatusFilter}`}
+                  initial={{ opacity: 0.4, scale: 0.995 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.16, ease: CATALOG_EASE }}
+                >
+                  {filteredCoverageControls.map((ctrl, idx) => {
+                    const allLinked = mappingsByControl.get(ctrl.id) || [];
+                    const displayLinked =
+                      covFrameworkFilter !== "ALL"
+                        ? allLinked.filter((m) => m.framework_id === Number(covFrameworkFilter))
+                        : allLinked;
+                    const approvedCnt = allLinked.filter(
+                      (m) => m.mapping_status === "APPROVED"
+                    ).length;
+                    const verifiedCnt = allLinked.filter(
+                      (m) =>
+                        m.mapping_status === "APPROVED" &&
+                        m.independent_review_status === "VERIFIED"
+                    ).length;
+
+                    return (
+                      <motion.tr
+                        key={ctrl.id}
+                        initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                        animate={{ opacity: 1, y: 0, scale: 1 }}
+                        transition={{
+                          duration: 0.18,
+                          delay: Math.min(idx * 0.014, 0.16),
+                          ease: CATALOG_EASE,
+                        }}
+                      >
+                        <td style={{ minWidth: 210 }}>
+                          <span className="ia-code tabular-nums">{ctrl.control_code}</span>
+                          <b style={{ display: "block", marginTop: 3, color: "#182e4b" }}>
+                            {ctrl.title}
+                          </b>
+                          <small className="muted">
+                            {ctrl.control_type || "Preventive"} · {ctrl.review_frequency || "Quarterly"}
+                          </small>
+                        </td>
+                        <td>
+                          <b style={{ display: "block", color: "#182e4b" }}>{ctrl.domain}</b>
+                          <small className="muted">
+                            {ctrl.criticality}
+                            {ctrl.shariah_relevant ? " · Shariah Review" : ""}
+                          </small>
+                        </td>
+                        <td className="tabular-nums">
+                          {allLinked.length === 0 ? (
+                            <span className="cat-unmapped-tag">Unmapped Gap</span>
+                          ) : verifiedCnt > 0 ? (
+                            <span className="cat-map-ok" style={{ fontWeight: 800 }}>
+                              Independently Verified ({verifiedCnt})
+                            </span>
+                          ) : approvedCnt > 0 ? (
+                            <span className="cat-map-ok" style={{ fontWeight: 800 }}>
+                              Checker Approved ({approvedCnt})
+                            </span>
+                          ) : (
+                            <span className="cat-map-pending" style={{ fontWeight: 800 }}>
+                              Pending / Draft ({allLinked.length})
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ minWidth: 340 }}>
+                          {displayLinked.length === 0 ? (
+                            <span className="muted">
+                              No direct framework clause mapped yet.
+                            </span>
+                          ) : (
+                            <div className="cat-direct-clause-list">
+                              {displayLinked.map((m) => {
+                                const needsDiffChecker =
+                                  m.maker_username.toLowerCase() === username.toLowerCase();
+                                const checkerVal =
+                                  checkerSignerByMapping[m.id] ??
+                                  (needsDiffChecker ? "Chief GRC Officer" : username);
+                                return (
+                                  <div key={m.id} className="cat-direct-clause-item">
+                                    <div className="cat-direct-clause-meta">
+                                      <b>
+                                        {m.framework_name} · {m.clause_reference}
+                                      </b>
+                                      <small>
+                                        {m.mapping_status.replaceAll("_", " ")} · Maker:{" "}
+                                        {m.maker_username}
+                                        {m.checker_username
+                                          ? ` · Checker: ${m.checker_username}`
+                                          : ""}
+                                        {m.independent_review_status !== "NOT_STARTED"
+                                          ? ` · Review: ${m.independent_review_status.replaceAll("_", " ")}`
+                                          : ""}
+                                      </small>
+                                    </div>
+                                    {canEdit && (
+                                      <div className="cat-direct-clause-actions">
+                                        {(m.mapping_status === "DRAFT" ||
+                                          m.mapping_status === "REJECTED") && (
+                                          <button
+                                            type="button"
+                                            className="mini-btn"
+                                            disabled={busyAction}
+                                            onClick={() => handleMappingWorkflow(m, "SUBMIT")}
+                                          >
+                                            Submit
+                                          </button>
+                                        )}
+                                        {m.mapping_status === "PENDING_APPROVAL" && (
+                                          <>
+                                            <input
+                                              aria-label={`Checker signer for ${m.control_code}`}
+                                              value={checkerVal}
+                                              onChange={(e) =>
+                                                setCheckerSignerByMapping((prev) => ({
+                                                  ...prev,
+                                                  [m.id]: e.target.value,
+                                                }))
+                                              }
+                                              style={{
+                                                padding: "3px 6px",
+                                                fontSize: 9,
+                                                width: 110,
+                                                borderRadius: 5,
+                                                border: "1px solid #cbd5e1",
+                                              }}
+                                            />
+                                            <button
+                                              type="button"
+                                              className="mini-btn cat-approve-btn"
+                                              disabled={busyAction}
+                                              onClick={() => handleMappingWorkflow(m, "APPROVE")}
+                                            >
+                                              Approve
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="mini-btn cat-reject-btn"
+                                              disabled={busyAction}
+                                              onClick={() => handleMappingWorkflow(m, "REJECT")}
+                                            >
+                                              Reject
+                                            </button>
+                                          </>
+                                        )}
+                                        {m.mapping_status === "APPROVED" &&
+                                          m.independent_review_status !== "VERIFIED" && (
+                                            <button
+                                              type="button"
+                                              className="mini-btn cat-approve-btn"
+                                              disabled={busyAction}
+                                              onClick={() =>
+                                                handleMappingWorkflow(
+                                                  m,
+                                                  "INDEPENDENT_REVIEW",
+                                                  "VERIFIED"
+                                                )
+                                              }
+                                            >
+                                              <ShieldCheck size={11} /> Verify
+                                            </button>
+                                          )}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          {canEdit ? (
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              onClick={() => openDirectWorkbenchForControl(ctrl.id)}
+                            >
+                              <Link2 size={12} /> Link
+                            </button>
+                          ) : (
+                            <span className="muted">Read only</span>
+                          )}
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                  {!filteredCoverageControls.length && (
+                    <tr>
+                      <td colSpan={5} className="empty">
+                        <Filter size={20} />
+                        <b>No controls match the selected coverage filters</b>
+                        <small>Adjust domain, framework, or coverage state filters.</small>
+                      </td>
+                    </tr>
+                  )}
+                </motion.tbody>
+              </table>
+            </div>
+          </div>
+        </motion.div>
+      )}
+
       {/* Modal: Create Framework-to-Control Mapping */}
       {canEdit && showNewMapping && (
         <div className="overlay">
@@ -1512,6 +2387,7 @@ export default function IfbGrcCatalog({
           </form>
         </div>
       )}
-    </section>
+      </section>
+    </MotionConfig>
   );
 }
