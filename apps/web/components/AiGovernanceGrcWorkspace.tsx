@@ -6,6 +6,8 @@ import {
   ClipboardCheck,
   Download,
   ExternalLink,
+  FileSpreadsheet,
+  FileText,
   Layers,
   Link2,
   RotateCcw,
@@ -14,7 +16,14 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
+import {
+  computeIso42001CoverageMetrics,
+  exportIso42001ClauseMappingCsv,
+  exportIso42001ClauseMappingExcel,
+  exportIso42001ClauseMappingPdf,
+  type Iso42001ComplianceCoverageContext,
+} from "@/lib/ai-audit-export";
 import {
   AI_AUDIT_CAPABILITIES_9,
   AI_GOVERNANCE_FRAMEWORK_PILLARS,
@@ -52,6 +61,7 @@ interface Iso42001ClauseMappingPanelProps {
   onSelectFindingInTable: (findingCode: string) => void;
   onOpenMapModal: (findingCode: string) => void;
   onVerifyControls: (findingCode: string) => void;
+  onNotify?: (msg: string) => void;
 }
 
 export function Iso42001ClauseMappingPanel({
@@ -64,6 +74,7 @@ export function Iso42001ClauseMappingPanel({
   onSelectFindingInTable,
   onOpenMapModal,
   onVerifyControls,
+  onNotify,
 }: Iso42001ClauseMappingPanelProps) {
   const [clauseGroupFilter, setClauseGroupFilter] = useState<
     "ALL" | "MANAGEMENT_CLAUSES" | "ANNEX_A_CONTROLS"
@@ -111,59 +122,80 @@ export function Iso42001ClauseMappingPanel({
     });
   }, [dynamicClausesByRow, clauseGroupFilter, categoryFilter, searchQuery]);
 
-  const clauseStats = useMemo(() => {
-    const total = dynamicClausesByRow.length;
-    const mgmtCount = dynamicClausesByRow.filter((r) => r.clauseGroup === "MANAGEMENT_CLAUSES").length;
-    const annexCount = dynamicClausesByRow.filter((r) => r.clauseGroup === "ANNEX_A_CONTROLS").length;
-    const withOpenFindings = dynamicClausesByRow.filter((r) =>
-      r.findingCodes.some((code) => (liveByCode.get(code)?.status || "OPEN") !== "CLOSED")
-    ).length;
-    return { total, mgmtCount, annexCount, withOpenFindings };
-  }, [dynamicClausesByRow, liveByCode]);
+  const exportContext = useMemo<Iso42001ComplianceCoverageContext>(() => {
+    const mergedFindings = findingsSeed.map((seed) => {
+      const live = liveByCode.get(seed.findingCode);
+      return {
+        findingCode: seed.findingCode,
+        title: seed.title,
+        severity: (live?.severity || seed.severity).toUpperCase(),
+        status: live?.status || "OPEN",
+        owner: live?.owner || seed.owner,
+        scopeAreaCode: seed.scopeAreaCode,
+        iso42001Clauses: live?.iso_42001_clauses?.length
+          ? live.iso_42001_clauses
+          : seed.iso42001Clauses,
+        nbeRequirements: live?.nbe_requirements?.length
+          ? live.nbe_requirements
+          : seed.nbeRequirements,
+        iso27001Refs: seed.iso27001Refs,
+        linkedControlRefs: live?.linked_control_refs?.length
+          ? live.linked_control_refs
+          : seed.linkedControlRefs,
+      };
+    });
+    const filterParts = [
+      clauseGroupFilter === "ALL" ? "All Clauses" : clauseGroupFilter,
+      categoryFilter === "ALL" ? "All Domains" : categoryFilter,
+      searchQuery.trim() ? `Search="${searchQuery.trim()}"` : "No Text Filter",
+    ];
+    return {
+      assessmentCode: "AUD-2026-AI-01",
+      title: "AI Usage, Awareness and Readiness IS Audit Assessment Control",
+      generatedAt: "2026-12-22",
+      filterSummary: filterParts.join(" · "),
+      clauses: filteredClauses,
+      findings: mergedFindings,
+      controlStatusByRef,
+    };
+  }, [
+    findingsSeed,
+    liveByCode,
+    filteredClauses,
+    controlStatusByRef,
+    clauseGroupFilter,
+    categoryFilter,
+    searchQuery,
+  ]);
 
-  function exportClauseMappingCsv() {
-    const headers = [
-      "ISO/IEC 42001 Clause",
-      "Clause Group",
-      "Clause Title",
-      "Requirement Summary",
-      "Mapped AI Audit Findings",
-      "Finding Severities",
-      "NBE Directives",
-      "ISO 27001/27002 Alignment",
-      "Linked Controls",
-      "Target Assurance Evidence",
-    ];
-    const escapeCsv = (val: string) => `"${val.replaceAll('"', '""')}"`;
-    const lines = [
-      headers.map(escapeCsv).join(","),
-      ...filteredClauses.map((r) => {
-        const severities = r.findingCodes
-          .map((code) => `${code}:${(liveByCode.get(code)?.severity || seedByCode.get(code)?.severity || "HIGH")}`)
-          .join("; ");
-        return [
-          r.clauseId,
-          r.clauseGroup === "MANAGEMENT_CLAUSES" ? "Management System Clause" : "Annex A Control",
-          r.clauseTitle,
-          r.requirementSummary,
-          r.findingCodes.join("; "),
-          severities,
-          r.nbeAlignment.join("; "),
-          r.iso27001Alignment.join("; "),
-          r.linkedControlRefs.join("; "),
-          r.targetEvidence,
-        ]
-          .map(escapeCsv)
-          .join(",");
-      }),
-    ];
-    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "iso-42001-clause-to-ai-audit-findings-mapping.csv";
-    link.click();
-    URL.revokeObjectURL(url);
+  const coverageMetrics = useMemo(
+    () => computeIso42001CoverageMetrics(exportContext),
+    [exportContext]
+  );
+
+  const fullMatrixCounts = useMemo(() => {
+    const total = dynamicClausesByRow.length;
+    const mgmtCount = dynamicClausesByRow.filter(
+      (r) => r.clauseGroup === "MANAGEMENT_CLAUSES"
+    ).length;
+    const annexCount = dynamicClausesByRow.filter(
+      (r) => r.clauseGroup === "ANNEX_A_CONTROLS"
+    ).length;
+    return { total, mgmtCount, annexCount };
+  }, [dynamicClausesByRow]);
+
+  function handleExportMapping(format: "CSV" | "XLSX" | "PDF") {
+    const dateStamp = "2026-12-22";
+    if (format === "CSV") {
+      exportIso42001ClauseMappingCsv(exportContext, dateStamp);
+      onNotify?.("Exported ISO/IEC 42001 Clause Mapping Matrix & Coverage Metrics (.csv)");
+    } else if (format === "XLSX") {
+      exportIso42001ClauseMappingExcel(exportContext, dateStamp);
+      onNotify?.("Exported ISO/IEC 42001 Clause Mapping & Compliance Coverage Workbook (.xlsx)");
+    } else {
+      exportIso42001ClauseMappingPdf(exportContext, dateStamp);
+      onNotify?.("Exported ISO/IEC 42001 Clause Mapping & Coverage Report (.pdf)");
+    }
   }
 
   return (
@@ -173,11 +205,11 @@ export function Iso42001ClauseMappingPanel({
           <div className="eyebrow">ISO/IEC 42001:2023 CLAUSE-TO-FINDING TRACEABILITY MATRIX</div>
           <h4>
             ISO/IEC 42001 Clauses &amp; Annex A Controls Mapped Directly to AI IS Audit Findings (
-            {filteredClauses.length}/{clauseStats.total})
+            {filteredClauses.length}/{fullMatrixCounts.total})
           </h4>
           <p>
             Inspect exact clause coverage across Clauses 4.1–8.3 and Annex A.2–A.10, click any mapped
-            finding code to highlight it in the Findings Table, or edit clause links directly.
+            finding code to highlight it in the Findings Table, or export coverage metrics.
           </p>
         </div>
         <div className="ia-iso-matrix-actions no-print">
@@ -187,46 +219,100 @@ export function Iso42001ClauseMappingPanel({
               className={clauseGroupFilter === "ALL" ? "seg-btn active" : "seg-btn"}
               onClick={() => setClauseGroupFilter("ALL")}
             >
-              All Clauses ({clauseStats.total})
+              All Clauses ({fullMatrixCounts.total})
             </button>
             <button
               type="button"
               className={clauseGroupFilter === "MANAGEMENT_CLAUSES" ? "seg-btn active" : "seg-btn"}
               onClick={() => setClauseGroupFilter("MANAGEMENT_CLAUSES")}
             >
-              Clauses 4–8 ({clauseStats.mgmtCount})
+              Clauses 4–8 ({fullMatrixCounts.mgmtCount})
             </button>
             <button
               type="button"
               className={clauseGroupFilter === "ANNEX_A_CONTROLS" ? "seg-btn active" : "seg-btn"}
               onClick={() => setClauseGroupFilter("ANNEX_A_CONTROLS")}
             >
-              Annex A ({clauseStats.annexCount})
+              Annex A ({fullMatrixCounts.annexCount})
             </button>
           </div>
-          <button type="button" className="secondary" onClick={exportClauseMappingCsv}>
-            <Download size={13} /> Export Matrix CSV
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => handleExportMapping("CSV")}
+          >
+            <Download size={13} /> Export CSV
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => handleExportMapping("XLSX")}
+          >
+            <FileSpreadsheet size={13} /> Export Coverage Excel
+          </button>
+          <button
+            type="button"
+            className="primary ia-navy-btn"
+            onClick={() => handleExportMapping("PDF")}
+          >
+            <FileText size={13} /> Export Coverage PDF
           </button>
         </div>
       </div>
 
       <div className="ia-iso-kpi-strip">
-        <div className="ia-iso-kpi-cell">
+        <motion.div
+          key={`kpi-clauses-${coverageMetrics.totalClauses}`}
+          initial={{ opacity: 0, y: 6, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.24, ease: EASE }}
+          className="ia-iso-kpi-cell"
+        >
           <span>ISO/IEC 42001 Mapped Clauses</span>
-          <b className="tabular-nums">{clauseStats.total}</b>
-        </div>
-        <div className="ia-iso-kpi-cell">
-          <span>Management Clauses (4.1–8.3)</span>
-          <b className="tabular-nums">{clauseStats.mgmtCount}</b>
-        </div>
-        <div className="ia-iso-kpi-cell">
-          <span>Annex A Reference Controls</span>
-          <b className="tabular-nums">{clauseStats.annexCount}</b>
-        </div>
-        <div className="ia-iso-kpi-cell">
-          <span>Clauses with Open Findings</span>
-          <b className="tabular-nums">{clauseStats.withOpenFindings} / {clauseStats.total}</b>
-        </div>
+          <b className="tabular-nums">
+            {coverageMetrics.totalClauses} ({coverageMetrics.managementClauses} Cl. ·{" "}
+            {coverageMetrics.annexAClauses} Annex A)
+          </b>
+        </motion.div>
+        <motion.div
+          key={`kpi-ctl-${coverageMetrics.controlCompliancePct}`}
+          initial={{ opacity: 0, y: 6, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.24, delay: 0.04, ease: EASE }}
+          className="ia-iso-kpi-cell"
+        >
+          <span>Control Verification Coverage</span>
+          <b className="tabular-nums">
+            {coverageMetrics.controlCompliancePct}% ({coverageMetrics.controlPass} Pass ·{" "}
+            {coverageMetrics.controlFail} Fail)
+          </b>
+        </motion.div>
+        <motion.div
+          key={`kpi-rem-${coverageMetrics.clauseRemediationPct}`}
+          initial={{ opacity: 0, y: 6, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.24, delay: 0.08, ease: EASE }}
+          className="ia-iso-kpi-cell"
+        >
+          <span>Clause Remediation &amp; Open Gaps</span>
+          <b className="tabular-nums">
+            {coverageMetrics.clauseRemediationPct}% Closed · {coverageMetrics.clausesWithOpenFindings}{" "}
+            Open
+          </b>
+        </motion.div>
+        <motion.div
+          key={`kpi-align-${coverageMetrics.nbeAlignmentCount}`}
+          initial={{ opacity: 0, y: 6, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.24, delay: 0.12, ease: EASE }}
+          className="ia-iso-kpi-cell"
+        >
+          <span>Cross-Framework Coverage</span>
+          <b className="tabular-nums">
+            {coverageMetrics.nbeAlignmentCount} NBE · {coverageMetrics.iso27001AlignmentCount} ISO
+            27k
+          </b>
+        </motion.div>
       </div>
 
       <div className="ia-is-findings-table-wrap">
@@ -237,125 +323,183 @@ export function Iso42001ClauseMappingPanel({
               <th>CLAUSE REQUIREMENT &amp; TARGET EVIDENCE</th>
               <th>MAPPED AI IS AUDIT FINDINGS</th>
               <th>NBE &amp; ISO 27001 ALIGNMENT</th>
-              <th>CHECKLIST CONTROLS</th>
+              <th>CHECKLIST CONTROLS &amp; COVERAGE</th>
             </tr>
           </thead>
           <tbody>
-            {filteredClauses.map((row) => (
-              <tr key={row.clauseId}>
-                <td className="ia-iso-id-cell">
-                  <button
-                    type="button"
-                    className="ia-map-req-btn iso"
-                    title="Filter findings & clauses by this ISO/IEC 42001 clause"
-                    onClick={() => onSearchChange(row.clauseId)}
+            <AnimatePresence mode="popLayout" initial={false}>
+              {filteredClauses.map((row, rowIdx) => {
+                const perClause = coverageMetrics.perClauseById.get(row.clauseId);
+                return (
+                  <motion.tr
+                    key={row.clauseId}
+                    layout="position"
+                    initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.985 }}
+                    transition={{
+                      duration: 0.22,
+                      delay: Math.min(rowIdx * 0.025, 0.22),
+                      ease: EASE,
+                    }}
                   >
-                    {row.clauseId}
-                  </button>
-                  <b>{row.clauseTitle}</b>
-                  <span className="ia-iso-group-meta">
-                    {row.clauseGroup === "MANAGEMENT_CLAUSES" ? "Management Clause" : "Annex A Control"}
-                  </span>
-                </td>
-                <td>
-                  <div className="ia-iso-req-col">
-                    <p>{row.requirementSummary}</p>
-                    <small>
-                      <strong>Expected Proof:</strong> {row.targetEvidence}
-                    </small>
-                  </div>
-                </td>
-                <td>
-                  <div className="ia-iso-finding-links">
-                    {row.findingCodes.map((code) => {
-                      const seed = seedByCode.get(code);
-                      const live = liveByCode.get(code);
-                      const sev = (live?.severity || seed?.severity || "HIGH").toUpperCase();
-                      const status = live?.status || "OPEN";
-                      return (
-                        <div key={code} className="ia-iso-finding-link-item">
-                          <div className="ia-iso-finding-link-top">
-                            <span className="ia-code">{code}</span>
-                            <span className={`priority ${sev.toLowerCase()}`}>{sev}</span>
-                            <span className="ia-iso-status-text">{status}</span>
-                          </div>
-                          {seed && <p>{seed.title}</p>}
-                          <div className="ia-iso-finding-link-actions no-print">
-                            <button
-                              type="button"
-                              className="mini-btn"
-                              onClick={() => onSelectFindingInTable(code)}
-                            >
-                              <ExternalLink size={11} /> Findings Table
-                            </button>
-                            <button
-                              type="button"
-                              className="mini-btn"
-                              onClick={() => onOpenMapModal(code)}
-                            >
-                              <Link2 size={11} /> Edit Mapping
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </td>
-                <td>
-                  <div className="ia-iso-align-col">
-                    <div className="ia-iso-align-block">
-                      <small>NBE Directives</small>
-                      <ul>
-                        {row.nbeAlignment.map((n) => (
-                          <li key={n}>{n}</li>
-                        ))}
-                      </ul>
-                    </div>
-                    <div className="ia-iso-align-block">
-                      <small>ISO/IEC 27001 / 27002</small>
-                      <ul>
-                        {row.iso27001Alignment.map((ref) => (
-                          <li key={ref}>{ref}</li>
-                        ))}
-                      </ul>
-                    </div>
-                  </div>
-                </td>
-                <td>
-                  <div className="ia-obj-status-cell">
-                    <div className="ia-obj-ctl-list">
-                      {row.linkedControlRefs.map((ref) => {
-                        const res = controlStatusByRef.get(ref)?.result || "PENDING";
-                        return (
-                          <div key={ref} className="ia-obj-ctl-chip">
-                            <span className="ia-code">{ref}</span>
-                            <span className={`result-tag ${res.toLowerCase().replace("/", "")}`}>
-                              {res}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {row.findingCodes[0] && (
+                    <td className="ia-iso-id-cell">
                       <button
                         type="button"
-                        className="ia-link-btn no-print"
-                        onClick={() => onVerifyControls(row.findingCodes[0])}
+                        className="ia-map-req-btn iso"
+                        title="Filter findings & clauses by this ISO/IEC 42001 clause"
+                        onClick={() => onSearchChange(row.clauseId)}
                       >
-                        Verify Controls
+                        {row.clauseId}
                       </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-            {filteredClauses.length === 0 && (
-              <tr>
-                <td colSpan={5} className="muted" style={{ textAlign: "center", padding: 24 }}>
-                  No ISO/IEC 42001 clauses match the active search or category filter.
-                </td>
-              </tr>
-            )}
+                      <b>{row.clauseTitle}</b>
+                      <span className="ia-iso-group-meta">
+                        {row.clauseGroup === "MANAGEMENT_CLAUSES"
+                          ? "Management Clause"
+                          : "Annex A Control"}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="ia-iso-req-col">
+                        <p>{row.requirementSummary}</p>
+                        <small>
+                          <strong>Expected Proof:</strong> {row.targetEvidence}
+                        </small>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="ia-iso-finding-links">
+                        {row.findingCodes.map((code) => {
+                          const seed = seedByCode.get(code);
+                          const live = liveByCode.get(code);
+                          const sev = (live?.severity || seed?.severity || "HIGH").toUpperCase();
+                          const status = live?.status || "OPEN";
+                          return (
+                            <div key={code} className="ia-iso-finding-link-item">
+                              <div className="ia-iso-finding-link-top">
+                                <span className="ia-code">{code}</span>
+                                <motion.span
+                                  key={`${code}-${sev}`}
+                                  initial={{ opacity: 0, scale: 0.86 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  whileHover={{ scale: 1.05 }}
+                                  transition={{ duration: 0.18, ease: EASE }}
+                                  className={`priority ${sev.toLowerCase()}`}
+                                >
+                                  {sev}
+                                </motion.span>
+                                <motion.span
+                                  key={`${code}-${status}`}
+                                  initial={{ opacity: 0, scale: 0.9 }}
+                                  animate={{ opacity: 1, scale: 1 }}
+                                  transition={{ duration: 0.18, ease: EASE }}
+                                  className="ia-iso-status-text"
+                                >
+                                  {status}
+                                </motion.span>
+                              </div>
+                              {seed && <p>{seed.title}</p>}
+                              <div className="ia-iso-finding-link-actions no-print">
+                                <button
+                                  type="button"
+                                  className="mini-btn"
+                                  onClick={() => onSelectFindingInTable(code)}
+                                >
+                                  <ExternalLink size={11} /> Findings Table
+                                </button>
+                                <button
+                                  type="button"
+                                  className="mini-btn"
+                                  onClick={() => onOpenMapModal(code)}
+                                >
+                                  <Link2 size={11} /> Edit Mapping
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </td>
+                    <td>
+                      <div className="ia-iso-align-col">
+                        <div className="ia-iso-align-block">
+                          <small>NBE Directives</small>
+                          <ul>
+                            {row.nbeAlignment.map((n) => (
+                              <li key={n}>{n}</li>
+                            ))}
+                          </ul>
+                        </div>
+                        <div className="ia-iso-align-block">
+                          <small>ISO/IEC 27001 / 27002</small>
+                          <ul>
+                            {row.iso27001Alignment.map((ref) => (
+                              <li key={ref}>{ref}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="ia-obj-status-cell">
+                        <motion.div
+                          key={`${row.clauseId}-${perClause?.clauseCoveragePct ?? 0}`}
+                          initial={{ opacity: 0, scale: 0.92 }}
+                          animate={{ opacity: 1, scale: 1 }}
+                          transition={{ duration: 0.2, ease: EASE }}
+                          className="ia-iso-group-meta tabular-nums"
+                        >
+                          Coverage: <strong>{perClause?.clauseCoveragePct ?? 0}%</strong> (
+                          {perClause?.controlPass ?? 0} Pass · {perClause?.controlFail ?? 0} Fail)
+                        </motion.div>
+                        <div className="ia-obj-ctl-list">
+                          {row.linkedControlRefs.map((ref) => {
+                            const res = controlStatusByRef.get(ref)?.result || "PENDING";
+                            return (
+                              <motion.div
+                                key={`${ref}-${res}`}
+                                initial={{ opacity: 0, scale: 0.9 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                whileHover={{ scale: 1.04 }}
+                                transition={{ duration: 0.18, ease: EASE }}
+                                className="ia-obj-ctl-chip"
+                              >
+                                <span className="ia-code">{ref}</span>
+                                <span className={`result-tag ${res.toLowerCase().replace("/", "")}`}>
+                                  {res}
+                                </span>
+                              </motion.div>
+                            );
+                          })}
+                        </div>
+                        {row.findingCodes[0] && (
+                          <button
+                            type="button"
+                            className="ia-link-btn no-print"
+                            onClick={() => onVerifyControls(row.findingCodes[0])}
+                          >
+                            Verify Controls
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </motion.tr>
+                );
+              })}
+              {filteredClauses.length === 0 && (
+                <motion.tr
+                  key="empty-clauses"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  <td colSpan={5} className="muted" style={{ textAlign: "center", padding: 24 }}>
+                    No ISO/IEC 42001 clauses match the active search or category filter.
+                  </td>
+                </motion.tr>
+              )}
+            </AnimatePresence>
           </tbody>
         </table>
       </div>

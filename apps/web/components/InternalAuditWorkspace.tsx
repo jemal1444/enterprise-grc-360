@@ -39,8 +39,13 @@ import {
   exportAiAuditReportExcel,
   exportAiAuditReportPdf,
   exportAiIntroObjectivesPdf,
+  exportIso42001ClauseMappingCsv,
+  exportIso42001ClauseMappingExcel,
+  exportIso42001ClauseMappingPdf,
   type AiAuditReportExportContext,
+  type Iso42001ComplianceCoverageContext,
 } from "@/lib/ai-audit-export";
+import { ISO_42001_CLAUSE_MATRIX } from "@/lib/ai-governance-grc-seed";
 import {
   AI_CONTROL_META,
   AI_IS_AUDIT_CHECKLIST_ITEMS,
@@ -54,6 +59,8 @@ import AiGovernanceGrcWorkspace, { Iso42001ClauseMappingPanel } from "./AiGovern
 import {
   AiAcceptableUsePolicyView,
   AiGovernanceFrameworkDashboard,
+  buildDefaultAiGovernancePayload,
+  type AiGovernanceSyncPayload,
 } from "./AiGovernanceAndAupViews";
 
 const REPORT_EASE = [0.16, 1, 0.3, 1] as const;
@@ -417,6 +424,14 @@ export default function InternalAuditWorkspace({
   const [findingFilter, setFindingFilter] = useState("ALL");
   const [findingEngagementFilter, setFindingEngagementFilter] = useState("ALL");
 
+  // Audit Dashboard top workspace tab switcher
+  const [dashboardSubTab, setDashboardSubTab] = useState<
+    "OVERVIEW" | "GOVERNANCE_FRAMEWORK" | "ACCEPTABLE_USE"
+  >("OVERVIEW");
+  const [aiGovernanceData, setAiGovernanceData] = useState<AiGovernanceSyncPayload>(() =>
+    buildDefaultAiGovernancePayload()
+  );
+
   // IS Audit Assessments dossier state
   const [isAuditSectionTab, setIsAuditSectionTab] = useState<
     | "ALL"
@@ -427,6 +442,8 @@ export default function InternalAuditWorkspace({
     | "SUMMARY"
     | "FINDINGS"
     | "MAPPING"
+    | "GOVERNANCE_DASHBOARD"
+    | "ACCEPTABLE_USE_POLICY"
     | "GOVERNANCE_FRAMEWORK"
     | "CHECKLIST"
     | "REPORT_PREVIEW"
@@ -489,7 +506,7 @@ export default function InternalAuditWorkspace({
     if (!token) return;
     const headers = { Authorization: `Bearer ${token}` };
     try {
-      const [dRes, eRes, uRes, wRes, cRes, fRes, fuRes, evRes, chkEvRes] = await Promise.all([
+      const [dRes, eRes, uRes, wRes, cRes, fRes, fuRes, evRes, chkEvRes, govRes] = await Promise.all([
         fetch(`${apiBase}/audit/dashboard`, { headers }),
         fetch(`${apiBase}/audit/engagements`, { headers }),
         fetch(`${apiBase}/audit/universe`, { headers }),
@@ -499,6 +516,7 @@ export default function InternalAuditWorkspace({
         fetch(`${apiBase}/follow-ups`, { headers }),
         fetch(`${apiBase}/evidence?entityType=WORKING_PAPER`, { headers }),
         fetch(`${apiBase}/evidence?entityType=CHECKLIST_ITEM`, { headers }),
+        fetch(`${apiBase}/audit/ai-governance`, { headers }),
       ]);
       if (dRes.ok) setDashboard(await dRes.json());
       if (eRes.ok) {
@@ -521,10 +539,37 @@ export default function InternalAuditWorkspace({
       if (fuRes.ok) setFollowUps(await fuRes.json());
       if (evRes.ok) setEvidenceList(await evRes.json());
       if (chkEvRes.ok) setChecklistEvidenceList(await chkEvRes.json());
+      if (govRes.ok) setAiGovernanceData((await govRes.json()) as AiGovernanceSyncPayload);
     } catch {
       onNotify("Unable to load Internal Audit workspace data");
     }
   }, [apiBase, token, selectedEngagementId, selectedChecklistId, onNotify]);
+
+  const persistAiGovernancePatch = useCallback(
+    async (patch: Partial<AiGovernanceSyncPayload>, successMsg: string) => {
+      setAiGovernanceData((prev) => ({ ...prev, ...patch }));
+      try {
+        const res = await fetch(`${apiBase}/audit/ai-governance`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(patch),
+        });
+        if (res.ok) {
+          const updated = (await res.json()) as AiGovernanceSyncPayload;
+          setAiGovernanceData(updated);
+          onNotify(successMsg);
+        } else {
+          onNotify("Saved locally; server update was not accepted for this role.");
+        }
+      } catch {
+        onNotify(successMsg);
+      }
+    },
+    [apiBase, token, onNotify]
+  );
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -758,6 +803,59 @@ export default function InternalAuditWorkspace({
       });
     });
     onNotify("Printer-friendly AI IS Audit Assessment report opened");
+  }
+
+  function handleExportIso42001Mapping(format: "CSV" | "XLSX" | "PDF") {
+    const q = isAuditSearch.trim().toLowerCase();
+    const filteredClauses = ISO_42001_CLAUSE_MATRIX.filter((row) => {
+      if (
+        isAuditMappingCategoryFilter !== "ALL" &&
+        row.mappingCategory !== isAuditMappingCategoryFilter
+      ) {
+        return false;
+      }
+      if (!q) return true;
+      const hay = `${row.clauseId} ${row.clauseTitle} ${row.requirementSummary} ${row.findingCodes.join(
+        " "
+      )} ${row.nbeAlignment.join(" ")} ${row.iso27001Alignment.join(
+        " "
+      )} ${row.linkedControlRefs.join(" ")} ${row.targetEvidence}`.toLowerCase();
+      return hay.includes(q);
+    });
+    const ctx: Iso42001ComplianceCoverageContext = {
+      assessmentCode: AI_IS_AUDIT_DOSSIER.assessmentCode,
+      title: AI_IS_AUDIT_DOSSIER.title,
+      generatedAt: "2026-12-22",
+      filterSummary: [
+        isAuditMappingCategoryFilter === "ALL" ? "All Domains" : isAuditMappingCategoryFilter,
+        isAuditSearch.trim() ? `Search="${isAuditSearch.trim()}"` : "No Text Filter",
+      ].join(" · "),
+      clauses: filteredClauses,
+      findings: aiAuditLiveFindings.map(({ seed, live }) => ({
+        findingCode: seed.findingCode,
+        title: seed.title,
+        severity: (live?.severity || seed.severity).toUpperCase(),
+        status: live?.status || "OPEN",
+        owner: live?.owner || seed.owner,
+        scopeAreaCode: seed.scopeAreaCode,
+        iso42001Clauses: seed.iso42001Clauses,
+        nbeRequirements: seed.nbeRequirements,
+        iso27001Refs: seed.iso27001Refs,
+        linkedControlRefs: seed.linkedControlRefs,
+      })),
+      controlStatusByRef: aiControlStatusByRef,
+    };
+    const dateStamp = "2026-12-22";
+    if (format === "CSV") {
+      exportIso42001ClauseMappingCsv(ctx, dateStamp);
+      onNotify("Exported ISO/IEC 42001 Clause Mapping Matrix & Coverage Metrics (.csv)");
+    } else if (format === "XLSX") {
+      exportIso42001ClauseMappingExcel(ctx, dateStamp);
+      onNotify("Exported ISO/IEC 42001 Clause Mapping & Compliance Coverage Workbook (.xlsx)");
+    } else {
+      exportIso42001ClauseMappingPdf(ctx, dateStamp);
+      onNotify("Exported ISO/IEC 42001 Clause Mapping & Coverage Report (.pdf)");
+    }
   }
 
   const reportFilteredFindings = useMemo(() => {
@@ -3292,6 +3390,42 @@ export default function InternalAuditWorkspace({
       )}
       {view === "Audit Dashboard" && (
         <>
+          <div className="ia-plan-subtabs no-print">
+            <div className="segmented-control" role="tablist" aria-label="Internal Audit Dashboard Tabs">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={dashboardSubTab === "OVERVIEW"}
+                className={dashboardSubTab === "OVERVIEW" ? "seg-btn active" : "seg-btn"}
+                onClick={() => setDashboardSubTab("OVERVIEW")}
+              >
+                <BarChart3 size={13} /> Audit Executive Dashboard
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={dashboardSubTab === "GOVERNANCE_FRAMEWORK"}
+                className={
+                  dashboardSubTab === "GOVERNANCE_FRAMEWORK" ? "seg-btn active" : "seg-btn"
+                }
+                onClick={() => setDashboardSubTab("GOVERNANCE_FRAMEWORK")}
+              >
+                <ShieldCheck size={13} /> AI Governance Framework (ISO 42001)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={dashboardSubTab === "ACCEPTABLE_USE"}
+                className={dashboardSubTab === "ACCEPTABLE_USE" ? "seg-btn active" : "seg-btn"}
+                onClick={() => setDashboardSubTab("ACCEPTABLE_USE")}
+              >
+                <FileCheck2 size={13} /> AI Acceptable-Use Policy
+              </button>
+            </div>
+          </div>
+
+          {dashboardSubTab === "OVERVIEW" && (
+            <>
           <div className="ia-header-bar">
             <div>
               <h2>Internal Audit Dashboard</h2>
@@ -3771,6 +3905,45 @@ export default function InternalAuditWorkspace({
               </table>
             </div>
           </div>
+            </>
+          )}
+
+          {dashboardSubTab === "GOVERNANCE_FRAMEWORK" && (
+            <AiGovernanceFrameworkDashboard
+              governanceData={aiGovernanceData}
+              onPersistPatch={persistAiGovernancePatch}
+              controlStatusByRef={aiControlStatusByRef}
+              canEdit={canEdit}
+              onOpenAcceptableUse={() => setDashboardSubTab("ACCEPTABLE_USE")}
+              onOpenClauseMapping={() => {
+                setIsAuditSectionTab("MAPPING");
+                onNavigate("IS Audit Assessments");
+              }}
+              onJumpToFinding={(code) => {
+                setIsAuditSearch(code);
+                setIsAuditFindingsViewMode("TABLE");
+                setIsAuditSectionTab("FINDINGS");
+                onNavigate("IS Audit Assessments");
+              }}
+              onNotify={onNotify}
+            />
+          )}
+
+          {dashboardSubTab === "ACCEPTABLE_USE" && (
+            <AiAcceptableUsePolicyView
+              governanceData={aiGovernanceData}
+              onPersistPatch={persistAiGovernancePatch}
+              canEdit={canEdit}
+              onOpenGovernanceDashboard={() => setDashboardSubTab("GOVERNANCE_FRAMEWORK")}
+              onJumpToFinding={(code) => {
+                setIsAuditSearch(code);
+                setIsAuditFindingsViewMode("TABLE");
+                setIsAuditSectionTab("FINDINGS");
+                onNavigate("IS Audit Assessments");
+              }}
+              onNotify={onNotify}
+            />
+          )}
         </>
       )}
 
@@ -4303,7 +4476,9 @@ export default function InternalAuditWorkspace({
                 { key: "SUMMARY", label: "IV. Executive Summary" },
                 { key: "FINDINGS", label: "Findings & Recommendations (10)" },
                 { key: "MAPPING", label: "ISO 42001 Clause Mapping" },
-                { key: "GOVERNANCE_FRAMEWORK", label: "AI Governance & 2026 GRC" },
+                { key: "GOVERNANCE_DASHBOARD", label: "AI Governance Framework" },
+                { key: "ACCEPTABLE_USE_POLICY", label: "AI Acceptable-Use Policy" },
+                { key: "GOVERNANCE_FRAMEWORK", label: "2026 GRC Market & RFI" },
                 { key: "CHECKLIST", label: `Compliance Checklist (${aiChecklistStats.total})` },
                 { key: "REPORT_PREVIEW", label: "Generate & Preview Report" },
               ] as const
@@ -4964,6 +5139,7 @@ export default function InternalAuditWorkspace({
                     setAiChecklistSearch(code);
                     setIsAuditSectionTab("CHECKLIST");
                   }}
+                  onNotify={onNotify}
                 />
               ) : (
                 <div className="ia-map-container">
@@ -5022,20 +5198,52 @@ export default function InternalAuditWorkspace({
                     ))}
                   </div>
 
-                  {isAuditSearch && (
-                    <div className="ia-map-active-filter no-print">
-                      <span>
-                        Active requirement/finding filter: <b>{isAuditSearch}</b>
-                      </span>
+                  <div className="ia-map-active-filter no-print">
+                    <span>
+                      {isAuditSearch ? (
+                        <>
+                          Active requirement/finding filter: <b>{isAuditSearch}</b>
+                        </>
+                      ) : (
+                        <>
+                          Export ISO/IEC 42001 mapping matrix &amp; compliance coverage metrics (
+                          <b>{aiAuditLiveFindings.length}</b> findings)
+                        </>
+                      )}
+                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      {isAuditSearch && (
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() => setIsAuditSearch("")}
+                        >
+                          <RotateCcw size={11} /> Clear Filter
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="mini-btn"
-                        onClick={() => setIsAuditSearch("")}
+                        onClick={() => handleExportIso42001Mapping("CSV")}
                       >
-                        <RotateCcw size={11} /> Clear Filter
+                        <Download size={11} /> Export CSV
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() => handleExportIso42001Mapping("XLSX")}
+                      >
+                        <FileSpreadsheet size={11} /> Export Excel
+                      </button>
+                      <button
+                        type="button"
+                        className="mini-btn"
+                        onClick={() => handleExportIso42001Mapping("PDF")}
+                      >
+                        <FileText size={11} /> Export Coverage PDF
                       </button>
                     </div>
-                  )}
+                  </div>
 
                   <div className="ia-is-findings-table-wrap">
                     <table className="ia-is-findings-table ia-map-table">
@@ -5050,129 +5258,183 @@ export default function InternalAuditWorkspace({
                         </tr>
                       </thead>
                       <tbody>
-                        {aiAuditLiveFindings.map(({ seed, live }) => {
-                          const sev = (live?.severity || seed.severity).toUpperCase();
-                          const status = live?.status || "OPEN";
-                          return (
-                            <tr key={seed.findingCode}>
-                              <td className="tabular-nums ia-is-no-cell">
-                                <b>#{seed.no}</b>
-                                <span className="ia-code">{seed.findingCode}</span>
-                                <span className="ia-map-scope-label">Scope {seed.scopeAreaCode}</span>
-                                <span className={`priority ${sev.toLowerCase()}`}>{sev}</span>
-                              </td>
-                              <td>
-                                <div className="ia-map-finding-col">
-                                  <b>{seed.findingStatement}</b>
-                                  <small>
-                                    Status: <strong>{formatLabel(status)}</strong> · Owner:{" "}
-                                    {live?.owner || seed.owner}
-                                  </small>
-                                </div>
-                              </td>
-                              <td>
-                                <ul className="ia-map-req-list">
-                                  {seed.iso42001Clauses.map((clause) => (
-                                    <li key={clause}>
-                                      <button
-                                        type="button"
-                                        className="ia-map-req-btn iso"
-                                        title="Filter by this ISO/IEC 42001 clause"
-                                        onClick={() => setIsAuditSearch(clause.split(" (")[0])}
+                        <AnimatePresence mode="popLayout" initial={false}>
+                          {aiAuditLiveFindings.map(({ seed, live }, rIdx) => {
+                            const sev = (live?.severity || seed.severity).toUpperCase();
+                            const status = live?.status || "OPEN";
+                            return (
+                              <motion.tr
+                                key={seed.findingCode}
+                                layout="position"
+                                initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                                animate={{ opacity: 1, y: 0, scale: 1 }}
+                                exit={{ opacity: 0, scale: 0.985 }}
+                                transition={{
+                                  duration: 0.22,
+                                  delay: Math.min(rIdx * 0.025, 0.2),
+                                  ease: REPORT_EASE,
+                                }}
+                              >
+                                <td className="tabular-nums ia-is-no-cell">
+                                  <b>#{seed.no}</b>
+                                  <span className="ia-code">{seed.findingCode}</span>
+                                  <motion.span
+                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    transition={{ duration: 0.18, ease: REPORT_EASE }}
+                                    className="ia-map-scope-label"
+                                  >
+                                    Scope {seed.scopeAreaCode}
+                                  </motion.span>
+                                  <motion.span
+                                    key={`${seed.findingCode}-${sev}`}
+                                    initial={{ opacity: 0, scale: 0.86 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    whileHover={{ scale: 1.05 }}
+                                    transition={{ duration: 0.18, ease: REPORT_EASE }}
+                                    className={`priority ${sev.toLowerCase()}`}
+                                  >
+                                    {sev}
+                                  </motion.span>
+                                </td>
+                                <td>
+                                  <div className="ia-map-finding-col">
+                                    <b>{seed.findingStatement}</b>
+                                    <small>
+                                      Status:{" "}
+                                      <motion.strong
+                                        key={`${seed.findingCode}-${status}`}
+                                        initial={{ opacity: 0, scale: 0.9 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        transition={{ duration: 0.18, ease: REPORT_EASE }}
                                       >
-                                        {clause}
-                                      </button>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </td>
-                              <td>
-                                <ul className="ia-map-req-list">
-                                  {seed.nbeRequirements.map((req) => (
-                                    <li key={req}>
-                                      <button
-                                        type="button"
-                                        className="ia-map-req-btn nbe"
-                                        title="Filter by this NBE requirement"
-                                        onClick={() => setIsAuditSearch(req)}
-                                      >
-                                        {req}
-                                      </button>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </td>
-                              <td>
-                                <ul className="ia-map-req-list">
-                                  {seed.iso27001Refs.map((ref) => (
-                                    <li key={ref} className="ia-map-iso27k-text">
-                                      {ref}
-                                    </li>
-                                  ))}
-                                </ul>
-                              </td>
-                              <td>
-                                <div className="ia-obj-status-cell">
-                                  <div className="ia-obj-ctl-list">
-                                    {seed.linkedControlRefs.map((ref) => {
-                                      const res =
-                                        aiControlStatusByRef.get(ref)?.result || "PENDING";
-                                      return (
-                                        <div key={ref} className="ia-obj-ctl-chip">
-                                          <span className="ia-code">{ref}</span>
-                                          <span
-                                            className={`result-tag ${res
-                                              .toLowerCase()
-                                              .replace("/", "")}`}
+                                        {formatLabel(status)}
+                                      </motion.strong>{" "}
+                                      · Owner: {live?.owner || seed.owner}
+                                    </small>
+                                  </div>
+                                </td>
+                                <td>
+                                  <ul className="ia-map-req-list">
+                                    {seed.iso42001Clauses.map((clause) => (
+                                      <li key={clause}>
+                                        <button
+                                          type="button"
+                                          className="ia-map-req-btn iso"
+                                          title="Filter by this ISO/IEC 42001 clause"
+                                          onClick={() => setIsAuditSearch(clause.split(" (")[0])}
+                                        >
+                                          {clause}
+                                        </button>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </td>
+                                <td>
+                                  <ul className="ia-map-req-list">
+                                    {seed.nbeRequirements.map((req) => (
+                                      <li key={req}>
+                                        <button
+                                          type="button"
+                                          className="ia-map-req-btn nbe"
+                                          title="Filter by this NBE requirement"
+                                          onClick={() => setIsAuditSearch(req)}
+                                        >
+                                          {req}
+                                        </button>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </td>
+                                <td>
+                                  <ul className="ia-map-req-list">
+                                    {seed.iso27001Refs.map((ref) => (
+                                      <li key={ref} className="ia-map-iso27k-text">
+                                        {ref}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </td>
+                                <td>
+                                  <div className="ia-obj-status-cell">
+                                    <div className="ia-obj-ctl-list">
+                                      {seed.linkedControlRefs.map((ref) => {
+                                        const res =
+                                          aiControlStatusByRef.get(ref)?.result || "PENDING";
+                                        return (
+                                          <motion.div
+                                            key={`${ref}-${res}`}
+                                            initial={{ opacity: 0, scale: 0.9 }}
+                                            animate={{ opacity: 1, scale: 1 }}
+                                            whileHover={{ scale: 1.04 }}
+                                            transition={{ duration: 0.18, ease: REPORT_EASE }}
+                                            className="ia-obj-ctl-chip"
                                           >
-                                            {res}
-                                          </span>
-                                        </div>
-                                      );
-                                    })}
+                                            <span className="ia-code">{ref}</span>
+                                            <span
+                                              className={`result-tag ${res
+                                                .toLowerCase()
+                                                .replace("/", "")}`}
+                                            >
+                                              {res}
+                                            </span>
+                                          </motion.div>
+                                        );
+                                      })}
+                                    </div>
+                                    <div className="ia-map-row-actions no-print">
+                                      <button
+                                        type="button"
+                                        className="mini-btn"
+                                        onClick={() => openControlMappingModal(seed.findingCode)}
+                                      >
+                                        <Link2 size={11} /> Map Clauses
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="mini-btn"
+                                        onClick={() => {
+                                          setIsAuditSearch(seed.findingCode);
+                                          setIsAuditFindingsViewMode("TABLE");
+                                        }}
+                                      >
+                                        View Finding
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="ia-link-btn"
+                                        onClick={() => {
+                                          setAiChecklistFilter("ALL");
+                                          setAiChecklistSearch(seed.findingCode);
+                                          setIsAuditSectionTab("CHECKLIST");
+                                        }}
+                                      >
+                                        Verify Controls
+                                      </button>
+                                    </div>
                                   </div>
-                                  <div className="ia-map-row-actions no-print">
-                                    <button
-                                      type="button"
-                                      className="mini-btn"
-                                      onClick={() => openControlMappingModal(seed.findingCode)}
-                                    >
-                                      <Link2 size={11} /> Map Clauses
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="mini-btn"
-                                      onClick={() => {
-                                        setIsAuditSearch(seed.findingCode);
-                                        setIsAuditFindingsViewMode("TABLE");
-                                      }}
-                                    >
-                                      View Finding
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="ia-link-btn"
-                                      onClick={() => {
-                                        setAiChecklistFilter("ALL");
-                                        setAiChecklistSearch(seed.findingCode);
-                                        setIsAuditSectionTab("CHECKLIST");
-                                      }}
-                                    >
-                                      Verify Controls
-                                    </button>
-                                  </div>
-                                </div>
+                                </td>
+                              </motion.tr>
+                            );
+                          })}
+                          {aiAuditLiveFindings.length === 0 && (
+                            <motion.tr
+                              key="empty-map-rows"
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit={{ opacity: 0 }}
+                              transition={{ duration: 0.2 }}
+                            >
+                              <td
+                                colSpan={6}
+                                className="muted"
+                                style={{ textAlign: "center", padding: 24 }}
+                              >
+                                No compliance mapping entries match the active filters.
                               </td>
-                            </tr>
-                          );
-                        })}
-                        {aiAuditLiveFindings.length === 0 && (
-                          <tr>
-                            <td colSpan={6} className="muted" style={{ textAlign: "center", padding: 24 }}>
-                              No compliance mapping entries match the active filters.
-                            </td>
-                          </tr>
-                        )}
+                            </motion.tr>
+                          )}
+                        </AnimatePresence>
                       </tbody>
                     </table>
                   </div>
@@ -5338,6 +5600,7 @@ export default function InternalAuditWorkspace({
                   setAiChecklistSearch(code);
                   setIsAuditSectionTab("CHECKLIST");
                 }}
+                onNotify={onNotify}
               />
 
               <div className="ia-is-findings-table-wrap" style={{ marginTop: 18 }}>
@@ -5353,130 +5616,184 @@ export default function InternalAuditWorkspace({
                     </tr>
                   </thead>
                   <tbody>
-                    {aiAuditLiveFindings.map(({ seed, live }) => {
-                      const sev = (live?.severity || seed.severity).toUpperCase();
-                      const status = live?.status || "OPEN";
-                      return (
-                        <tr key={seed.findingCode}>
-                          <td className="tabular-nums ia-is-no-cell">
-                            <b>#{seed.no}</b>
-                            <span className="ia-code">{seed.findingCode}</span>
-                            <span className="ia-map-scope-label">Scope {seed.scopeAreaCode}</span>
-                            <span className={`priority ${sev.toLowerCase()}`}>{sev}</span>
-                          </td>
-                          <td>
-                            <div className="ia-map-finding-col">
-                              <b>{seed.findingStatement}</b>
-                              <small>
-                                Status: <strong>{formatLabel(status)}</strong> · Owner:{" "}
-                                {live?.owner || seed.owner}
-                              </small>
-                            </div>
-                          </td>
-                          <td>
-                            <ul className="ia-map-req-list">
-                              {seed.iso42001Clauses.map((clause) => (
-                                <li key={clause}>
-                                  <button
-                                    type="button"
-                                    className="ia-map-req-btn iso"
-                                    title="Filter by this ISO/IEC 42001 clause"
-                                    onClick={() => setIsAuditSearch(clause.split(" (")[0])}
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      {aiAuditLiveFindings.map(({ seed, live }, rIdx) => {
+                        const sev = (live?.severity || seed.severity).toUpperCase();
+                        const status = live?.status || "OPEN";
+                        return (
+                          <motion.tr
+                            key={seed.findingCode}
+                            layout="position"
+                            initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                            animate={{ opacity: 1, y: 0, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.985 }}
+                            transition={{
+                              duration: 0.22,
+                              delay: Math.min(rIdx * 0.025, 0.2),
+                              ease: REPORT_EASE,
+                            }}
+                          >
+                            <td className="tabular-nums ia-is-no-cell">
+                              <b>#{seed.no}</b>
+                              <span className="ia-code">{seed.findingCode}</span>
+                              <motion.span
+                                initial={{ opacity: 0, scale: 0.9 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                transition={{ duration: 0.18, ease: REPORT_EASE }}
+                                className="ia-map-scope-label"
+                              >
+                                Scope {seed.scopeAreaCode}
+                              </motion.span>
+                              <motion.span
+                                key={`${seed.findingCode}-${sev}`}
+                                initial={{ opacity: 0, scale: 0.86 }}
+                                animate={{ opacity: 1, scale: 1 }}
+                                whileHover={{ scale: 1.05 }}
+                                transition={{ duration: 0.18, ease: REPORT_EASE }}
+                                className={`priority ${sev.toLowerCase()}`}
+                              >
+                                {sev}
+                              </motion.span>
+                            </td>
+                            <td>
+                              <div className="ia-map-finding-col">
+                                <b>{seed.findingStatement}</b>
+                                <small>
+                                  Status:{" "}
+                                  <motion.strong
+                                    key={`${seed.findingCode}-${status}`}
+                                    initial={{ opacity: 0, scale: 0.9 }}
+                                    animate={{ opacity: 1, scale: 1 }}
+                                    transition={{ duration: 0.18, ease: REPORT_EASE }}
                                   >
-                                    {clause}
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          </td>
-                          <td>
-                            <ul className="ia-map-req-list">
-                              {seed.nbeRequirements.map((req) => (
-                                <li key={req}>
-                                  <button
-                                    type="button"
-                                    className="ia-map-req-btn nbe"
-                                    title="Filter by this NBE requirement"
-                                    onClick={() => setIsAuditSearch(req)}
-                                  >
-                                    {req}
-                                  </button>
-                                </li>
-                              ))}
-                            </ul>
-                          </td>
-                          <td>
-                            <ul className="ia-map-req-list">
-                              {seed.iso27001Refs.map((ref) => (
-                                <li key={ref} className="ia-map-iso27k-text">
-                                  {ref}
-                                </li>
-                              ))}
-                            </ul>
-                          </td>
-                          <td>
-                            <div className="ia-obj-status-cell">
-                              <div className="ia-obj-ctl-list">
-                                {seed.linkedControlRefs.map((ref) => {
-                                  const res =
-                                    aiControlStatusByRef.get(ref)?.result || "PENDING";
-                                  return (
-                                    <div key={ref} className="ia-obj-ctl-chip">
-                                      <span className="ia-code">{ref}</span>
-                                      <span
-                                        className={`result-tag ${res
-                                          .toLowerCase()
-                                          .replace("/", "")}`}
+                                    {formatLabel(status)}
+                                  </motion.strong>{" "}
+                                  · Owner: {live?.owner || seed.owner}
+                                </small>
+                              </div>
+                            </td>
+                            <td>
+                              <ul className="ia-map-req-list">
+                                {seed.iso42001Clauses.map((clause) => (
+                                  <li key={clause}>
+                                    <button
+                                      type="button"
+                                      className="ia-map-req-btn iso"
+                                      title="Filter by this ISO/IEC 42001 clause"
+                                      onClick={() => setIsAuditSearch(clause.split(" (")[0])}
+                                    >
+                                      {clause}
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </td>
+                            <td>
+                              <ul className="ia-map-req-list">
+                                {seed.nbeRequirements.map((req) => (
+                                  <li key={req}>
+                                    <button
+                                      type="button"
+                                      className="ia-map-req-btn nbe"
+                                      title="Filter by this NBE requirement"
+                                      onClick={() => setIsAuditSearch(req)}
+                                    >
+                                      {req}
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </td>
+                            <td>
+                              <ul className="ia-map-req-list">
+                                {seed.iso27001Refs.map((ref) => (
+                                  <li key={ref} className="ia-map-iso27k-text">
+                                    {ref}
+                                  </li>
+                                ))}
+                              </ul>
+                            </td>
+                            <td>
+                              <div className="ia-obj-status-cell">
+                                <div className="ia-obj-ctl-list">
+                                  {seed.linkedControlRefs.map((ref) => {
+                                    const res =
+                                      aiControlStatusByRef.get(ref)?.result || "PENDING";
+                                    return (
+                                      <motion.div
+                                        key={`${ref}-${res}`}
+                                        initial={{ opacity: 0, scale: 0.9 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        whileHover={{ scale: 1.04 }}
+                                        transition={{ duration: 0.18, ease: REPORT_EASE }}
+                                        className="ia-obj-ctl-chip"
                                       >
-                                        {res}
-                                      </span>
-                                    </div>
-                                  );
-                                })}
+                                        <span className="ia-code">{ref}</span>
+                                        <span
+                                          className={`result-tag ${res
+                                            .toLowerCase()
+                                            .replace("/", "")}`}
+                                        >
+                                          {res}
+                                        </span>
+                                      </motion.div>
+                                    );
+                                  })}
+                                </div>
+                                <div className="ia-map-row-actions no-print">
+                                  <button
+                                    type="button"
+                                    className="mini-btn"
+                                    onClick={() => openControlMappingModal(seed.findingCode)}
+                                  >
+                                    <Link2 size={11} /> Map Clauses
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="mini-btn"
+                                    onClick={() => {
+                                      setIsAuditSearch(seed.findingCode);
+                                      setIsAuditFindingsViewMode("TABLE");
+                                      setIsAuditSectionTab("FINDINGS");
+                                    }}
+                                  >
+                                    View Finding
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="ia-link-btn"
+                                    onClick={() => {
+                                      setAiChecklistFilter("ALL");
+                                      setAiChecklistSearch(seed.findingCode);
+                                      setIsAuditSectionTab("CHECKLIST");
+                                    }}
+                                  >
+                                    Verify Controls
+                                  </button>
+                                </div>
                               </div>
-                              <div className="ia-map-row-actions no-print">
-                                <button
-                                  type="button"
-                                  className="mini-btn"
-                                  onClick={() => openControlMappingModal(seed.findingCode)}
-                                >
-                                  <Link2 size={11} /> Map Clauses
-                                </button>
-                                <button
-                                  type="button"
-                                  className="mini-btn"
-                                  onClick={() => {
-                                    setIsAuditSearch(seed.findingCode);
-                                    setIsAuditFindingsViewMode("TABLE");
-                                    setIsAuditSectionTab("FINDINGS");
-                                  }}
-                                >
-                                  View Finding
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ia-link-btn"
-                                  onClick={() => {
-                                    setAiChecklistFilter("ALL");
-                                    setAiChecklistSearch(seed.findingCode);
-                                    setIsAuditSectionTab("CHECKLIST");
-                                  }}
-                                >
-                                  Verify Controls
-                                </button>
-                              </div>
-                            </div>
+                            </td>
+                          </motion.tr>
+                        );
+                      })}
+                      {aiAuditLiveFindings.length === 0 && (
+                        <motion.tr
+                          key="empty-mapping-tab"
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <td
+                            colSpan={6}
+                            className="muted"
+                            style={{ textAlign: "center", padding: 24 }}
+                          >
+                            No compliance mapping entries match the active filters.
                           </td>
-                        </tr>
-                      );
-                    })}
-                    {aiAuditLiveFindings.length === 0 && (
-                      <tr>
-                        <td colSpan={6} className="muted" style={{ textAlign: "center", padding: 24 }}>
-                          No compliance mapping entries match the active filters.
-                        </td>
-                      </tr>
-                    )}
+                        </motion.tr>
+                      )}
+                    </AnimatePresence>
                   </tbody>
                 </table>
               </div>
@@ -5593,6 +5910,40 @@ export default function InternalAuditWorkspace({
               {renderAiComplianceChecklist()}
             </motion.div>
           )}
+          {isAuditSectionTab === "GOVERNANCE_DASHBOARD" && (
+            <motion.div key="tab-governance-dashboard" {...REPORT_SECTION_MOTION}>
+              <AiGovernanceFrameworkDashboard
+                governanceData={aiGovernanceData}
+                onPersistPatch={persistAiGovernancePatch}
+                controlStatusByRef={aiControlStatusByRef}
+                canEdit={canEdit}
+                onOpenAcceptableUse={() => setIsAuditSectionTab("ACCEPTABLE_USE_POLICY")}
+                onOpenClauseMapping={() => setIsAuditSectionTab("MAPPING")}
+                onJumpToFinding={(code) => {
+                  setIsAuditSearch(code);
+                  setIsAuditFindingsViewMode("TABLE");
+                  setIsAuditSectionTab("FINDINGS");
+                }}
+                onNotify={onNotify}
+              />
+            </motion.div>
+          )}
+          {isAuditSectionTab === "ACCEPTABLE_USE_POLICY" && (
+            <motion.div key="tab-acceptable-use-policy" {...REPORT_SECTION_MOTION}>
+              <AiAcceptableUsePolicyView
+                governanceData={aiGovernanceData}
+                onPersistPatch={persistAiGovernancePatch}
+                canEdit={canEdit}
+                onOpenGovernanceDashboard={() => setIsAuditSectionTab("GOVERNANCE_DASHBOARD")}
+                onJumpToFinding={(code) => {
+                  setIsAuditSearch(code);
+                  setIsAuditFindingsViewMode("TABLE");
+                  setIsAuditSectionTab("FINDINGS");
+                }}
+                onNotify={onNotify}
+              />
+            </motion.div>
+          )}
           {isAuditSectionTab === "GOVERNANCE_FRAMEWORK" && (
             <motion.div key="tab-governance-framework" {...REPORT_SECTION_MOTION}>
               <AiGovernanceGrcWorkspace
@@ -5670,6 +6021,8 @@ export default function InternalAuditWorkspace({
 
       {view === "AI Governance Framework" && (
         <AiGovernanceFrameworkDashboard
+          governanceData={aiGovernanceData}
+          onPersistPatch={persistAiGovernancePatch}
           controlStatusByRef={aiControlStatusByRef}
           canEdit={canEdit}
           onOpenAcceptableUse={() => onNavigate("AI Acceptable-Use Policy")}
@@ -5689,6 +6042,8 @@ export default function InternalAuditWorkspace({
 
       {view === "AI Acceptable-Use Policy" && (
         <AiAcceptableUsePolicyView
+          governanceData={aiGovernanceData}
+          onPersistPatch={persistAiGovernancePatch}
           canEdit={canEdit}
           onOpenGovernanceDashboard={() => onNavigate("AI Governance Framework")}
           onJumpToFinding={(code) => {

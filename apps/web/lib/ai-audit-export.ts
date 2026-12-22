@@ -1260,3 +1260,712 @@ export function exportAiIntroObjectivesPdf(
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/* Dedicated ISO/IEC 42001 Clause Mapping Matrix & Coverage Metrics Exports   */
+/* -------------------------------------------------------------------------- */
+
+export interface Iso42001ClauseExportRow {
+  clauseId: string;
+  clauseTitle: string;
+  clauseGroup: "MANAGEMENT_CLAUSES" | "ANNEX_A_CONTROLS";
+  mappingCategory: "GOVERNANCE_POLICY" | "DATA_THIRD_PARTY" | "RISK_AWARENESS";
+  requirementSummary: string;
+  findingCodes: string[];
+  nbeAlignment: string[];
+  iso27001Alignment: string[];
+  linkedControlRefs: string[];
+  targetEvidence: string;
+}
+
+export interface Iso42001FindingExportMeta {
+  findingCode: string;
+  title: string;
+  severity: string;
+  status: string;
+  owner: string;
+  scopeAreaCode: string;
+  iso42001Clauses: string[];
+  nbeRequirements: string[];
+  iso27001Refs: string[];
+  linkedControlRefs: string[];
+}
+
+export interface Iso42001ComplianceCoverageContext {
+  assessmentCode: string;
+  title: string;
+  generatedAt: string;
+  filterSummary: string;
+  clauses: Iso42001ClauseExportRow[];
+  findings: Iso42001FindingExportMeta[];
+  controlStatusByRef: Map<string, { result: string; comment: string }>;
+}
+
+export interface Iso42001PerClauseCoverage {
+  clauseId: string;
+  openFindings: number;
+  closedFindings: number;
+  highestSeverity: string;
+  controlPass: number;
+  controlFail: number;
+  controlNa: number;
+  controlPending: number;
+  clauseCoveragePct: number;
+  clauseStatus: "REMEDIATED" | "OPEN_GAP" | "NO_FINDINGS";
+}
+
+export interface Iso42001CoverageMetricsSummary {
+  totalClauses: number;
+  managementClauses: number;
+  annexAClauses: number;
+  clausesWithOpenFindings: number;
+  clausesFullyRemediated: number;
+  clauseRemediationPct: number;
+  uniqueControlsCount: number;
+  controlPass: number;
+  controlFail: number;
+  controlNa: number;
+  controlPending: number;
+  controlCompliancePct: number;
+  nbeAlignmentCount: number;
+  iso27001AlignmentCount: number;
+  totalFindingsMapped: number;
+  openFindingsMapped: number;
+  closedFindingsMapped: number;
+  categoryBreakdown: Array<{
+    key: "GOVERNANCE_POLICY" | "DATA_THIRD_PARTY" | "RISK_AWARENESS";
+    label: string;
+    clausesCount: number;
+    findingsCount: number;
+    openFindingsCount: number;
+    controlPass: number;
+    controlFail: number;
+    controlCompliancePct: number;
+  }>;
+  perClauseById: Map<string, Iso42001PerClauseCoverage>;
+}
+
+function severityRank(sev: string): number {
+  const s = sev.toUpperCase();
+  if (s === "CRITICAL") return 4;
+  if (s === "HIGH") return 3;
+  if (s === "MEDIUM") return 2;
+  return 1;
+}
+
+export function computeIso42001CoverageMetrics(
+  ctx: Iso42001ComplianceCoverageContext
+): Iso42001CoverageMetricsSummary {
+  const findingByCode = new Map(ctx.findings.map((f) => [f.findingCode, f]));
+  const perClauseById = new Map<string, Iso42001PerClauseCoverage>();
+
+  const uniqueControls = new Set<string>();
+  const uniqueNbe = new Set<string>();
+  const uniqueIso27k = new Set<string>();
+  const uniqueFindings = new Set<string>();
+
+  let managementClauses = 0;
+  let annexAClauses = 0;
+  let clausesWithOpenFindings = 0;
+  let clausesFullyRemediated = 0;
+
+  for (const row of ctx.clauses) {
+    if (row.clauseGroup === "MANAGEMENT_CLAUSES") managementClauses += 1;
+    else annexAClauses += 1;
+
+    row.nbeAlignment.forEach((n) => uniqueNbe.add(n));
+    row.iso27001Alignment.forEach((i) => uniqueIso27k.add(i));
+
+    let openFindings = 0;
+    let closedFindings = 0;
+    let highestRank = 0;
+    let highestSeverity = "MEDIUM";
+
+    for (const code of row.findingCodes) {
+      uniqueFindings.add(code);
+      const f = findingByCode.get(code);
+      const st = (f?.status || "OPEN").toUpperCase();
+      const sev = (f?.severity || "HIGH").toUpperCase();
+      if (severityRank(sev) > highestRank) {
+        highestRank = severityRank(sev);
+        highestSeverity = sev;
+      }
+      if (st === "CLOSED" || st === "VERIFIED") {
+        closedFindings += 1;
+      } else {
+        openFindings += 1;
+      }
+    }
+
+    if (openFindings > 0) clausesWithOpenFindings += 1;
+    else clausesFullyRemediated += 1;
+
+    let controlPass = 0;
+    let controlFail = 0;
+    let controlNa = 0;
+    let controlPending = 0;
+
+    for (const ref of row.linkedControlRefs) {
+      uniqueControls.add(ref);
+      const res = (ctx.controlStatusByRef.get(ref)?.result || "PENDING").toUpperCase();
+      if (res === "PASS") controlPass += 1;
+      else if (res === "FAIL") controlFail += 1;
+      else if (res === "N/A") controlNa += 1;
+      else controlPending += 1;
+    }
+
+    const applicable = controlPass + controlFail;
+    const clauseCoveragePct = applicable > 0 ? Math.round((controlPass / applicable) * 100) : 0;
+    const clauseStatus: Iso42001PerClauseCoverage["clauseStatus"] =
+      row.findingCodes.length === 0
+        ? "NO_FINDINGS"
+        : openFindings > 0
+          ? "OPEN_GAP"
+          : "REMEDIATED";
+
+    perClauseById.set(row.clauseId, {
+      clauseId: row.clauseId,
+      openFindings,
+      closedFindings,
+      highestSeverity,
+      controlPass,
+      controlFail,
+      controlNa,
+      controlPending,
+      clauseCoveragePct,
+      clauseStatus,
+    });
+  }
+
+  let controlPass = 0;
+  let controlFail = 0;
+  let controlNa = 0;
+  let controlPending = 0;
+  for (const ref of uniqueControls) {
+    const res = (ctx.controlStatusByRef.get(ref)?.result || "PENDING").toUpperCase();
+    if (res === "PASS") controlPass += 1;
+    else if (res === "FAIL") controlFail += 1;
+    else if (res === "N/A") controlNa += 1;
+    else controlPending += 1;
+  }
+
+  const totalApplicable = controlPass + controlFail;
+  const controlCompliancePct =
+    totalApplicable > 0 ? Math.round((controlPass / totalApplicable) * 100) : 0;
+  const totalClauses = ctx.clauses.length;
+  const clauseRemediationPct =
+    totalClauses > 0 ? Math.round((clausesFullyRemediated / totalClauses) * 100) : 0;
+
+  let openFindingsMapped = 0;
+  let closedFindingsMapped = 0;
+  for (const code of uniqueFindings) {
+    const st = (findingByCode.get(code)?.status || "OPEN").toUpperCase();
+    if (st === "CLOSED" || st === "VERIFIED") closedFindingsMapped += 1;
+    else openFindingsMapped += 1;
+  }
+
+  const categories: Array<{
+    key: "GOVERNANCE_POLICY" | "DATA_THIRD_PARTY" | "RISK_AWARENESS";
+    label: string;
+  }> = [
+    { key: "GOVERNANCE_POLICY", label: "Governance & Policy" },
+    { key: "DATA_THIRD_PARTY", label: "Data Privacy & 3rd-Party AI" },
+    { key: "RISK_AWARENESS", label: "Awareness, Risk & Readiness" },
+  ];
+
+  const categoryBreakdown = categories.map((cat) => {
+    const catRows = ctx.clauses.filter((c) => c.mappingCategory === cat.key);
+    const catFindings = new Set<string>();
+    const catControls = new Set<string>();
+    for (const r of catRows) {
+      r.findingCodes.forEach((f) => catFindings.add(f));
+      r.linkedControlRefs.forEach((c) => catControls.add(c));
+    }
+    let catOpen = 0;
+    for (const fCode of catFindings) {
+      const st = (findingByCode.get(fCode)?.status || "OPEN").toUpperCase();
+      if (st !== "CLOSED" && st !== "VERIFIED") catOpen += 1;
+    }
+    let catPass = 0;
+    let catFail = 0;
+    for (const ref of catControls) {
+      const res = (ctx.controlStatusByRef.get(ref)?.result || "PENDING").toUpperCase();
+      if (res === "PASS") catPass += 1;
+      else if (res === "FAIL") catFail += 1;
+    }
+    const denom = catPass + catFail;
+    return {
+      key: cat.key,
+      label: cat.label,
+      clausesCount: catRows.length,
+      findingsCount: catFindings.size,
+      openFindingsCount: catOpen,
+      controlPass: catPass,
+      controlFail: catFail,
+      controlCompliancePct: denom > 0 ? Math.round((catPass / denom) * 100) : 0,
+    };
+  });
+
+  return {
+    totalClauses,
+    managementClauses,
+    annexAClauses,
+    clausesWithOpenFindings,
+    clausesFullyRemediated,
+    clauseRemediationPct,
+    uniqueControlsCount: uniqueControls.size,
+    controlPass,
+    controlFail,
+    controlNa,
+    controlPending,
+    controlCompliancePct,
+    nbeAlignmentCount: uniqueNbe.size,
+    iso27001AlignmentCount: uniqueIso27k.size,
+    totalFindingsMapped: uniqueFindings.size,
+    openFindingsMapped,
+    closedFindingsMapped,
+    categoryBreakdown,
+    perClauseById,
+  };
+}
+
+export function exportIso42001ClauseMappingCsv(
+  ctx: Iso42001ComplianceCoverageContext,
+  dateStamp: string
+) {
+  const metrics = computeIso42001CoverageMetrics(ctx);
+  const findingByCode = new Map(ctx.findings.map((f) => [f.findingCode, f]));
+  const escapeCsv = (val: string | number) => `"${String(val).replaceAll('"', '""')}"`;
+
+  const lines: string[] = [
+    ["ISO/IEC 42001:2023 Clause Mapping & Compliance Coverage Metrics", ctx.assessmentCode]
+      .map(escapeCsv)
+      .join(","),
+    ["Generated At", ctx.generatedAt, "Scope Filter", ctx.filterSummary].map(escapeCsv).join(","),
+    "",
+    ["Compliance Coverage Metric", "Value", "Detail"].map(escapeCsv).join(","),
+    [
+      "ISO/IEC 42001 Mapped Clauses",
+      metrics.totalClauses,
+      `${metrics.managementClauses} Management Clauses (4.1-8.3) | ${metrics.annexAClauses} Annex A Controls`,
+    ]
+      .map(escapeCsv)
+      .join(","),
+    [
+      "Clause Remediation Rate",
+      `${metrics.clauseRemediationPct}%`,
+      `${metrics.clausesFullyRemediated} Remediated | ${metrics.clausesWithOpenFindings} Open Gaps`,
+    ]
+      .map(escapeCsv)
+      .join(","),
+    [
+      "Control Verification Compliance Rate",
+      `${metrics.controlCompliancePct}%`,
+      `${metrics.controlPass} Pass | ${metrics.controlFail} Fail | ${metrics.controlNa} N/A | ${metrics.controlPending} Pending (${metrics.uniqueControlsCount} Unique Controls)`,
+    ]
+      .map(escapeCsv)
+      .join(","),
+    [
+      "Cross-Framework Alignments",
+      `${metrics.nbeAlignmentCount} NBE / ${metrics.iso27001AlignmentCount} ISO 27001`,
+      `${metrics.openFindingsMapped} Open Findings | ${metrics.closedFindingsMapped} Closed Findings`,
+    ]
+      .map(escapeCsv)
+      .join(","),
+    "",
+    [
+      "ISO/IEC 42001 Clause",
+      "Clause Group",
+      "Clause Title",
+      "Domain Category",
+      "Requirement Summary",
+      "Mapped AI Audit Findings",
+      "Finding Severities & Statuses",
+      "Clause Compliance Status",
+      "Control Compliance %",
+      "Linked Controls & Results",
+      "NBE Directives",
+      "ISO 27001/27002 Alignment",
+      "Target Assurance Evidence",
+    ]
+      .map(escapeCsv)
+      .join(","),
+    ...ctx.clauses.map((r) => {
+      const perClause = metrics.perClauseById.get(r.clauseId);
+      const sevStatus = r.findingCodes
+        .map((code) => {
+          const f = findingByCode.get(code);
+          return `${code}:${(f?.severity || "HIGH").toUpperCase()}/${f?.status || "OPEN"}`;
+        })
+        .join("; ");
+      const ctlStatus = r.linkedControlRefs
+        .map((ref) => `${ref}:${ctx.controlStatusByRef.get(ref)?.result || "PENDING"}`)
+        .join("; ");
+      return [
+        r.clauseId,
+        r.clauseGroup === "MANAGEMENT_CLAUSES" ? "Management System Clause" : "Annex A Control",
+        r.clauseTitle,
+        r.mappingCategory,
+        r.requirementSummary,
+        r.findingCodes.join("; "),
+        sevStatus,
+        perClause?.clauseStatus || "OPEN_GAP",
+        `${perClause?.clauseCoveragePct ?? 0}%`,
+        ctlStatus,
+        r.nbeAlignment.join("; "),
+        r.iso27001Alignment.join("; "),
+        r.targetEvidence,
+      ]
+        .map(escapeCsv)
+        .join(",");
+    }),
+  ];
+
+  triggerDownload(
+    new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" }),
+    `iso-42001-clause-mapping-coverage-${dateStamp}.csv`
+  );
+}
+
+export function exportIso42001ClauseMappingExcel(
+  ctx: Iso42001ComplianceCoverageContext,
+  dateStamp: string
+) {
+  const metrics = computeIso42001CoverageMetrics(ctx);
+
+  const summaryRows: XlsxCellInput[][] = [
+    [{ value: `${ctx.assessmentCode} — ISO/IEC 42001:2023 Clause Mapping & Compliance Coverage`, style: 2 }],
+    [`Generated: ${ctx.generatedAt} | Filter Scope: ${ctx.filterSummary}`],
+    [],
+    [
+      { value: "Coverage Metric", style: 1 },
+      { value: "Value", style: 1 },
+      { value: "Breakdown & Notes", style: 1 },
+    ],
+    [
+      "ISO/IEC 42001 Mapped Clauses",
+      metrics.totalClauses,
+      `${metrics.managementClauses} Management System Clauses (4.1-8.3) | ${metrics.annexAClauses} Annex A Controls`,
+    ],
+    [
+      "Clause Remediation Closure %",
+      `${metrics.clauseRemediationPct}%`,
+      `${metrics.clausesFullyRemediated} Fully Remediated | ${metrics.clausesWithOpenFindings} With Open Findings`,
+    ],
+    [
+      "Applicable Control Compliance Rate",
+      `${metrics.controlCompliancePct}%`,
+      `${metrics.controlPass} Pass | ${metrics.controlFail} Fail | ${metrics.controlNa} N/A | ${metrics.controlPending} Pending (${metrics.uniqueControlsCount} Unique Controls)`,
+    ],
+    [
+      "Mapped AI IS Audit Findings",
+      metrics.totalFindingsMapped,
+      `${metrics.openFindingsMapped} Open / Remediation Active | ${metrics.closedFindingsMapped} Closed / Verified`,
+    ],
+    [
+      "Cross-Framework Regulatory Alignments",
+      metrics.nbeAlignmentCount + metrics.iso27001AlignmentCount,
+      `${metrics.nbeAlignmentCount} NBE Directives | ${metrics.iso27001AlignmentCount} ISO/IEC 27001/27002 Controls`,
+    ],
+    [],
+    [{ value: "Compliance Coverage by Governance Domain", style: 2 }],
+    [
+      { value: "Domain Category", style: 1 },
+      { value: "ISO Clauses", style: 1 },
+      { value: "Mapped Findings", style: 1 },
+      { value: "Open Findings", style: 1 },
+      { value: "Controls Pass", style: 1 },
+      { value: "Controls Fail", style: 1 },
+      { value: "Control Compliance %", style: 1 },
+    ],
+    ...metrics.categoryBreakdown.map((cat) => [
+      cat.label,
+      cat.clausesCount,
+      cat.findingsCount,
+      cat.openFindingsCount,
+      cat.controlPass,
+      cat.controlFail,
+      {
+        value: `${cat.controlCompliancePct}%`,
+        style: cat.controlCompliancePct >= 80 ? 6 : cat.controlCompliancePct >= 40 ? 4 : 3,
+      },
+    ]),
+  ];
+
+  const matrixRows: XlsxCellInput[][] = [
+    [{ value: "ISO/IEC 42001:2023 Clause-to-Finding & Control Compliance Matrix", style: 2 }],
+    [],
+    [
+      { value: "Clause ID", style: 1 },
+      { value: "Clause Group", style: 1 },
+      { value: "Clause Title", style: 1 },
+      { value: "Domain Category", style: 1 },
+      { value: "Requirement Summary", style: 1 },
+      { value: "Mapped Findings", style: 1 },
+      { value: "Open / Closed Findings", style: 1 },
+      { value: "Clause Status", style: 1 },
+      { value: "Linked Controls & Verification", style: 1 },
+      { value: "Control Compliance %", style: 1 },
+      { value: "NBE Directives Alignment", style: 1 },
+      { value: "ISO 27001 / 27002 Alignment", style: 1 },
+      { value: "Expected Assurance Evidence", style: 1 },
+    ],
+    ...ctx.clauses.map((r) => {
+      const pc = metrics.perClauseById.get(r.clauseId);
+      const ctlSummary = r.linkedControlRefs
+        .map((ref) => `${ref} (${ctx.controlStatusByRef.get(ref)?.result || "PENDING"})`)
+        .join("; ");
+      const statusText =
+        pc?.clauseStatus === "REMEDIATED"
+          ? "REMEDIATED"
+          : pc?.clauseStatus === "NO_FINDINGS"
+            ? "COVERED"
+            : "OPEN GAP";
+      return [
+        r.clauseId,
+        r.clauseGroup === "MANAGEMENT_CLAUSES" ? "Management Clause" : "Annex A Control",
+        r.clauseTitle,
+        r.mappingCategory,
+        r.requirementSummary,
+        r.findingCodes.join("; "),
+        `${pc?.openFindings ?? 0} Open / ${pc?.closedFindings ?? 0} Closed`,
+        {
+          value: statusText,
+          style: statusText === "REMEDIATED" || statusText === "COVERED" ? 6 : 3,
+        },
+        ctlSummary,
+        {
+          value: `${pc?.clauseCoveragePct ?? 0}%`,
+          style: (pc?.clauseCoveragePct ?? 0) >= 80 ? 6 : (pc?.clauseCoveragePct ?? 0) >= 40 ? 4 : 3,
+        },
+        r.nbeAlignment.join("; "),
+        r.iso27001Alignment.join("; "),
+        r.targetEvidence,
+      ];
+    }),
+  ];
+
+  const crosswalkRows: XlsxCellInput[][] = [
+    [{ value: "AI IS Audit Findings Crosswalk (ISO/IEC 42001, NBE & ISO 27001)", style: 2 }],
+    [],
+    [
+      { value: "Finding Code", style: 1 },
+      { value: "Scope", style: 1 },
+      { value: "Finding Title", style: 1 },
+      { value: "Severity", style: 1 },
+      { value: "Status", style: 1 },
+      { value: "ISO/IEC 42001 Clauses", style: 1 },
+      { value: "NBE Requirements", style: 1 },
+      { value: "ISO 27001 / 27002", style: 1 },
+      { value: "Linked Controls", style: 1 },
+      { value: "Owner", style: 1 },
+    ],
+    ...ctx.findings.map((f) => [
+      f.findingCode,
+      f.scopeAreaCode,
+      f.title,
+      { value: f.severity, style: severityXlsxStyle(f.severity) },
+      { value: f.status, style: statusXlsxStyle(f.status) },
+      f.iso42001Clauses.join("; "),
+      f.nbeRequirements.join("; "),
+      f.iso27001Refs.join("; "),
+      f.linkedControlRefs
+        .map((ref) => `${ref} (${ctx.controlStatusByRef.get(ref)?.result || "PENDING"})`)
+        .join("; "),
+      f.owner,
+    ]),
+  ];
+
+  const xlsx = buildXlsxWorkbook([
+    { name: "Coverage Metrics", rows: summaryRows },
+    { name: "ISO 42001 Clause Matrix", rows: matrixRows },
+    { name: "Findings Crosswalk", rows: crosswalkRows },
+  ]);
+
+  triggerDownload(
+    new Blob([xlsx.buffer as ArrayBuffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    `iso-42001-clause-mapping-coverage-${dateStamp}.xlsx`
+  );
+}
+
+export function exportIso42001ClauseMappingPdf(
+  ctx: Iso42001ComplianceCoverageContext,
+  dateStamp: string
+) {
+  const metrics = computeIso42001CoverageMetrics(ctx);
+  const M = PDF_M;
+  const H = PDF_H;
+  const CW = PDF_CW;
+  const pages: string[] = [];
+
+  // Page 1: Coverage Metrics Executive Sheet
+  const p1: string[] = [];
+  p1.push(`0.09 0.18 0.29 rg ${M} ${H - 104} ${CW} 72 re f`);
+  p1.push(`0.06 0.46 0.43 rg ${M} ${H - 108} ${CW} 4 re f`);
+  pdfDrawText(
+    p1,
+    `ISO/IEC 42001:2023 COMPLIANCE MAPPING & COVERAGE METRICS`,
+    M + 14,
+    H - 52,
+    8.5,
+    true,
+    "0.60 0.88 0.84"
+  );
+  pdfDrawText(
+    p1,
+    truncateText(`${ctx.assessmentCode} — ${ctx.title}`, 76),
+    M + 14,
+    H - 72,
+    14.5,
+    true,
+    "1 1 1"
+  );
+  pdfDrawText(
+    p1,
+    truncateText(`Generated: ${ctx.generatedAt} | Filter Scope: ${ctx.filterSummary}`, 110),
+    M + 14,
+    H - 90,
+    8.2,
+    false,
+    "0.83 0.88 0.94"
+  );
+
+  // 4 Coverage KPI Cards
+  const kpiGap = 10;
+  const kpiW = (CW - kpiGap * 3) / 4;
+  const kpiY = H - 178;
+  const kpiCards = [
+    {
+      label: "MAPPED ISO 42001 CLAUSES",
+      val: `${metrics.totalClauses} Clauses`,
+      sub: `${metrics.managementClauses} Clauses 4-8 | ${metrics.annexAClauses} Annex A`,
+    },
+    {
+      label: "CONTROL COMPLIANCE RATE",
+      val: `${metrics.controlCompliancePct}%`,
+      sub: `${metrics.controlPass} Pass | ${metrics.controlFail} Fail | ${metrics.controlPending} Pending`,
+    },
+    {
+      label: "CLAUSE REMEDIATION RATE",
+      val: `${metrics.clauseRemediationPct}%`,
+      sub: `${metrics.clausesFullyRemediated} Closed | ${metrics.clausesWithOpenFindings} Open Gaps`,
+    },
+    {
+      label: "CROSS-FRAMEWORK LINKS",
+      val: `${metrics.nbeAlignmentCount} NBE / ${metrics.iso27001AlignmentCount} ISO 27k`,
+      sub: `${metrics.totalFindingsMapped} Mapped Audit Findings`,
+    },
+  ];
+  kpiCards.forEach((c, idx) => {
+    const x = M + idx * (kpiW + kpiGap);
+    p1.push(`0.97 0.98 1.00 rg 0.85 0.89 0.94 RG 0.8 w ${x.toFixed(1)} ${kpiY} ${kpiW.toFixed(1)} 58 re B`);
+    pdfDrawText(p1, c.label, x + 10, kpiY + 42, 7.2, true, "0.39 0.46 0.55");
+    pdfDrawText(p1, c.val, x + 10, kpiY + 23, 12.2, true, "0.09 0.18 0.29");
+    pdfDrawText(p1, truncateText(c.sub, 38), x + 10, kpiY + 8, 7.0, false, "0.42 0.49 0.58");
+  });
+
+  // Domain Category Coverage Table
+  let y = kpiY - 24;
+  pdfDrawText(
+    p1,
+    "Compliance Coverage Breakdown by Governance Domain",
+    M,
+    y,
+    11,
+    true,
+    "0.09 0.18 0.29"
+  );
+  y -= 10;
+  const catHeaderY = y - 22;
+  p1.push(`0.09 0.18 0.29 rg ${M} ${catHeaderY} ${CW} 22 re f`);
+  const catCols = [
+    { label: "DOMAIN CATEGORY", x: M + 8 },
+    { label: "ISO CLAUSES", x: M + 240 },
+    { label: "MAPPED FINDINGS", x: M + 340 },
+    { label: "OPEN FINDINGS", x: M + 455 },
+    { label: "CONTROLS PASS / FAIL", x: M + 565 },
+    { label: "COMPLIANCE %", x: M + 700 },
+  ];
+  catCols.forEach((c) => pdfDrawText(p1, c.label, c.x, catHeaderY + 7.5, 7.8, true, "1 1 1"));
+  y = catHeaderY;
+  metrics.categoryBreakdown.forEach((cat, idx) => {
+    const rowH = 26;
+    const ry = y - rowH;
+    const bg = idx % 2 === 0 ? "1 1 1" : "0.97 0.98 0.99";
+    p1.push(`${bg} rg 0.87 0.90 0.94 RG 0.6 w ${M} ${ry} ${CW} ${rowH} re B`);
+    pdfDrawText(p1, cat.label, M + 8, ry + 9, 8.3, true, "0.09 0.18 0.29");
+    pdfDrawText(p1, String(cat.clausesCount), M + 240, ry + 9, 8.3, false, "0.21 0.28 0.37");
+    pdfDrawText(p1, String(cat.findingsCount), M + 340, ry + 9, 8.3, false, "0.21 0.28 0.37");
+    pdfDrawText(p1, String(cat.openFindingsCount), M + 455, ry + 9, 8.3, false, "0.21 0.28 0.37");
+    pdfDrawText(
+      p1,
+      `${cat.controlPass} Pass / ${cat.controlFail} Fail`,
+      M + 565,
+      ry + 9,
+      8.3,
+      false,
+      "0.21 0.28 0.37"
+    );
+    pdfDrawText(
+      p1,
+      `${cat.controlCompliancePct}%`,
+      M + 700,
+      ry + 9,
+      8.5,
+      true,
+      cat.controlCompliancePct >= 80 ? "0.08 0.45 0.31" : "0.70 0.14 0.22"
+    );
+    y = ry;
+  });
+
+  pages.push(p1.join("\n"));
+
+  // Page 2+: Full Clause Mapping Matrix
+  pdfRenderPaginatedTable(
+    pages,
+    "ISO/IEC 42001:2023 Clause Mapping Matrix & Control Verification Status",
+    `Mapped clauses (${metrics.totalClauses}), linked audit findings, NBE/ISO 27001 alignments, and compliance coverage`,
+    [
+      { label: "CLAUSE & TITLE", width: 122, maxChars: 24 },
+      { label: "REQUIREMENT SUMMARY", width: 184, maxChars: 38 },
+      { label: "MAPPED FINDINGS", width: 108, maxChars: 22 },
+      { label: "NBE & ISO 27001 ALIGNMENT", width: 168, maxChars: 34 },
+      { label: "CONTROLS & COVERAGE", width: 118, maxChars: 24 },
+      { label: "STATUS", width: 78, maxChars: 12 },
+    ],
+    ctx.clauses.map((r) => {
+      const pc = metrics.perClauseById.get(r.clauseId);
+      const badgeValue =
+        pc?.clauseStatus === "REMEDIATED"
+          ? "PASS"
+          : pc?.clauseStatus === "NO_FINDINGS"
+            ? "PASS"
+            : "FAIL";
+      const ctlLines = r.linkedControlRefs
+        .map((ref) => `${ref}:${ctx.controlStatusByRef.get(ref)?.result || "PENDING"}`)
+        .join(", ");
+      return {
+        cells: [
+          `${r.clauseId} - ${r.clauseTitle}`,
+          r.requirementSummary,
+          r.findingCodes.join(", "),
+          [...r.nbeAlignment, ...r.iso27001Alignment].join(" | "),
+          `${pc?.clauseCoveragePct ?? 0}% (${ctlLines})`,
+          badgeValue === "PASS" ? "REMEDIATED" : "OPEN GAP",
+        ],
+        badgeCol: 5,
+        badgeValue,
+      };
+    }),
+    "No ISO/IEC 42001 clauses match the current filter."
+  );
+
+  pdfFinalizeAndDownload(
+    pages,
+    `Enterprise GRC 360 - ${ctx.assessmentCode} ISO/IEC 42001 Clause Mapping & Coverage Report`,
+    `iso-42001-clause-mapping-coverage-${dateStamp}.pdf`
+  );
+}
+
+

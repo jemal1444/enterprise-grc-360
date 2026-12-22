@@ -1441,12 +1441,18 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
 .ia-gov-status-text{font-size:9px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#0f766e}
 .ia-raci-table{min-width:980px}
 .ia-raci-cell{text-align:center;font-weight:800;font-size:10px;color:#182e4b;white-space:nowrap}
+.ia-raci-select,.ia-raci-letter{display:inline-flex;align-items:center;justify-content:center;min-width:38px;padding:3px 6px;border-radius:6px;font-size:10px;font-weight:800;border:1px solid #cbd5e1;background:#fff;color:#182e4b;text-align:center;cursor:pointer}
+.ia-raci-select.role-a,.ia-raci-letter.role-a{background:#eef3fa;border-color:#9bb6d6;color:#182e4b}
+.ia-raci-select.role-r,.ia-raci-letter.role-r{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
+.ia-raci-select.role-c,.ia-raci-letter.role-c{background:#fffbeb;border-color:#fde68a;color:#92400e}
+.ia-raci-select.role-i,.ia-raci-letter.role-i{background:#f8fafc;border-color:#e2e8f0;color:#475569}
 .ia-aup-rules-table{min-width:1040px}
 .ia-aup-rules-table td{vertical-align:top;padding-top:11px;padding-bottom:11px}
-.ia-aup-stance-tag{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:5px;font-size:8.5px;font-weight:800;letter-spacing:.35px;border:1px solid transparent;white-space:nowrap}
-.ia-aup-stance-tag.permitted{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
-.ia-aup-stance-tag.restricted{background:#fffbeb;border-color:#fde68a;color:#92400e}
-.ia-aup-stance-tag.prohibited{background:#fff1f2;border-color:#fecdd3;color:#9f1239}
+.ia-aup-stance-tag,.ia-aup-stance-select{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;border-radius:5px;font-size:8.5px;font-weight:800;letter-spacing:.35px;border:1px solid transparent;white-space:nowrap}
+.ia-aup-stance-tag.permitted,.ia-aup-stance-select.permitted{background:#ecfdf5;border-color:#a7f3d0;color:#065f46}
+.ia-aup-stance-tag.restricted,.ia-aup-stance-select.restricted{background:#fffbeb;border-color:#fde68a;color:#92400e}
+.ia-aup-stance-tag.prohibited,.ia-aup-stance-select.prohibited{background:#fff1f2;border-color:#fecdd3;color:#9f1239}
+.ia-aup-stance-select{cursor:pointer}
 .ia-aup-rule-main{display:flex;flex-direction:column;gap:4px;min-width:210px}
 .ia-aup-rule-main b{font-size:10.5px;color:#182e4b;line-height:1.4}
 .ia-aup-rule-main p{margin:0;font-size:9.5px;color:#334155;line-height:1.48}

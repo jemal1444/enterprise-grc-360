@@ -14,6 +14,7 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   Users,
 } from "lucide-react";
 import { motion } from "motion/react";
@@ -36,13 +37,40 @@ import {
   type AupTier,
   type EthicalAiPrinciple,
   type PolicyRuleStatus,
+  type RaciLetter,
 } from "@/lib/ai-aup-governance-seed";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
+export interface AiGovernanceSyncPayload {
+  rules: AiAupRule[];
+  platforms: AiPlatformClassification[];
+  attestations: AupAttestationUnit[];
+  oversightBodies: AiOversightBody[];
+  ethicalPrinciples: EthicalAiPrinciple[];
+  raciMatrix: AiRaciRow[];
+  approvalGates: AiAccountabilityGate[];
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export function buildDefaultAiGovernancePayload(): AiGovernanceSyncPayload {
+  return {
+    rules: AUP_RULES_SEED,
+    platforms: AI_PLATFORM_CLASSIFICATIONS_SEED,
+    attestations: AUP_ATTESTATION_UNITS_SEED,
+    oversightBodies: AI_OVERSIGHT_BODIES_SEED,
+    ethicalPrinciples: ETHICAL_AI_PRINCIPLES_SEED,
+    raciMatrix: AI_RACI_MATRIX_SEED,
+    approvalGates: AI_APPROVAL_GATES_SEED,
+  };
+}
+
 type GovernanceTab = "OVERSIGHT" | "ETHICS" | "RACI" | "GATES";
 
 interface AiGovernanceFrameworkDashboardProps {
+  governanceData: AiGovernanceSyncPayload;
+  onPersistPatch: (patch: Partial<AiGovernanceSyncPayload>, successMsg: string) => Promise<void> | void;
   controlStatusByRef: Map<string, { result: string; comment: string }>;
   canEdit: boolean;
   onOpenAcceptableUse: () => void;
@@ -52,6 +80,8 @@ interface AiGovernanceFrameworkDashboardProps {
 }
 
 export function AiGovernanceFrameworkDashboard({
+  governanceData,
+  onPersistPatch,
   controlStatusByRef,
   canEdit,
   onOpenAcceptableUse,
@@ -60,18 +90,58 @@ export function AiGovernanceFrameworkDashboard({
   onNotify,
 }: AiGovernanceFrameworkDashboardProps) {
   const [activeTab, setActiveTab] = useState<GovernanceTab>("OVERSIGHT");
-  const [oversightBodies, setOversightBodies] =
-    useState<AiOversightBody[]>(AI_OVERSIGHT_BODIES_SEED);
-  const [principles, setPrinciples] = useState<EthicalAiPrinciple[]>(ETHICAL_AI_PRINCIPLES_SEED);
-  const [raciRows, setRaciRows] = useState<AiRaciRow[]>(AI_RACI_MATRIX_SEED);
-  const [gates, setGates] = useState<AiAccountabilityGate[]>(AI_APPROVAL_GATES_SEED);
+  const [ethicsFilter, setEthicsFilter] = useState<"ALL" | EthicalAiPrinciple["maturityStatus"]>("ALL");
+  const [showAddBody, setShowAddBody] = useState(false);
+
+  // Add Oversight Body form fields
+  const [newBodyName, setNewBodyName] = useState("");
+  const [newBodyChair, setNewBodyChair] = useState("");
+  const [newBodyCadence, setNewBodyCadence] = useState("Monthly");
+  const [newBodyIsoClause, setNewBodyIsoClause] = useState("ISO/IEC 42001 Cl. 5.3");
+  const [newBodyNbe, setNewBodyNbe] = useState("NBE Corporate Governance Directive");
+  const [newBodyMandate, setNewBodyMandate] = useState("");
+  const [newBodyMilestone, setNewBodyMilestone] = useState("");
+
+  const oversightBodies = governanceData.oversightBodies;
+  const principles = governanceData.ethicalPrinciples;
+  const raciRows = governanceData.raciMatrix;
+  const gates = governanceData.approvalGates;
+
+  const filteredPrinciples = useMemo(() => {
+    if (ethicsFilter === "ALL") return principles;
+    return principles.filter((p) => p.maturityStatus === ethicsFilter);
+  }, [principles, ethicsFilter]);
 
   const metrics = useMemo(() => {
     const operationalBodies = oversightBodies.filter((b) => b.status === "OPERATIONAL").length;
     const enforcedPrinciples = principles.filter((p) => p.maturityStatus === "ENFORCED").length;
     const partialPrinciples = principles.filter((p) => p.maturityStatus === "PARTIAL").length;
     const assignedRaci = raciRows.filter((r) => r.assignmentStatus === "ASSIGNED").length;
-    const operationalGates = gates.filter((g) => g.gateStatus === "PILOT" || g.gateStatus === "DESIGNED").length;
+    const operationalGates = gates.filter(
+      (g) => g.gateStatus === "PILOT" || g.gateStatus === "DESIGNED"
+    ).length;
+
+    const totalPoints =
+      oversightBodies.length + principles.length + raciRows.length + gates.length;
+    const earnedPoints =
+      oversightBodies.reduce(
+        (s, b) => s + (b.status === "OPERATIONAL" ? 1 : b.status === "CHARTER_DRAFTED" ? 0.5 : 0),
+        0
+      ) +
+      principles.reduce(
+        (s, p) => s + (p.maturityStatus === "ENFORCED" ? 1 : p.maturityStatus === "PARTIAL" ? 0.5 : 0),
+        0
+      ) +
+      raciRows.reduce(
+        (s, r) => s + (r.assignmentStatus === "ASSIGNED" ? 1 : r.assignmentStatus === "PARTIAL" ? 0.5 : 0),
+        0
+      ) +
+      gates.reduce(
+        (s, g) => s + (g.gateStatus === "PILOT" ? 1 : g.gateStatus === "DESIGNED" ? 0.5 : 0),
+        0
+      );
+    const readinessPct = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 100) : 0;
+
     return {
       operationalBodies,
       totalBodies: oversightBodies.length,
@@ -82,8 +152,40 @@ export function AiGovernanceFrameworkDashboard({
       totalRaci: raciRows.length,
       operationalGates,
       totalGates: gates.length,
+      readinessPct,
     };
   }, [oversightBodies, principles, raciRows, gates]);
+
+  function handleAddOversightBody(e: React.FormEvent) {
+    e.preventDefault();
+    if (!canEdit) {
+      onNotify("View-only access: Cannot add AI oversight committees.");
+      return;
+    }
+    const nextNum = oversightBodies.length + 1;
+    const created: AiOversightBody = {
+      id: `ov-custom-${nextNum}`,
+      name: newBodyName.trim(),
+      mandate: newBodyMandate.trim(),
+      chair: newBodyChair.trim() || "Chief Information Officer",
+      cadence: newBodyCadence.trim() || "Monthly",
+      isoClause: newBodyIsoClause.trim() || "ISO/IEC 42001 Cl. 5.3",
+      nbeAlignment: newBodyNbe.trim() || "NBE Corporate Governance Directive",
+      status: "CHARTER_DRAFTED",
+      linkedFinding: "FND-2026-AI-01",
+      nextMilestone: newBodyMilestone.trim() || "Publish formal committee charter and quorum rules",
+    };
+    const nextBodies = [...oversightBodies, created];
+    void onPersistPatch(
+      { oversightBodies: nextBodies },
+      `Added oversight arrangement: ${created.name}`
+    );
+    setNewBodyName("");
+    setNewBodyChair("");
+    setNewBodyMandate("");
+    setNewBodyMilestone("");
+    setShowAddBody(false);
+  }
 
   function exportGovernanceCsv() {
     const escapeCsv = (val: string) => `"${val.replaceAll('"', '""')}"`;
@@ -123,7 +225,7 @@ export function AiGovernanceFrameworkDashboard({
           r.domain,
           r.isoClause,
           r.assignmentStatus,
-          "Cross-Functional RACI",
+          `Board:${r.roles.boardExco} CIO:${r.roles.cioItArch} IS:${r.roles.isSecurity} ERM:${r.roles.enterpriseRisk} DPO:${r.roles.complianceDpo} Shariah:${r.roles.shariahLegal} IA:${r.roles.internalAudit}`,
           r.linkedFinding,
         ]
           .map(escapeCsv)
@@ -157,11 +259,11 @@ export function AiGovernanceFrameworkDashboard({
     <div className="ia-is-dossier">
       <div className="ia-header-bar no-print">
         <div>
-          <div className="eyebrow">ISO/IEC 42001:2023 · INTERNAL AUDIT GOVERNANCE TRACKING</div>
+          <div className="eyebrow">ISO/IEC 42001:2023 · INTERNAL AUDIT GOVERNANCE DASHBOARD</div>
           <h2>AI Governance Framework Dashboard</h2>
           <p>
-            Track enterprise AI oversight bodies, ethical AI principles, cross-functional RACI roles &amp;
-            responsibilities, and pre-use accountability gates under ISO/IEC 42001 and NBE directives.
+            Track AI oversight arrangements, ethical AI principles, cross-functional RACI roles &amp;
+            responsibilities, and pre-use accountability structures under ISO/IEC 42001.
           </p>
         </div>
         <div className="ia-header-actions">
@@ -179,6 +281,11 @@ export function AiGovernanceFrameworkDashboard({
 
       <div className="ia-iso-kpi-strip">
         <div className="ia-iso-kpi-cell">
+          <span>ISO 42001 Governance Readiness</span>
+          <b className="tabular-nums">{metrics.readinessPct}%</b>
+          <small>Weighted across oversight, ethics, RACI &amp; gates</small>
+        </div>
+        <div className="ia-iso-kpi-cell">
           <span>Oversight Committees Operational</span>
           <b className="tabular-nums">
             {metrics.operationalBodies} / {metrics.totalBodies}
@@ -186,25 +293,19 @@ export function AiGovernanceFrameworkDashboard({
           <small>ISO/IEC 42001 Cl. 5.1, 5.2, 9.3</small>
         </div>
         <div className="ia-iso-kpi-cell">
-          <span>Ethical AI Principles (Enforced / Partial)</span>
+          <span>Ethical AI Principles</span>
           <b className="tabular-nums">
             {metrics.enforcedPrinciples} Enforced · {metrics.partialPrinciples} Partial
           </b>
           <small>ISO/IEC 42001 Annex A.5 &amp; IFB Shariah</small>
         </div>
         <div className="ia-iso-kpi-cell">
-          <span>RACI Accountability Domains Assigned</span>
+          <span>RACI &amp; Onboarding Gates</span>
           <b className="tabular-nums">
-            {metrics.assignedRaci} / {metrics.totalRaci}
+            {metrics.assignedRaci}/{metrics.totalRaci} RACI · {metrics.operationalGates}/
+            {metrics.totalGates} Gates
           </b>
-          <small>ISO/IEC 42001 Cl. 5.3 · Annex A.3.2</small>
-        </div>
-        <div className="ia-iso-kpi-cell">
-          <span>Onboarding Approval Gates Active/Designed</span>
-          <b className="tabular-nums">
-            {metrics.operationalGates} / {metrics.totalGates}
-          </b>
-          <small>ISO/IEC 42001 Cl. 8.1 · Annex A.9</small>
+          <small>ISO/IEC 42001 Cl. 5.3, 8.1 · Annex A.3.2, A.9</small>
         </div>
       </div>
 
@@ -265,7 +366,86 @@ export function AiGovernanceFrameworkDashboard({
                 under ISO/IEC 42001 Clauses 5.1–5.3 and NBE oversight directives
               </p>
             </div>
+            {canEdit && (
+              <button
+                type="button"
+                className="secondary no-print"
+                onClick={() => setShowAddBody((v) => !v)}
+              >
+                <Plus size={14} /> {showAddBody ? "Close Form" : "Add Oversight Body"}
+              </button>
+            )}
           </div>
+
+          {showAddBody && (
+            <form className="ia-form-card no-print" style={{ marginBottom: 14 }} onSubmit={handleAddOversightBody}>
+              <h4>Add AI Oversight Committee / Working Group</h4>
+              <div className="ia-form-grid">
+                <label>
+                  Committee / Body Name
+                  <input
+                    required
+                    value={newBodyName}
+                    onChange={(e) => setNewBodyName(e.target.value)}
+                    placeholder="e.g., AI Model Risk & Data Ethics Subcommittee"
+                  />
+                </label>
+                <label>
+                  Chair / Sponsor
+                  <input
+                    value={newBodyChair}
+                    onChange={(e) => setNewBodyChair(e.target.value)}
+                    placeholder="e.g., Chief Risk Officer"
+                  />
+                </label>
+                <label>
+                  Meeting Cadence
+                  <input
+                    value={newBodyCadence}
+                    onChange={(e) => setNewBodyCadence(e.target.value)}
+                    placeholder="e.g., Monthly"
+                  />
+                </label>
+                <label>
+                  ISO/IEC 42001 Clause
+                  <input
+                    value={newBodyIsoClause}
+                    onChange={(e) => setNewBodyIsoClause(e.target.value)}
+                  />
+                </label>
+                <label>
+                  NBE Regulatory Alignment
+                  <input
+                    value={newBodyNbe}
+                    onChange={(e) => setNewBodyNbe(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Next Governance Milestone
+                  <input
+                    value={newBodyMilestone}
+                    onChange={(e) => setNewBodyMilestone(e.target.value)}
+                    placeholder="e.g., Charter sign-off by Q1 2027"
+                  />
+                </label>
+                <label className="ia-span-2">
+                  Oversight Mandate &amp; Authority
+                  <textarea
+                    required
+                    rows={2}
+                    value={newBodyMandate}
+                    onChange={(e) => setNewBodyMandate(e.target.value)}
+                    placeholder="Describe decision rights, reporting line, and assurance scope..."
+                  />
+                </label>
+              </div>
+              <div className="ia-form-actions">
+                <button type="submit" className="primary ia-navy-btn">
+                  <CheckCircle2 size={14} /> Save Oversight Body
+                </button>
+              </div>
+            </form>
+          )}
 
           <div className="ia-aigf-grid">
             {oversightBodies.map((body) => (
@@ -303,10 +483,13 @@ export function AiGovernanceFrameworkDashboard({
                     value={body.status}
                     onChange={(e) => {
                       const next = e.target.value as AiOversightBody["status"];
-                      setOversightBodies((prev) =>
-                        prev.map((item) => (item.id === body.id ? { ...item, status: next } : item))
+                      const nextBodies = oversightBodies.map((item) =>
+                        item.id === body.id ? { ...item, status: next } : item
                       );
-                      onNotify(`Updated oversight status for ${body.name}`);
+                      void onPersistPatch(
+                        { oversightBodies: nextBodies },
+                        `Updated oversight status for ${body.name}`
+                      );
                     }}
                   >
                     <option value="OPERATIONAL">OPERATIONAL</option>
@@ -336,10 +519,22 @@ export function AiGovernanceFrameworkDashboard({
                 to verifiable checklist controls
               </p>
             </div>
+            <div className="segmented-control no-print" role="group" aria-label="Filter ethical principles">
+              {(["ALL", "ENFORCED", "PARTIAL", "GAP"] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  className={ethicsFilter === status ? "seg-btn active" : "seg-btn"}
+                  onClick={() => setEthicsFilter(status)}
+                >
+                  {status === "ALL" ? `All (${principles.length})` : status}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="ia-aigf-grid">
-            {principles.map((pr) => (
+            {filteredPrinciples.map((pr) => (
               <div className="ia-aigf-card" key={pr.id}>
                 <div className="ia-aigf-top">
                   <span className="ia-code">{pr.code}</span>
@@ -378,12 +573,13 @@ export function AiGovernanceFrameworkDashboard({
                     value={pr.maturityStatus}
                     onChange={(e) => {
                       const next = e.target.value as EthicalAiPrinciple["maturityStatus"];
-                      setPrinciples((prev) =>
-                        prev.map((item) =>
-                          item.id === pr.id ? { ...item, maturityStatus: next } : item
-                        )
+                      const nextPrinciples = principles.map((item) =>
+                        item.id === pr.id ? { ...item, maturityStatus: next } : item
                       );
-                      onNotify(`Updated ethical AI principle ${pr.code} to ${next}`);
+                      void onPersistPatch(
+                        { ethicalPrinciples: nextPrinciples },
+                        `Updated ethical AI principle ${pr.code} to ${next}`
+                      );
                     }}
                   >
                     <option value="ENFORCED">ENFORCED</option>
@@ -413,6 +609,15 @@ export function AiGovernanceFrameworkDashboard({
                 Bank’s Three Lines Model to remediate FND-2026-AI-02
               </p>
             </div>
+            <div className="ia-aigf-meta">
+              <span>R = Responsible</span>
+              <span aria-hidden="true">·</span>
+              <span>A = Accountable</span>
+              <span aria-hidden="true">·</span>
+              <span>C = Consulted</span>
+              <span aria-hidden="true">·</span>
+              <span>I = Informed</span>
+            </div>
           </div>
 
           <div className="ia-gen-table-wrap">
@@ -431,52 +636,92 @@ export function AiGovernanceFrameworkDashboard({
                 </tr>
               </thead>
               <tbody>
-                {raciRows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <b>{row.domain}</b>
-                      <div className="ia-aigf-meta" style={{ marginTop: 3 }}>
-                        <span>{row.isoClause}</span>
-                        <span aria-hidden="true">·</span>
-                        <button
-                          type="button"
-                          className="ia-link-btn no-print"
-                          onClick={() => onJumpToFinding(row.linkedFinding)}
-                        >
-                          {row.linkedFinding}
-                        </button>
-                      </div>
-                    </td>
-                    <td className="tabular-nums ia-raci-cell">{row.roles.boardExco}</td>
-                    <td className="tabular-nums ia-raci-cell">{row.roles.cioItArch}</td>
-                    <td className="tabular-nums ia-raci-cell">{row.roles.isSecurity}</td>
-                    <td className="tabular-nums ia-raci-cell">{row.roles.enterpriseRisk}</td>
-                    <td className="tabular-nums ia-raci-cell">{row.roles.complianceDpo}</td>
-                    <td className="tabular-nums ia-raci-cell">{row.roles.shariahLegal}</td>
-                    <td className="tabular-nums ia-raci-cell">{row.roles.internalAudit}</td>
-                    <td>
-                      <select
-                        className="ia-inline-select"
-                        disabled={!canEdit}
-                        aria-label={`RACI status for ${row.domain}`}
-                        value={row.assignmentStatus}
-                        onChange={(e) => {
-                          const next = e.target.value as AiRaciRow["assignmentStatus"];
-                          setRaciRows((prev) =>
-                            prev.map((item) =>
+                {raciRows.map((row) => {
+                  const roleCols: Array<{ key: keyof AiRaciRow["roles"]; label: string }> = [
+                    { key: "boardExco", label: "Board / ExCo" },
+                    { key: "cioItArch", label: "CIO / IT Arch" },
+                    { key: "isSecurity", label: "IS Security" },
+                    { key: "enterpriseRisk", label: "ERM" },
+                    { key: "complianceDpo", label: "Compliance / DPO" },
+                    { key: "shariahLegal", label: "Shariah / Legal" },
+                    { key: "internalAudit", label: "Internal Audit" },
+                  ];
+                  return (
+                    <tr key={row.id}>
+                      <td>
+                        <b>{row.domain}</b>
+                        <div className="ia-aigf-meta" style={{ marginTop: 3 }}>
+                          <span>{row.isoClause}</span>
+                          <span aria-hidden="true">·</span>
+                          <button
+                            type="button"
+                            className="ia-link-btn no-print"
+                            onClick={() => onJumpToFinding(row.linkedFinding)}
+                          >
+                            {row.linkedFinding}
+                          </button>
+                        </div>
+                      </td>
+                      {roleCols.map((col) => {
+                        const letter = row.roles[col.key];
+                        return (
+                          <td key={col.key} className="tabular-nums ia-raci-cell">
+                            {canEdit ? (
+                              <select
+                                className={`ia-raci-select role-${letter.toLowerCase()}`}
+                                aria-label={`${col.label} role for ${row.domain}`}
+                                value={letter}
+                                onChange={(e) => {
+                                  const nextLetter = e.target.value as RaciLetter;
+                                  const nextMatrix = raciRows.map((item) =>
+                                    item.id === row.id
+                                      ? { ...item, roles: { ...item.roles, [col.key]: nextLetter } }
+                                      : item
+                                  );
+                                  void onPersistPatch(
+                                    { raciMatrix: nextMatrix },
+                                    `Updated ${col.label} assignment (${nextLetter}) for ${row.domain}`
+                                  );
+                                }}
+                              >
+                                <option value="R">R</option>
+                                <option value="A">A</option>
+                                <option value="C">C</option>
+                                <option value="I">I</option>
+                              </select>
+                            ) : (
+                              <span className={`ia-raci-letter role-${letter.toLowerCase()}`}>
+                                {letter}
+                              </span>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td>
+                        <select
+                          className="ia-inline-select"
+                          disabled={!canEdit}
+                          aria-label={`RACI status for ${row.domain}`}
+                          value={row.assignmentStatus}
+                          onChange={(e) => {
+                            const next = e.target.value as AiRaciRow["assignmentStatus"];
+                            const nextMatrix = raciRows.map((item) =>
                               item.id === row.id ? { ...item, assignmentStatus: next } : item
-                            )
-                          );
-                          onNotify(`Updated role assignment status for ${row.domain}`);
-                        }}
-                      >
-                        <option value="ASSIGNED">ASSIGNED</option>
-                        <option value="PARTIAL">PARTIAL</option>
-                        <option value="UNASSIGNED">UNASSIGNED</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
+                            );
+                            void onPersistPatch(
+                              { raciMatrix: nextMatrix },
+                              `Updated role assignment status for ${row.domain}`
+                            );
+                          }}
+                        >
+                          <option value="ASSIGNED">ASSIGNED</option>
+                          <option value="PARTIAL">PARTIAL</option>
+                          <option value="UNASSIGNED">UNASSIGNED</option>
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -544,12 +789,13 @@ export function AiGovernanceFrameworkDashboard({
                     value={gate.gateStatus}
                     onChange={(e) => {
                       const next = e.target.value as AiAccountabilityGate["gateStatus"];
-                      setGates((prev) =>
-                        prev.map((item) =>
-                          item.gateCode === gate.gateCode ? { ...item, gateStatus: next } : item
-                        )
+                      const nextGates = gates.map((item) =>
+                        item.gateCode === gate.gateCode ? { ...item, gateStatus: next } : item
                       );
-                      onNotify(`Updated ${gate.gateCode} status to ${next}`);
+                      void onPersistPatch(
+                        { approvalGates: nextGates },
+                        `Updated ${gate.gateCode} status to ${next}`
+                      );
                     }}
                   >
                     <option value="DESIGNED">DESIGNED</option>
@@ -567,6 +813,8 @@ export function AiGovernanceFrameworkDashboard({
 }
 
 interface AiAcceptableUsePolicyViewProps {
+  governanceData: AiGovernanceSyncPayload;
+  onPersistPatch: (patch: Partial<AiGovernanceSyncPayload>, successMsg: string) => Promise<void> | void;
   canEdit: boolean;
   onOpenGovernanceDashboard: () => void;
   onJumpToFinding: (findingCode: string) => void;
@@ -574,20 +822,20 @@ interface AiAcceptableUsePolicyViewProps {
 }
 
 export function AiAcceptableUsePolicyView({
+  governanceData,
+  onPersistPatch,
   canEdit,
   onOpenGovernanceDashboard,
   onJumpToFinding,
   onNotify,
 }: AiAcceptableUsePolicyViewProps) {
-  const [rules, setRules] = useState<AiAupRule[]>(AUP_RULES_SEED);
-  const [platforms, setPlatforms] = useState<AiPlatformClassification[]>(
-    AI_PLATFORM_CLASSIFICATIONS_SEED
-  );
-  const [attestations, setAttestations] =
-    useState<AupAttestationUnit[]>(AUP_ATTESTATION_UNITS_SEED);
+  const rules = governanceData.rules;
+  const platforms = governanceData.platforms;
+  const attestations = governanceData.attestations;
 
   const [tierFilter, setTierFilter] = useState<"ALL" | AupTier>("ALL");
   const [scopeFilter, setScopeFilter] = useState<"ALL" | AupPlatformScope>("ALL");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | PolicyRuleStatus>("ALL");
   const [query, setQuery] = useState("");
   const [showAddRule, setShowAddRule] = useState(false);
 
@@ -606,11 +854,12 @@ export function AiAcceptableUsePolicyView({
     return rules.filter((r) => {
       if (tierFilter !== "ALL" && r.tier !== tierFilter) return false;
       if (scopeFilter !== "ALL" && r.platformScope !== scopeFilter) return false;
+      if (statusFilter !== "ALL" && r.status !== statusFilter) return false;
       if (!q) return true;
       const hay = `${r.code} ${r.title} ${r.platformExamples} ${r.dataClassification} ${r.guidelineSummary} ${r.mandatorySafeguards} ${r.enforcementControl} ${r.iso42001Ref} ${r.linkedFinding}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [rules, tierFilter, scopeFilter, query]);
+  }, [rules, tierFilter, scopeFilter, statusFilter, query]);
 
   const aupStats = useMemo(() => {
     const permitted = rules.filter((r) => r.tier === "PERMITTED").length;
@@ -649,7 +898,10 @@ export function AiAcceptableUsePolicyView({
       owner: "IS Security Division",
       status: "DRAFT",
     };
-    setRules((prev) => [created, ...prev]);
+    void onPersistPatch(
+      { rules: [created, ...rules] },
+      `Added ${code} (${newTier}) to Enterprise AI Acceptable-Use Policy`
+    );
     setNewTitle("");
     setNewPlatforms("");
     setNewDataClass("");
@@ -657,7 +909,6 @@ export function AiAcceptableUsePolicyView({
     setNewSafeguard("");
     setNewEnforcement("");
     setShowAddRule(false);
-    onNotify(`Added ${code} (${newTier}) to Enterprise AI Acceptable-Use Policy`);
   }
 
   function exportAupCsv() {
@@ -736,6 +987,38 @@ export function AiAcceptableUsePolicyView({
               <Plus size={15} /> {showAddRule ? "Close Rule Form" : "Add Policy Rule"}
             </button>
           )}
+        </div>
+      </div>
+
+      <div className="panel ia-section-card">
+        <div className="ia-is-meta-grid">
+          <div>
+            <small>Policy Document &amp; Owner</small>
+            <b>{AI_AUP_POLICY_META.owner}</b>
+          </div>
+          <div>
+            <small>Approving Authority</small>
+            <b>{AI_AUP_POLICY_META.approver}</b>
+          </div>
+          <div>
+            <small>ISO/IEC 42001 Alignment</small>
+            <b>{AI_AUP_POLICY_META.iso42001Mapping}</b>
+          </div>
+          <div>
+            <small>Remediated Audit Findings</small>
+            <div className="ia-aigf-finding-btns" style={{ marginTop: 2 }}>
+              {AI_AUP_POLICY_META.linkedFindings.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => onJumpToFinding(code)}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -886,12 +1169,13 @@ export function AiAcceptableUsePolicyView({
                       value={plat.stance}
                       onChange={(e) => {
                         const next = e.target.value as AupTier;
-                        setPlatforms((prev) =>
-                          prev.map((item) =>
-                            item.id === plat.id ? { ...item, stance: next } : item
-                          )
+                        const nextPlatforms = platforms.map((item) =>
+                          item.id === plat.id ? { ...item, stance: next } : item
                         );
-                        onNotify(`Updated posture for ${plat.platformName} to ${next}`);
+                        void onPersistPatch(
+                          { platforms: nextPlatforms },
+                          `Updated posture for ${plat.platformName} to ${next}`
+                        );
                       }}
                     >
                       <option value="PERMITTED">PERMITTED</option>
@@ -940,7 +1224,7 @@ export function AiAcceptableUsePolicyView({
                   className={tierFilter === tier ? "seg-btn active" : "seg-btn"}
                   onClick={() => setTierFilter(tier)}
                 >
-                  {tier === "ALL" ? "All Rules" : tier}
+                  {tier === "ALL" ? "All Stances" : tier}
                 </button>
               ))}
             </div>
@@ -955,7 +1239,18 @@ export function AiAcceptableUsePolicyView({
               <option value="PUBLIC_AI">Public / External AI</option>
               <option value="ALL_PLATFORMS">All Platforms</option>
             </select>
-            {(query || tierFilter !== "ALL" || scopeFilter !== "ALL") && (
+            <select
+              className="ia-inline-select"
+              aria-label="Filter by rule status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as "ALL" | PolicyRuleStatus)}
+            >
+              <option value="ALL">All Rule Statuses</option>
+              <option value="ACTIVE">ACTIVE</option>
+              <option value="UNDER_REVIEW">UNDER REVIEW</option>
+              <option value="DRAFT">DRAFT</option>
+            </select>
+            {(query || tierFilter !== "ALL" || scopeFilter !== "ALL" || statusFilter !== "ALL") && (
               <button
                 type="button"
                 className="mini-btn"
@@ -963,6 +1258,7 @@ export function AiAcceptableUsePolicyView({
                   setQuery("");
                   setTierFilter("ALL");
                   setScopeFilter("ALL");
+                  setStatusFilter("ALL");
                 }}
               >
                 <RotateCcw size={11} /> Reset
@@ -987,12 +1283,32 @@ export function AiAcceptableUsePolicyView({
                 <tr key={rule.id}>
                   <td className="ia-is-no-cell">
                     <span className="ia-code">{rule.code}</span>
-                    <span
-                      className={`ia-aup-stance-tag ${rule.tier.toLowerCase()}`}
-                    >
-                      {rule.tier === "PROHIBITED" && <ShieldAlert size={11} />}
-                      {rule.tier}
-                    </span>
+                    {canEdit ? (
+                      <select
+                        aria-label={`Stance for ${rule.code}`}
+                        className={`ia-aup-stance-select ${rule.tier.toLowerCase()}`}
+                        value={rule.tier}
+                        onChange={(e) => {
+                          const nextTier = e.target.value as AupTier;
+                          const nextRules = rules.map((item) =>
+                            item.id === rule.id ? { ...item, tier: nextTier } : item
+                          );
+                          void onPersistPatch(
+                            { rules: nextRules },
+                            `Updated ${rule.code} stance to ${nextTier}`
+                          );
+                        }}
+                      >
+                        <option value="PERMITTED">PERMITTED</option>
+                        <option value="RESTRICTED">RESTRICTED</option>
+                        <option value="PROHIBITED">PROHIBITED</option>
+                      </select>
+                    ) : (
+                      <span className={`ia-aup-stance-tag ${rule.tier.toLowerCase()}`}>
+                        {rule.tier === "PROHIBITED" && <ShieldAlert size={11} />}
+                        {rule.tier}
+                      </span>
+                    )}
                     <small>{rule.platformScope.replaceAll("_", " ")}</small>
                   </td>
                   <td>
@@ -1028,25 +1344,43 @@ export function AiAcceptableUsePolicyView({
                     </div>
                   </td>
                   <td>
-                    <select
-                      className="ia-inline-select"
-                      disabled={!canEdit}
-                      aria-label={`Status for ${rule.code}`}
-                      value={rule.status}
-                      onChange={(e) => {
-                        const next = e.target.value as PolicyRuleStatus;
-                        setRules((prev) =>
-                          prev.map((item) =>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                      <select
+                        className="ia-inline-select"
+                        disabled={!canEdit}
+                        aria-label={`Status for ${rule.code}`}
+                        value={rule.status}
+                        onChange={(e) => {
+                          const next = e.target.value as PolicyRuleStatus;
+                          const nextRules = rules.map((item) =>
                             item.id === rule.id ? { ...item, status: next } : item
-                          )
-                        );
-                        onNotify(`Updated ${rule.code} status to ${next}`);
-                      }}
-                    >
-                      <option value="ACTIVE">ACTIVE</option>
-                      <option value="UNDER_REVIEW">UNDER REVIEW</option>
-                      <option value="DRAFT">DRAFT</option>
-                    </select>
+                          );
+                          void onPersistPatch(
+                            { rules: nextRules },
+                            `Updated ${rule.code} status to ${next}`
+                          );
+                        }}
+                      >
+                        <option value="ACTIVE">ACTIVE</option>
+                        <option value="UNDER_REVIEW">UNDER REVIEW</option>
+                        <option value="DRAFT">DRAFT</option>
+                      </select>
+                      {canEdit && rule.id.startsWith("aup-custom-") && (
+                        <button
+                          type="button"
+                          className="mini-btn no-print"
+                          onClick={() => {
+                            const nextRules = rules.filter((item) => item.id !== rule.id);
+                            void onPersistPatch(
+                              { rules: nextRules },
+                              `Removed custom rule ${rule.code}`
+                            );
+                          }}
+                        >
+                          <Trash2 size={11} /> Remove
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -1104,13 +1438,13 @@ export function AiAcceptableUsePolicyView({
                     <td className="tabular-nums">{u.lastCampaign}</td>
                     {canEdit && (
                       <td className="no-print">
-                        <button
-                          type="button"
-                          className="mini-btn"
-                          disabled={u.attested >= u.headcount}
-                          onClick={() => {
-                            setAttestations((prev) =>
-                              prev.map((row) =>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            disabled={u.attested >= u.headcount}
+                            onClick={() => {
+                              const nextAttestations = attestations.map((row) =>
                                 row.unit === u.unit
                                   ? {
                                       ...row,
@@ -1119,13 +1453,39 @@ export function AiAcceptableUsePolicyView({
                                       lastCampaign: "2026-12-22",
                                     }
                                   : row
-                              )
-                            );
-                            onNotify(`Recorded batch AUP attestation update for ${u.unit}`);
-                          }}
-                        >
-                          <CheckCircle2 size={11} /> +5 Attested
-                        </button>
+                              );
+                              void onPersistPatch(
+                                { attestations: nextAttestations },
+                                `Recorded batch AUP attestation update for ${u.unit}`
+                              );
+                            }}
+                          >
+                            <CheckCircle2 size={11} /> +5 Attested
+                          </button>
+                          <button
+                            type="button"
+                            className="mini-btn"
+                            disabled={u.attested >= u.headcount && u.trained >= u.headcount}
+                            onClick={() => {
+                              const nextAttestations = attestations.map((row) =>
+                                row.unit === u.unit
+                                  ? {
+                                      ...row,
+                                      attested: row.headcount,
+                                      trained: row.headcount,
+                                      lastCampaign: "2026-12-22",
+                                    }
+                                  : row
+                              );
+                              void onPersistPatch(
+                                { attestations: nextAttestations },
+                                `Marked ${u.unit} 100% attested and trained`
+                              );
+                            }}
+                          >
+                            100% Complete
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>

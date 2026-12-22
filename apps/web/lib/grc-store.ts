@@ -17,6 +17,22 @@ import {
   AI_IS_AUDIT_DOSSIER,
   AI_IS_AUDIT_FINDINGS,
 } from "./is-audit-ai-seed";
+import {
+  AI_APPROVAL_GATES_SEED,
+  AI_OVERSIGHT_BODIES_SEED,
+  AI_PLATFORM_CLASSIFICATIONS_SEED,
+  AI_RACI_MATRIX_SEED,
+  AUP_ATTESTATION_UNITS_SEED,
+  AUP_RULES_SEED,
+  ETHICAL_AI_PRINCIPLES_SEED,
+  type AiAccountabilityGate,
+  type AiAupRule,
+  type AiOversightBody,
+  type AiPlatformClassification,
+  type AiRaciRow,
+  type AupAttestationUnit,
+  type EthicalAiPrinciple,
+} from "./ai-aup-governance-seed";
 
 export interface WorkItem {
   id: number;
@@ -369,6 +385,18 @@ export interface AuthSession {
   permissions: RolePermissions;
 }
 
+export interface AiGovernanceStoreState {
+  rules: AiAupRule[];
+  platforms: AiPlatformClassification[];
+  attestations: AupAttestationUnit[];
+  oversightBodies: AiOversightBody[];
+  ethicalPrinciples: EthicalAiPrinciple[];
+  raciMatrix: AiRaciRow[];
+  approvalGates: AiAccountabilityGate[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
 interface GrcStore {
   nextId: number;
   users: UserAccountRecord[];
@@ -402,6 +430,7 @@ interface GrcStore {
   obligations: ObligationRecord[];
   vendors: VendorRecord[];
   evidence: EvidenceRecord[];
+  aiGovernanceState: AiGovernanceStoreState;
 }
 
 function daysAgoIso(days: number): string {
@@ -1639,6 +1668,25 @@ function createInitialStore(): GrcStore {
         created_at: daysAgoIso(22),
       },
     ],
+    aiGovernanceState: {
+      rules: AUP_RULES_SEED.map((r) => ({ ...r })),
+      platforms: AI_PLATFORM_CLASSIFICATIONS_SEED.map((p) => ({ ...p })),
+      attestations: AUP_ATTESTATION_UNITS_SEED.map((a) => ({ ...a })),
+      oversightBodies: AI_OVERSIGHT_BODIES_SEED.map((b) => ({ ...b })),
+      ethicalPrinciples: ETHICAL_AI_PRINCIPLES_SEED.map((p) => ({
+        ...p,
+        requiredSafeguards: [...p.requiredSafeguards],
+        linkedControls: [...p.linkedControls],
+      })),
+      raciMatrix: AI_RACI_MATRIX_SEED.map((r) => ({ ...r, roles: { ...r.roles } })),
+      approvalGates: AI_APPROVAL_GATES_SEED.map((g) => ({
+        ...g,
+        mandatoryArtifacts: [...g.mandatoryArtifacts],
+        linkedFindings: [...g.linkedFindings],
+      })),
+      updatedAt: now,
+      updatedBy: "IS Audit Seed",
+    },
   };
 }
 
@@ -1654,6 +1702,9 @@ export function getStore(): GrcStore {
     }
     if (!s.riskAuditLogs) {
       s.riskAuditLogs = createInitialStore().riskAuditLogs;
+    }
+    if (!s.aiGovernanceState) {
+      s.aiGovernanceState = createInitialStore().aiGovernanceState;
     }
     if (!s.controlDomains || s.controlDomains.length < 13 || !s.grcFrameworks || s.controls.length < 104) {
       const fresh = createInitialStore();
