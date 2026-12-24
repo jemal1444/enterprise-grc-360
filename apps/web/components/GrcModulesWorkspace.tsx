@@ -167,6 +167,20 @@ function csvEscape(val: unknown): string {
   return s;
 }
 
+function downloadModuleCsv(filename: string, headers: string[], rows: unknown[][]) {
+  const lines = [
+    headers.map(csvEscape).join(","),
+    ...rows.map((r) => r.map(csvEscape).join(",")),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function GrcModulesWorkspace({
   moduleName,
   apiBase,
@@ -327,6 +341,13 @@ export default function GrcModulesWorkspace({
     return () => clearTimeout(id);
   }, [loadModuleData]);
 
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setSearchQuery("");
+    }, 0);
+    return () => clearTimeout(id);
+  }, [moduleName, govTab]);
+
   const loadInfraResponses = useCallback(
     async (assessmentId: number) => {
       if (!assessmentId) return;
@@ -453,9 +474,79 @@ export default function GrcModulesWorkspace({
       policies.filter(
         (p) =>
           !q ||
-          `${p.policy_code} ${p.title} ${p.category} ${p.owner || ""}`.toLowerCase().includes(q)
+          `${p.policy_code} ${p.title} ${p.category} ${p.owner || ""} ${p.status}`
+            .toLowerCase()
+            .includes(q)
       ),
     [policies, q]
+  );
+
+  const filteredRulings = useMemo(
+    () =>
+      rulings.filter(
+        (r) =>
+          !q ||
+          `${r.ruling_code} ${r.title} ${r.contract_type} ${r.product_code || ""} ${
+            r.ssb_scholar_chair || ""
+          } ${r.aaoifi_ref || ""} ${r.nbe_ref || ""} ${r.status}`
+            .toLowerCase()
+            .includes(q)
+      ),
+    [rulings, q]
+  );
+
+  const filteredProducts = useMemo(
+    () =>
+      products.filter(
+        (p) =>
+          !q ||
+          `${p.product_code} ${p.name} ${p.contract_type} ${p.ruling_code || ""} ${
+            p.owner || ""
+          } ${p.cbs_ledger_code || ""} ${p.status}`
+            .toLowerCase()
+            .includes(q)
+      ),
+    [products, q]
+  );
+
+  const filteredPurification = useMemo(
+    () =>
+      purification.filter(
+        (pur) =>
+          !q ||
+          `${pur.entry_code} ${pur.source_type} ${pur.product_code || ""} ${
+            pur.charity_account
+          } ${pur.ssb_approval_ref || ""} ${pur.disbursement_status}`
+            .toLowerCase()
+            .includes(q)
+      ),
+    [purification, q]
+  );
+
+  const filteredResolutions = useMemo(
+    () =>
+      resolutions.filter(
+        (res) =>
+          !q ||
+          `${res.resolution_code} ${res.title} ${res.committee_name} ${res.owner} ${res.status}`
+            .toLowerCase()
+            .includes(q)
+      ),
+    [resolutions, q]
+  );
+
+  const filteredInitiatives = useMemo(
+    () =>
+      initiatives.filter(
+        (init) =>
+          !q ||
+          `${init.code} ${init.title} ${init.release_phase} ${init.domain} ${init.owner || ""} ${
+            init.milestones_notes || ""
+          } ${init.status}`
+            .toLowerCase()
+            .includes(q)
+      ),
+    [initiatives, q]
   );
 
   const filteredObligations = useMemo(() => {
@@ -734,7 +825,53 @@ export default function GrcModulesWorkspace({
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
                         />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            className="iconbtn"
+                            aria-label="Clear search"
+                            onClick={() => setSearchQuery("")}
+                            style={{ padding: 2 }}
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
                       </div>
+                      <button
+                        type="button"
+                        className="secondary whitespace-nowrap shrink-0"
+                        disabled={filteredPolicies.length === 0}
+                        onClick={() => {
+                          downloadModuleCsv(
+                            "hijra-policies.csv",
+                            [
+                              "Policy Code",
+                              "Title",
+                              "Category",
+                              "Version",
+                              "Owner",
+                              "Shariah Reviewed",
+                              "Ack %",
+                              "Next Review",
+                              "Status",
+                            ],
+                            filteredPolicies.map((p) => [
+                              p.policy_code,
+                              p.title,
+                              p.category,
+                              p.version,
+                              p.owner || "",
+                              p.shariah_reviewed ? "YES" : "NO",
+                              p.acknowledgement_pct,
+                              p.review_date || "",
+                              p.status,
+                            ])
+                          );
+                          onNotify("Policies exported to CSV");
+                        }}
+                      >
+                        <Download size={14} /> Export CSV
+                      </button>
                       {canEdit && (
                         <button
                           type="button"
@@ -871,28 +1008,84 @@ export default function GrcModulesWorkspace({
                         <h3>SSB Fatwas &amp; Shariah Rulings (AAOIFI / NBE IFB)</h3>
                         <p>Issued rulings authorize IFB contract structures and core ledger rules.</p>
                       </div>
-                      {canEdit && (
+                      <div className="list-tools">
+                        <div className="search">
+                          <Search size={14} />
+                          <input
+                            placeholder="Search fatwas, products, purification..."
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                          />
+                          {searchQuery && (
+                            <button
+                              type="button"
+                              className="iconbtn"
+                              aria-label="Clear search"
+                              onClick={() => setSearchQuery("")}
+                              style={{ padding: 2 }}
+                            >
+                              <X size={13} />
+                            </button>
+                          )}
+                        </div>
                         <button
                           type="button"
-                          className="primary whitespace-nowrap shrink-0"
-                          onClick={() =>
-                            openModal("ruling-create", null, {
-                              rulingCode: `FTW-2026-0${rulings.length + 1}`,
-                              title: "",
-                              productCode: "",
-                              contractType: "Murabaha",
-                              ssbScholarChair: "Dr. Sheikh Abdurahman",
-                              aaoifiRef: "AAOIFI SS-8",
-                              nbeRef: "NBE-IFB-2026",
-                              effectiveDate: new Date().toISOString().slice(0, 10),
-                              status: "PENDING_SSB",
-                              rulingSummary: "",
-                            })
-                          }
+                          className="secondary whitespace-nowrap shrink-0"
+                          disabled={filteredRulings.length === 0}
+                          onClick={() => {
+                            downloadModuleCsv(
+                              "hijra-ssb-fatwas.csv",
+                              [
+                                "Fatwa Ref",
+                                "Title",
+                                "Contract Type",
+                                "Product Code",
+                                "SSB Chair",
+                                "AAOIFI Ref",
+                                "NBE Ref",
+                                "Effective Date",
+                                "Status",
+                              ],
+                              filteredRulings.map((r) => [
+                                r.ruling_code,
+                                r.title,
+                                r.contract_type,
+                                r.product_code || "",
+                                r.ssb_scholar_chair,
+                                r.aaoifi_ref || "",
+                                r.nbe_ref || "",
+                                r.effective_date || "",
+                                r.status,
+                              ])
+                            );
+                            onNotify("SSB Fatwas exported to CSV");
+                          }}
                         >
-                          <Plus size={14} /> Issue Fatwa
+                          <Download size={14} /> Export CSV
                         </button>
-                      )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="primary whitespace-nowrap shrink-0"
+                            onClick={() =>
+                              openModal("ruling-create", null, {
+                                rulingCode: `FTW-2026-0${rulings.length + 1}`,
+                                title: "",
+                                productCode: "",
+                                contractType: "Murabaha",
+                                ssbScholarChair: "Dr. Sheikh Abdurahman",
+                                aaoifiRef: "AAOIFI SS-8",
+                                nbeRef: "NBE-IFB-2026",
+                                effectiveDate: new Date().toISOString().slice(0, 10),
+                                status: "PENDING_SSB",
+                                rulingSummary: "",
+                              })
+                            }
+                          >
+                            <Plus size={14} /> Issue Fatwa
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="tablewrap">
                       <table>
@@ -908,7 +1101,7 @@ export default function GrcModulesWorkspace({
                           </tr>
                         </thead>
                         <tbody>
-                          {rulings.map((r) => (
+                          {filteredRulings.map((r) => (
                             <tr key={r.id}>
                               <td className="mono-cell">{r.ruling_code}</td>
                               <td>
@@ -966,28 +1159,67 @@ export default function GrcModulesWorkspace({
                           is linked.
                         </p>
                       </div>
-                      {canEdit && (
+                      <div className="welcome-actions">
                         <button
                           type="button"
-                          className="primary whitespace-nowrap shrink-0"
-                          onClick={() =>
-                            openModal("product-create", null, {
-                              productCode: `IFB-PROD-0${products.length + 1}`,
-                              name: "",
-                              contractType: "Murabaha",
-                              rulingCode: issuedRulingCodes[0] || "",
-                              cbsLedgerCode: "",
-                              profitSharingRatio: "N/A",
-                              perIrrReservePolicy: "PER 1.5% / IRR 1.0%",
-                              securityCleared: true,
-                              status: "PENDING_APPROVAL",
-                              owner: "Head of IFB Products",
-                            })
-                          }
+                          className="secondary whitespace-nowrap shrink-0"
+                          disabled={filteredProducts.length === 0}
+                          onClick={() => {
+                            downloadModuleCsv(
+                              "hijra-ifb-products.csv",
+                              [
+                                "Product Code",
+                                "Name",
+                                "Contract Type",
+                                "Linked Fatwa",
+                                "CBS Ledger",
+                                "Profit Sharing Ratio",
+                                "PER/IRR Policy",
+                                "Security Cleared",
+                                "Owner",
+                                "Status",
+                              ],
+                              filteredProducts.map((p) => [
+                                p.product_code,
+                                p.name,
+                                p.contract_type,
+                                p.ruling_code || "",
+                                p.cbs_ledger_code || "",
+                                p.profit_sharing_ratio || "",
+                                p.per_irr_reserve_policy || "",
+                                p.security_cleared ? "YES" : "NO",
+                                p.owner || "",
+                                p.status,
+                              ])
+                            );
+                            onNotify("IFB Products exported to CSV");
+                          }}
                         >
-                          <Plus size={14} /> New IFB product
+                          <Download size={14} /> Export CSV
                         </button>
-                      )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="primary whitespace-nowrap shrink-0"
+                            onClick={() =>
+                              openModal("product-create", null, {
+                                productCode: `IFB-PROD-0${products.length + 1}`,
+                                name: "",
+                                contractType: "Murabaha",
+                                rulingCode: issuedRulingCodes[0] || "",
+                                cbsLedgerCode: "",
+                                profitSharingRatio: "N/A",
+                                perIrrReservePolicy: "PER 1.5% / IRR 1.0%",
+                                securityCleared: true,
+                                status: "PENDING_APPROVAL",
+                                owner: "Head of IFB Products",
+                              })
+                            }
+                          >
+                            <Plus size={14} /> New IFB product
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="tablewrap">
                       <table>
@@ -1004,7 +1236,7 @@ export default function GrcModulesWorkspace({
                           </tr>
                         </thead>
                         <tbody>
-                          {products.map((p) => (
+                          {filteredProducts.map((p) => (
                             <tr key={p.id}>
                               <td className="mono-cell">{p.product_code}</td>
                               <td>
@@ -1063,27 +1295,62 @@ export default function GrcModulesWorkspace({
                           charity income.
                         </p>
                       </div>
-                      {canEdit && (
+                      <div className="welcome-actions">
                         <button
                           type="button"
-                          className="primary whitespace-nowrap shrink-0"
-                          onClick={() =>
-                            openModal("purification-create", null, {
-                              entryCode: `PUR-2026-0${purification.length + 1}`,
-                              sourceType: "LATE_PAYMENT_CHARITY",
-                              productCode: "IFB-MUR-01",
-                              amountEtb: 0,
-                              charityAccount: "ET-CHARITY-WAQF-01",
-                              disbursementStatus: "ISOLATED",
-                              ssbApprovalRef: "",
-                              recordedDate: new Date().toISOString().slice(0, 10),
-                              notes: "",
-                            })
-                          }
+                          className="secondary whitespace-nowrap shrink-0"
+                          disabled={filteredPurification.length === 0}
+                          onClick={() => {
+                            downloadModuleCsv(
+                              "hijra-purification-ledger.csv",
+                              [
+                                "Entry Code",
+                                "Source Type",
+                                "Product Code",
+                                "Amount (ETB)",
+                                "Charity Account",
+                                "SSB Approval Ref",
+                                "Recorded Date",
+                                "Status",
+                              ],
+                              filteredPurification.map((pur) => [
+                                pur.entry_code,
+                                pur.source_type,
+                                pur.product_code || "",
+                                pur.amount_etb,
+                                pur.charity_account,
+                                pur.ssb_approval_ref || "",
+                                pur.recorded_date || "",
+                                pur.disbursement_status,
+                              ])
+                            );
+                            onNotify("Purification ledger exported to CSV");
+                          }}
                         >
-                          <Plus size={14} /> Record purification
+                          <Download size={14} /> Export CSV
                         </button>
-                      )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="primary whitespace-nowrap shrink-0"
+                            onClick={() =>
+                              openModal("purification-create", null, {
+                                entryCode: `PUR-2026-0${purification.length + 1}`,
+                                sourceType: "LATE_PAYMENT_CHARITY",
+                                productCode: "IFB-MUR-01",
+                                amountEtb: 0,
+                                charityAccount: "ET-CHARITY-WAQF-01",
+                                disbursementStatus: "ISOLATED",
+                                ssbApprovalRef: "",
+                                recordedDate: new Date().toISOString().slice(0, 10),
+                                notes: "",
+                              })
+                            }
+                          >
+                            <Plus size={14} /> Record purification
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="tablewrap">
                       <table>
@@ -1099,7 +1366,7 @@ export default function GrcModulesWorkspace({
                           </tr>
                         </thead>
                         <tbody>
-                          {purification.map((pur) => (
+                          {filteredPurification.map((pur) => (
                             <tr key={pur.id}>
                               <td className="mono-cell">{pur.entry_code}</td>
                               <td>
@@ -1190,26 +1457,78 @@ export default function GrcModulesWorkspace({
                       <h3>Board &amp; Executive Committee Resolutions</h3>
                       <p>Track directives from Board Risk Committee, SSB, and Audit Committee.</p>
                     </div>
-                    {canEdit && (
+                    <div className="list-tools">
+                      <div className="search">
+                        <Search size={14} />
+                        <input
+                          placeholder="Search resolutions..."
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                        />
+                        {searchQuery && (
+                          <button
+                            type="button"
+                            className="iconbtn"
+                            aria-label="Clear search"
+                            onClick={() => setSearchQuery("")}
+                            style={{ padding: 2 }}
+                          >
+                            <X size={13} />
+                          </button>
+                        )}
+                      </div>
                       <button
                         type="button"
-                        className="primary whitespace-nowrap shrink-0"
-                        onClick={() =>
-                          openModal("resolution-create", null, {
-                            resolutionCode: `RES-2026-0${resolutions.length + 1}`,
-                            committeeName: "Board Risk & Compliance Committee",
-                            meetingDate: new Date().toISOString().slice(0, 10),
-                            title: "",
-                            owner: "Chief Risk Officer",
-                            dueDate: "2027-01-31",
-                            status: "OPEN",
-                            decisionSummary: "",
-                          })
-                        }
+                        className="secondary whitespace-nowrap shrink-0"
+                        disabled={filteredResolutions.length === 0}
+                        onClick={() => {
+                          downloadModuleCsv(
+                            "hijra-committee-resolutions.csv",
+                            [
+                              "Code",
+                              "Title",
+                              "Committee",
+                              "Owner",
+                              "Meeting Date",
+                              "Due Date",
+                              "Status",
+                            ],
+                            filteredResolutions.map((res) => [
+                              res.resolution_code,
+                              res.title,
+                              res.committee_name,
+                              res.owner,
+                              res.meeting_date || "",
+                              res.due_date || "",
+                              res.status,
+                            ])
+                          );
+                          onNotify("Committee resolutions exported to CSV");
+                        }}
                       >
-                        <Plus size={14} /> Log resolution
+                        <Download size={14} /> Export CSV
                       </button>
-                    )}
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="primary whitespace-nowrap shrink-0"
+                          onClick={() =>
+                            openModal("resolution-create", null, {
+                              resolutionCode: `RES-2026-0${resolutions.length + 1}`,
+                              committeeName: "Board Risk & Compliance Committee",
+                              meetingDate: new Date().toISOString().slice(0, 10),
+                              title: "",
+                              owner: "Chief Risk Officer",
+                              dueDate: "2027-01-31",
+                              status: "OPEN",
+                              decisionSummary: "",
+                            })
+                          }
+                        >
+                          <Plus size={14} /> Log resolution
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="tablewrap">
                     <table>
@@ -1225,7 +1544,7 @@ export default function GrcModulesWorkspace({
                         </tr>
                       </thead>
                       <tbody>
-                        {resolutions.map((res) => (
+                        {filteredResolutions.map((res) => (
                           <tr key={res.id}>
                             <td className="mono-cell">{res.resolution_code}</td>
                             <td>
@@ -1537,6 +1856,45 @@ export default function GrcModulesWorkspace({
                   <option value="MEDIUM">Medium</option>
                   <option value="LOW">Low</option>
                 </select>
+                <button
+                  type="button"
+                  className="secondary whitespace-nowrap shrink-0"
+                  disabled={filteredVendors.length === 0}
+                  onClick={() => {
+                    downloadModuleCsv(
+                      "hijra-vendors.csv",
+                      [
+                        "Vendor Code",
+                        "Name",
+                        "Service Category",
+                        "Criticality",
+                        "API Integration",
+                        "Shariah Compliant",
+                        "TLS Cert Expiry",
+                        "SLA Status",
+                        "Exit Plan",
+                        "Risk Score",
+                        "Owner",
+                      ],
+                      filteredVendors.map((v) => [
+                        v.vendor_code,
+                        v.name,
+                        v.service_category || "",
+                        v.criticality || "",
+                        v.api_integration || "",
+                        v.shariah_compliant ? "YES" : "NO",
+                        v.tls_cert_expiry || "",
+                        v.sla_status,
+                        v.exit_plan_status,
+                        v.risk_score,
+                        v.owner || "",
+                      ])
+                    );
+                    onNotify("Vendors exported to CSV");
+                  }}
+                >
+                  <Download size={14} /> Export CSV
+                </button>
               </div>
 
               <div className="tablewrap">
@@ -1709,6 +2067,43 @@ export default function GrcModulesWorkspace({
                     <option value="DEPLOYED">Deployed</option>
                     <option value="REJECTED">Rejected</option>
                   </select>
+                  <button
+                    type="button"
+                    className="secondary whitespace-nowrap shrink-0"
+                    disabled={filteredChanges.length === 0}
+                    onClick={() => {
+                      downloadModuleCsv(
+                        "hijra-change-requests.csv",
+                        [
+                          "RFC Code",
+                          "Title",
+                          "Change Type",
+                          "System Tier",
+                          "Risk Score",
+                          "Security Clearance",
+                          "Shariah Clearance",
+                          "CAB Status",
+                          "Target Date",
+                          "Owner",
+                        ],
+                        filteredChanges.map((c) => [
+                          c.rfc_code,
+                          c.title,
+                          c.change_type,
+                          c.system_tier,
+                          c.risk_score,
+                          c.security_clearance,
+                          c.shariah_clearance,
+                          c.cab_status,
+                          c.target_date || "",
+                          c.owner || "",
+                        ])
+                      );
+                      onNotify("Change requests exported to CSV");
+                    }}
+                  >
+                    <Download size={14} /> Export CSV
+                  </button>
                 </div>
 
                 <div className="tablewrap">
@@ -1917,6 +2312,45 @@ export default function GrcModulesWorkspace({
                   <option value="OPERATIONAL">Operational</option>
                   <option value="PRIVACY">Privacy</option>
                 </select>
+                <button
+                  type="button"
+                  className="secondary whitespace-nowrap shrink-0"
+                  disabled={filteredIncidents.length === 0}
+                  onClick={() => {
+                    downloadModuleCsv(
+                      "hijra-incidents.csv",
+                      [
+                        "Code",
+                        "Title",
+                        "Category",
+                        "Severity",
+                        "Status",
+                        "Financial Impact (ETB)",
+                        "Non-Permissible Amount (ETB)",
+                        "Charity Ledger Ref",
+                        "CAPA Action",
+                        "Owner",
+                        "Due Date",
+                      ],
+                      filteredIncidents.map((inc) => [
+                        inc.incident_code,
+                        inc.title,
+                        inc.category,
+                        inc.severity,
+                        inc.status,
+                        inc.financial_impact,
+                        inc.non_permissible_amount,
+                        inc.charity_ledger_ref || "",
+                        inc.capa_action || "",
+                        inc.owner || "",
+                        inc.due_date || "",
+                      ])
+                    );
+                    onNotify("Incidents exported to CSV");
+                  }}
+                >
+                  <Download size={14} /> Export CSV
+                </button>
               </div>
 
               <div className="tablewrap">
@@ -2068,6 +2502,43 @@ export default function GrcModulesWorkspace({
                   <option value="KRI">KRI Only</option>
                   <option value="KPI">KPI Only</option>
                 </select>
+                <button
+                  type="button"
+                  className="secondary whitespace-nowrap shrink-0"
+                  disabled={filteredIndicators.length === 0}
+                  onClick={() => {
+                    downloadModuleCsv(
+                      "hijra-kpi-kri.csv",
+                      [
+                        "Code",
+                        "Type",
+                        "Name",
+                        "Domain",
+                        "Current Value",
+                        "Threshold",
+                        "Target Value",
+                        "Unit",
+                        "Breach Status",
+                        "Owner",
+                      ],
+                      filteredIndicators.map((ind) => [
+                        ind.code,
+                        ind.indicator_type,
+                        ind.name,
+                        ind.domain,
+                        ind.current_value,
+                        ind.threshold,
+                        ind.target_value,
+                        ind.unit || "",
+                        ind.breach_status,
+                        ind.owner || "",
+                      ])
+                    );
+                    onNotify("KPI & KRI indicators exported to CSV");
+                  }}
+                >
+                  <Download size={14} /> Export CSV
+                </button>
               </div>
 
               <div className="tablewrap">
@@ -2218,6 +2689,41 @@ export default function GrcModulesWorkspace({
                   <option value="IN_PROGRESS">In Progress</option>
                   <option value="REQUIRED">Required</option>
                 </select>
+                <button
+                  type="button"
+                  className="secondary whitespace-nowrap shrink-0"
+                  disabled={filteredPrivacy.length === 0}
+                  onClick={() => {
+                    downloadModuleCsv(
+                      "hijra-privacy-ropa.csv",
+                      [
+                        "Activity Name",
+                        "Data Categories",
+                        "Classification",
+                        "Lawful Basis",
+                        "Retention",
+                        "Cross-Border Transfer",
+                        "DPIA Status",
+                        "Risk Level",
+                        "Owner",
+                      ],
+                      filteredPrivacy.map((p) => [
+                        p.activity_name,
+                        p.data_categories || "",
+                        p.classification,
+                        p.lawful_basis || "",
+                        p.retention_period || "",
+                        p.cross_border_transfer ? "YES" : "NO",
+                        p.dpia_status,
+                        p.risk_level,
+                        p.owner || "",
+                      ])
+                    );
+                    onNotify("Privacy RoPA inventory exported to CSV");
+                  }}
+                >
+                  <Download size={14} /> Export CSV
+                </button>
               </div>
 
               <div className="tablewrap">
@@ -2346,6 +2852,65 @@ export default function GrcModulesWorkspace({
                 );
               })()}
 
+              <div className="list-tools" style={{ marginBottom: 12 }}>
+                <div className="search" style={{ flex: 1 }}>
+                  <Search size={14} />
+                  <input
+                    placeholder="Search initiatives by phase, code, title, owner..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      className="iconbtn"
+                      aria-label="Clear search"
+                      onClick={() => setSearchQuery("")}
+                      style={{ padding: 2 }}
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="secondary whitespace-nowrap shrink-0"
+                  disabled={filteredInitiatives.length === 0}
+                  onClick={() => {
+                    downloadModuleCsv(
+                      "hijra-program-roadmap.csv",
+                      [
+                        "Phase",
+                        "Code",
+                        "Title",
+                        "Domain",
+                        "Owner",
+                        "Target Date",
+                        "Progress %",
+                        "Budget Status",
+                        "Status",
+                        "Milestones Notes",
+                      ],
+                      filteredInitiatives.map((init) => [
+                        init.release_phase,
+                        init.code,
+                        init.title,
+                        init.domain,
+                        init.owner || "",
+                        init.target_date || "",
+                        init.progress,
+                        init.budget_status,
+                        init.status,
+                        init.milestones_notes || "",
+                      ])
+                    );
+                    onNotify("Program roadmap exported to CSV");
+                  }}
+                >
+                  <Download size={14} /> Export CSV
+                </button>
+              </div>
+
               <div className="tablewrap">
                 <table>
                   <thead>
@@ -2361,7 +2926,7 @@ export default function GrcModulesWorkspace({
                     </tr>
                   </thead>
                   <tbody>
-                    {initiatives.map((init) => (
+                    {filteredInitiatives.map((init) => (
                       <tr key={init.id}>
                         <td className="mono-cell">
                           {init.release_phase} · {init.code}
@@ -2572,6 +3137,37 @@ export default function GrcModulesWorkspace({
                       <Filter size={13} /> Clear domain ({selectedDomainCode})
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="secondary whitespace-nowrap shrink-0"
+                    disabled={filteredInfraResponses.length === 0}
+                    onClick={() => {
+                      downloadModuleCsv(
+                        "hijra-it-infra-assessment.csv",
+                        [
+                          "Control Ref",
+                          "Title",
+                          "Domain",
+                          "Pillar",
+                          "Answer",
+                          "Owner",
+                          "Guidance",
+                        ],
+                        filteredInfraResponses.map((r) => [
+                          r.control_ref,
+                          r.control_title,
+                          r.domain_name,
+                          r.pillar,
+                          r.answer,
+                          r.owner || "",
+                          r.guidance || "",
+                        ])
+                      );
+                      onNotify("Infrastructure assessment exported to CSV");
+                    }}
+                  >
+                    <Download size={14} /> Export CSV
+                  </button>
                 </div>
 
                 <div className="tablewrap">

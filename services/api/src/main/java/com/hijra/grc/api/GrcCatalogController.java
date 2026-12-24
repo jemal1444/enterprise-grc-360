@@ -305,6 +305,19 @@ public class GrcCatalogController {
             }
         }
 
+        int freshnessThresholdDays = EVIDENCE_STALE_DAYS_THRESHOLD;
+        try {
+            Integer configured = jdbc.queryForObject(
+                "select evidence_freshness_days from workspace_config order by id asc limit 1",
+                Integer.class
+            );
+            if (configured != null && configured >= 7) {
+                freshnessThresholdDays = Math.min(365, configured);
+            }
+        } catch (Exception ignored) {
+            // Fall back to default threshold when column is unavailable
+        }
+
         long nowMillis = Instant.now().toEpochMilli();
         List<Map<String, Object>> controlLinks = new ArrayList<>(rawControlLinks.size());
         Map<Long, Integer> freshCountByControl = new HashMap<>();
@@ -321,7 +334,7 @@ public class GrcCatalogController {
                 boolean isStale = false;
                 if (uploadedAt != null) {
                     long ageDays = Math.max(0L, (nowMillis - uploadedAt.toEpochMilli()) / 86_400_000L);
-                    isStale = ageDays > EVIDENCE_STALE_DAYS_THRESHOLD;
+                    isStale = ageDays > freshnessThresholdDays;
                     link.put("evidence_age_days", ageDays);
                     link.put("evidence_freshness", isStale ? "STALE" : "FRESH");
                 }
@@ -405,6 +418,7 @@ public class GrcCatalogController {
         summary.put("evidenceBackedControlsCount", evidenceBackedControlsCount);
         summary.put("evidenceBackedPct", evidenceBackedPct);
         summary.put("staleEvidenceLinksCount", staleEvidenceLinksCount);
+        summary.put("evidenceFreshnessThresholdDays", freshnessThresholdDays);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("domains", domainSummaries);

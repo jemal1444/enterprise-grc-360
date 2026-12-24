@@ -23,7 +23,15 @@ import { downloadCsvFile } from "@/components/IfbCatalogChartsAndReport";
 
 interface DeadlineItem {
   id: string;
-  source: "RISK" | "FINDING" | "FOLLOW_UP" | "WORK_ITEM" | "POLICY" | "APPROVAL" | "NBE_EXAM";
+  source:
+    | "RISK"
+    | "MILESTONE"
+    | "FINDING"
+    | "FOLLOW_UP"
+    | "WORK_ITEM"
+    | "POLICY"
+    | "APPROVAL"
+    | "NBE_EXAM";
   code: string;
   title: string;
   owner: string;
@@ -55,6 +63,7 @@ interface ComplianceDeadlineCalendarProps {
 
 const SOURCE_LABELS: Record<DeadlineItem["source"], string> = {
   RISK: "Risk Remediation",
+  MILESTONE: "Risk Milestone",
   FINDING: "Audit Finding",
   FOLLOW_UP: "Follow-up Action",
   WORK_ITEM: "Work Item",
@@ -344,7 +353,7 @@ export default function ComplianceDeadlineCalendar({
           <div>
             <h2 style={{ margin: 0, fontSize: 16, color: "#0f172a" }}>SLA &amp; Compliance Deadline Calendar</h2>
             <small className="muted">
-              Unified timeline tracking NBE exam requests, risk remediations, audit findings, policy reviews &amp; Maker/Checker SLAs
+              Unified timeline tracking NBE exam requests, risk remediations, milestones, audit findings, policy reviews &amp; Maker/Checker SLAs
             </small>
           </div>
         </div>
@@ -476,6 +485,7 @@ export default function ComplianceDeadlineCalendar({
           <option value="ALL">All Modules</option>
           <option value="NBE_EXAM">NBE Exam Requests</option>
           <option value="RISK">Risk Remediations</option>
+          <option value="MILESTONE">Risk Milestones</option>
           <option value="FINDING">Audit Findings</option>
           <option value="FOLLOW_UP">Follow-up Actions</option>
           <option value="POLICY">Policy Reviews</option>

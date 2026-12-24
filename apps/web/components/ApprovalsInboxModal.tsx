@@ -13,9 +13,44 @@ import {
 } from "lucide-react";
 import { refreshClientSession } from "@/lib/client-session";
 
+export type ApprovalEntityType =
+  | "CONTROL"
+  | "RISK"
+  | "POLICY"
+  | "MAPPING"
+  | "FINDING"
+  | "NBE_REQUIREMENT";
+
+const ENTITY_TYPE_OPTIONS: ApprovalEntityType[] = [
+  "RISK",
+  "CONTROL",
+  "POLICY",
+  "MAPPING",
+  "FINDING",
+  "NBE_REQUIREMENT",
+];
+
+const ENTITY_TYPE_LABELS: Record<ApprovalEntityType, string> = {
+  RISK: "Risk",
+  CONTROL: "Control",
+  POLICY: "Policy",
+  MAPPING: "Mapping",
+  FINDING: "Finding",
+  NBE_REQUIREMENT: "NBE Requirement",
+};
+
+const TYPE_BADGE_STYLES: Record<ApprovalEntityType, { background: string; color: string; border: string }> = {
+  RISK: { background: "#fef2f2", color: "#991b1b", border: "#fecaca" },
+  CONTROL: { background: "#eff6ff", color: "#1d4ed8", border: "#bfdbfe" },
+  POLICY: { background: "#f0fdf4", color: "#166534", border: "#bbf7d0" },
+  MAPPING: { background: "#f5f3ff", color: "#6d28d9", border: "#ddd6fe" },
+  FINDING: { background: "#fff7ed", color: "#9a3412", border: "#fed7aa" },
+  NBE_REQUIREMENT: { background: "#f0fdfa", color: "#0f766e", border: "#99f6e4" },
+};
+
 export interface ApprovalRequestItem {
   id: number;
-  entity_type: "CONTROL" | "RISK" | "POLICY" | "MAPPING";
+  entity_type: ApprovalEntityType;
   entity_id: number;
   entity_code: string;
   entity_title: string;
@@ -53,6 +88,7 @@ export default function ApprovalsInboxModal({
   onPendingCountChange,
 }: ApprovalsInboxModalProps) {
   const [tab, setTab] = useState<"PENDING" | "APPROVED" | "REJECTED" | "ALL">("PENDING");
+  const [entityTypeFilter, setEntityTypeFilter] = useState<"ALL" | ApprovalEntityType>("ALL");
   const [items, setItems] = useState<ApprovalRequestItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -61,7 +97,7 @@ export default function ApprovalsInboxModal({
   const [showSubmit, setShowSubmit] = useState(false);
 
   // Maker submission form
-  const [subType, setSubType] = useState<"CONTROL" | "RISK" | "POLICY" | "MAPPING">("RISK");
+  const [subType, setSubType] = useState<ApprovalEntityType>("RISK");
   const [subCode, setSubCode] = useState("");
   const [subTitle, setSubTitle] = useState("");
   const [subSummary, setSubSummary] = useState("");
@@ -222,7 +258,11 @@ export default function ApprovalsInboxModal({
     }
   };
 
-  const filtered = tab === "ALL" ? items : items.filter((i) => i.status === tab);
+  const filtered = items.filter((i) => {
+    if (tab !== "ALL" && i.status !== tab) return false;
+    if (entityTypeFilter !== "ALL" && i.entity_type !== entityTypeFilter) return false;
+    return true;
+  });
   const pendingCount = items.filter((i) => i.status === "PENDING").length;
 
   return (
@@ -299,7 +339,7 @@ export default function ApprovalsInboxModal({
                     Maker/Checker Approvals Inbox
                   </h2>
                   <small className="muted">
-                    Segregation of duties enforced across risks, controls, policies &amp; mappings
+                    Segregation of duties enforced across risks, controls, policies, mappings, findings &amp; NBE requirements
                   </small>
                 </div>
               </div>
@@ -332,11 +372,12 @@ export default function ApprovalsInboxModal({
               >
                 <b style={{ fontSize: 11.5, color: "#0c4a6e" }}>New Maker Approval Request</b>
                 <div style={{ display: "grid", gridTemplateColumns: "130px 140px 1fr 140px", gap: 8 }}>
-                  <select value={subType} onChange={(e) => setSubType(e.target.value as typeof subType)}>
-                    <option value="RISK">RISK</option>
-                    <option value="CONTROL">CONTROL</option>
-                    <option value="POLICY">POLICY</option>
-                    <option value="MAPPING">MAPPING</option>
+                  <select value={subType} onChange={(e) => setSubType(e.target.value as ApprovalEntityType)}>
+                    {ENTITY_TYPE_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {ENTITY_TYPE_LABELS[opt]}
+                      </option>
+                    ))}
                   </select>
                   <input
                     placeholder="Ref code (e.g. RSK-101)"
@@ -402,6 +443,27 @@ export default function ApprovalsInboxModal({
                   </button>
                 );
               })}
+              <select
+                aria-label="Filter approvals by entity type"
+                value={entityTypeFilter}
+                onChange={(e) => setEntityTypeFilter(e.target.value as "ALL" | ApprovalEntityType)}
+                style={{
+                  fontSize: 11,
+                  padding: "4px 8px",
+                  borderRadius: 6,
+                  border: "1px solid #cbd5e1",
+                  background: "#fff",
+                  color: "#334155",
+                  marginLeft: 6,
+                }}
+              >
+                <option value="ALL">All Types ({items.length})</option>
+                {ENTITY_TYPE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {ENTITY_TYPE_LABELS[opt]} ({items.filter((i) => i.entity_type === opt).length})
+                  </option>
+                ))}
+              </select>
               <span className="muted tabular-nums" style={{ marginLeft: "auto", fontSize: 11 }}>
                 {pendingCount} awaiting Checker sign-off
               </span>
@@ -463,11 +525,12 @@ export default function ApprovalsInboxModal({
                                 fontWeight: 800,
                                 padding: "2px 6px",
                                 borderRadius: 4,
-                                background: "#e2e8f0",
-                                color: "#1e293b",
+                                background: (TYPE_BADGE_STYLES[item.entity_type] || { background: "#e2e8f0" }).background,
+                                color: (TYPE_BADGE_STYLES[item.entity_type] || { color: "#1e293b" }).color,
+                                border: `1px solid ${(TYPE_BADGE_STYLES[item.entity_type] || { border: "#cbd5e1" }).border}`,
                               }}
                             >
-                              {item.entity_type}
+                              {ENTITY_TYPE_LABELS[item.entity_type] || item.entity_type}
                             </span>
                             <span style={{ fontFamily: "monospace", fontSize: 11, fontWeight: 700, color: "#182e4b" }}>
                               {item.entity_code}

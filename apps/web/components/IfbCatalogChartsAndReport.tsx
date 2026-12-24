@@ -1,7 +1,15 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { Download, FileText, Printer, ShieldAlert, X } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import {
+  BarChart3,
+  Download,
+  FileText,
+  PieChart as PieChartIcon,
+  Printer,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -10,6 +18,8 @@ import {
   ComposedChart,
   Legend,
   Line,
+  Pie,
+  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -381,6 +391,332 @@ export function RiskWeightDistributionChart({
             {band.label}
           </span>
         ))}
+      </div>
+    </div>
+  );
+}
+
+export interface DomainDistributionRow {
+  code: string;
+  name: string;
+  controlCount: number;
+  shariahCount: number;
+  pct: number;
+  isIfb: boolean;
+  color: string;
+}
+
+export function IslamicDomainDistributionChart({
+  rows,
+  activeDomain,
+  scopeLabel,
+  onSelectDomain,
+}: {
+  rows: DomainDistributionRow[];
+  activeDomain: string;
+  scopeLabel?: string;
+  onSelectDomain?: (code: string) => void;
+}) {
+  const [chartMode, setChartMode] = useState<"bar" | "donut">("bar");
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  const visibleRows = rows.filter((r) => r.controlCount > 0);
+  const totalControls = rows.reduce((sum, r) => sum + r.controlCount, 0);
+  const ifbControls = rows.filter((r) => r.isIfb).reduce((sum, r) => sum + r.controlCount, 0);
+  const shariahControls = rows.reduce((sum, r) => sum + r.shariahCount, 0);
+  const activeRow =
+    activeDomain && activeDomain !== "ALL"
+      ? rows.find((r) => r.code === activeDomain) || null
+      : null;
+
+  return (
+    <div className="cat-chart-card">
+      <div
+        className="cat-filter-toolbar"
+        style={{ gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}
+      >
+        <div style={{ minWidth: 220, flex: 1 }}>
+          <h3 style={{ margin: 0, fontSize: 13, color: "#182e4b" }}>
+            Control Distribution by Islamic Finance Regulatory Domain
+          </h3>
+          <small className="muted">
+            {scopeLabel
+              ? `Scoped to ${scopeLabel}. Click any ${chartMode === "bar" ? "bar" : "slice"} to filter controls by domain.`
+              : `Visualize IFB-specific vs. core banking domains. Click any ${chartMode === "bar" ? "bar" : "slice"} to filter by domain.`}
+          </small>
+        </div>
+
+        <div
+          className="tabular-nums"
+          style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", fontSize: 10.5 }}
+        >
+          <span
+            style={{
+              background: "#f0fdfa",
+              border: "1px solid #99f6e4",
+              borderRadius: 6,
+              padding: "3px 7px",
+              color: "#0f766e",
+              fontWeight: 700,
+            }}
+          >
+            IFB: {ifbControls}
+          </span>
+          <span
+            style={{
+              background: "#eff6ff",
+              border: "1px solid #bfdbfe",
+              borderRadius: 6,
+              padding: "3px 7px",
+              color: "#1d4ed8",
+              fontWeight: 700,
+            }}
+          >
+            Shariah: {shariahControls}
+          </span>
+          <div className="cat-chart-mode-toggle" role="group" aria-label="Chart view mode">
+            <button
+              type="button"
+              className={`cat-chart-mode-btn${chartMode === "bar" ? " active" : ""}`}
+              onClick={() => setChartMode("bar")}
+              aria-pressed={chartMode === "bar"}
+            >
+              <BarChart3 size={12} /> Bar
+            </button>
+            <button
+              type="button"
+              className={`cat-chart-mode-btn${chartMode === "donut" ? " active" : ""}`}
+              onClick={() => setChartMode("donut")}
+              aria-pressed={chartMode === "donut"}
+            >
+              <PieChartIcon size={12} /> Donut
+            </button>
+          </div>
+          {activeRow && onSelectDomain && (
+            <button
+              type="button"
+              className="mini-btn"
+              onClick={() => onSelectDomain(activeRow.code)}
+              style={{ fontSize: 10.5 }}
+            >
+              Clear {activeRow.code}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {totalControls === 0 ? (
+        <div
+          style={{
+            height: 210,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 4,
+            color: "#64748b",
+            fontSize: 11.5,
+            background: "#f8fafc",
+            borderRadius: 8,
+            border: "1px dashed #cbd5e1",
+          }}
+        >
+          <b style={{ color: "#334155" }}>No controls match the active framework or filters</b>
+          <small>Adjust or clear filters to visualize domain distribution.</small>
+        </div>
+      ) : chartMode === "bar" ? (
+        <div style={{ width: "100%", height: 210 }}>
+          {isClient ? (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={rows}
+                margin={{ top: 10, right: 12, left: -18, bottom: 4 }}
+                onClick={(state) => {
+                  if (onSelectDomain && state && typeof state.activeLabel === "string") {
+                    onSelectDomain(state.activeLabel);
+                  }
+                }}
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf1f5" />
+                <XAxis
+                  dataKey="code"
+                  tick={{ fontSize: 9.5, fill: "#475569", fontWeight: 700 }}
+                  axisLine={{ stroke: "#e2e8f0" }}
+                  tickLine={false}
+                  interval={0}
+                  angle={-22}
+                  textAnchor="end"
+                  height={38}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 10, fill: "#64748b" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  cursor={{ fill: "rgba(15, 118, 110, 0.06)" }}
+                  contentStyle={{
+                    borderRadius: 8,
+                    border: "1px solid #e2e8f0",
+                    fontSize: 11.5,
+                    boxShadow: "0 10px 24px rgba(15, 23, 42, 0.08)",
+                  }}
+                  labelFormatter={(label) => {
+                    const match = rows.find((r) => r.code === String(label));
+                    return match ? `${match.code} — ${match.name}` : String(label);
+                  }}
+                  formatter={(val, _name, item) => {
+                    const row = item?.payload as DomainDistributionRow | undefined;
+                    if (!row) return [val, "Controls"];
+                    const typeTag = row.isIfb ? "IFB-Specific" : "Core GRC";
+                    return [
+                      `${val} control${Number(val) === 1 ? "" : "s"} (${row.pct}%) · ${row.shariahCount} Shariah · ${typeTag}`,
+                      "Distribution",
+                    ];
+                  }}
+                />
+                <Bar
+                  dataKey="controlCount"
+                  name="Controls"
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={34}
+                  animationDuration={420}
+                  style={{ cursor: onSelectDomain ? "pointer" : "default" }}
+                >
+                  {rows.map((entry) => {
+                    const isSelected = activeDomain === entry.code;
+                    const dimmed = activeDomain !== "ALL" && !isSelected;
+                    return (
+                      <Cell
+                        key={`dom-bar-${entry.code}`}
+                        fill={entry.color}
+                        fillOpacity={dimmed ? 0.28 : 1}
+                        stroke={isSelected ? "#0f172a" : "none"}
+                        strokeWidth={isSelected ? 1.5 : 0}
+                      />
+                    );
+                  })}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <div className="chart-skeleton" style={{ height: 210 }} />
+          )}
+        </div>
+      ) : (
+        <div className="cat-donut-wrap">
+          {isClient ? (
+            <>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={visibleRows}
+                    dataKey="controlCount"
+                    nameKey="code"
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={56}
+                    outerRadius={84}
+                    paddingAngle={2}
+                    animationDuration={420}
+                    onClick={(_data, index) => {
+                      const target = visibleRows[index];
+                      if (onSelectDomain && target) {
+                        onSelectDomain(target.code);
+                      }
+                    }}
+                    style={{ cursor: onSelectDomain ? "pointer" : "default" }}
+                  >
+                    {visibleRows.map((entry) => {
+                      const isSelected = activeDomain === entry.code;
+                      const dimmed = activeDomain !== "ALL" && !isSelected;
+                      return (
+                        <Cell
+                          key={`dom-pie-${entry.code}`}
+                          fill={entry.color}
+                          fillOpacity={dimmed ? 0.28 : 1}
+                          stroke={isSelected ? "#0f172a" : "#ffffff"}
+                          strokeWidth={isSelected ? 2 : 1.5}
+                        />
+                      );
+                    })}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={{
+                      borderRadius: 8,
+                      border: "1px solid #e2e8f0",
+                      fontSize: 11.5,
+                      boxShadow: "0 10px 24px rgba(15, 23, 42, 0.08)",
+                    }}
+                    formatter={(val, _name, item) => {
+                      const row = item?.payload as DomainDistributionRow | undefined;
+                      if (!row) return [val, "Controls"];
+                      const typeTag = row.isIfb ? "IFB-Specific" : "Core GRC";
+                      return [
+                        `${val} control${Number(val) === 1 ? "" : "s"} (${row.pct}%) · ${row.shariahCount} Shariah · ${typeTag}`,
+                        `${row.code} — ${row.name}`,
+                      ];
+                    }}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              <div className="cat-donut-center tabular-nums">
+                <strong>{activeRow ? activeRow.controlCount : totalControls}</strong>
+                <span>{activeRow ? activeRow.code : "Controls"}</span>
+              </div>
+            </>
+          ) : (
+            <div className="chart-skeleton" style={{ height: 210 }} />
+          )}
+        </div>
+      )}
+
+      <div
+        style={{
+          display: "flex",
+          gap: 14,
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          fontSize: 10.5,
+          color: "#475569",
+          marginTop: 4,
+        }}
+      >
+        <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <span
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: 2,
+                background: "#0f766e",
+                display: "inline-block",
+              }}
+            />
+            IFB-Specific Domains
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <span
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: 2,
+                background: "#182e4b",
+                display: "inline-block",
+              }}
+            />
+            Core Banking &amp; GRC Domains
+          </span>
+        </div>
+        <span className="tabular-nums" style={{ color: "#64748b", fontWeight: 600 }}>
+          {visibleRows.length} / {rows.length} active domains · {totalControls} total
+        </span>
       </div>
     </div>
   );

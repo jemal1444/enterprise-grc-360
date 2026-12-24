@@ -125,6 +125,79 @@ public class GrcRegisterController {
         return jdbc.queryForMap("select * from risk where id=?",id);
     }
 
+    private static final Set<String> ALLOWED_RISK_STATUSES = Set.of("OPEN", "MONITORING", "MITIGATED", "CLOSED");
+
+    @PreAuthorize("hasRole('GRC_ADMIN')")
+    @PatchMapping("/risks/batch-status")
+    public Map<String, Object> updateRiskBatchStatus(@RequestBody Map<String, Object> body, Authentication auth) {
+        Object rawIds = body.get("ids");
+        if (!(rawIds instanceof List<?> list) || list.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one valid risk ID to update.");
+        }
+        Set<Long> uniqueIds = new LinkedHashSet<>();
+        for (Object item : list) {
+            if (item == null) continue;
+            try {
+                long parsed = item instanceof Number n ? n.longValue() : Long.parseLong(item.toString().trim());
+                if (parsed > 0) uniqueIds.add(parsed);
+            } catch (NumberFormatException ignored) {}
+        }
+        if (uniqueIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one valid risk ID to update.");
+        }
+
+        String status = Objects.toString(body.get("status"), "").trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_RISK_STATUSES.contains(status)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Status must be one of OPEN, MONITORING, MITIGATED, or CLOSED.");
+        }
+
+        String rawReason = Objects.toString(body.get("changeReason"), "").trim();
+        String reason = rawReason.isEmpty() ? "Batch review status update from Enterprise Risk Matrix" : rawReason;
+        String actor = auth != null ? auth.getName() : "admin";
+
+        int updatedCount = 0;
+        int unchangedCount = 0;
+        List<Long> updatedIds = new ArrayList<>();
+
+        for (Long id : uniqueIds) {
+            List<Map<String, Object>> rows = jdbc.queryForList("select id, risk_code, title, status from risk where id=?", id);
+            if (rows.isEmpty()) continue;
+            Map<String, Object> prev = rows.get(0);
+            String prevStatus = Objects.toString(prev.get("status"), "OPEN").trim().toUpperCase(Locale.ROOT);
+            if (prevStatus.equals(status)) {
+                unchangedCount++;
+                continue;
+            }
+            jdbc.update("update risk set status=? where id=?", status, id);
+            jdbc.update(
+                "insert into risk_audit_log(risk_id,risk_code,risk_title,event_type,field_label,old_value,new_value,changed_by,actor_role,reason) values (?,?,?,?,?,?,?,?,?,?)",
+                id,
+                Objects.toString(prev.get("risk_code"), ""),
+                Objects.toString(prev.get("title"), ""),
+                "STATUS_CHANGE",
+                "Mitigation Status",
+                prevStatus,
+                status,
+                actor,
+                "GRC_ADMIN",
+                reason
+            );
+            updatedCount++;
+            updatedIds.add(id);
+        }
+
+        if (updatedCount == 0 && unchangedCount == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No matching risk records found for the selected IDs.");
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("updatedCount", updatedCount);
+        result.put("unchangedCount", unchangedCount);
+        result.put("status", status);
+        result.put("updatedIds", updatedIds);
+        return result;
+    }
+
     @PreAuthorize("hasRole('GRC_ADMIN')")
     @PatchMapping("/risks/{id}") public Map<String,Object> updateRisk(@PathVariable long id,@RequestBody Map<String,Object>x, Authentication auth){
         exists("risk",id);

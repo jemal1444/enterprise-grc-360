@@ -486,6 +486,12 @@ export default function EnterpriseRiskMatrix({
   const [showScoringGuide, setShowScoringGuide] = useState(false);
   const [deptCriticalLimit, setDeptCriticalLimit] = useState<number>(1);
   const [printReportOpen, setPrintReportOpen] = useState(false);
+  const [selectedRiskIds, setSelectedRiskIds] = useState<number[]>([]);
+  const [batchStatus, setBatchStatus] = useState<"OPEN" | "MONITORING" | "MITIGATED" | "CLOSED">(
+    "MITIGATED"
+  );
+  const [batchReason, setBatchReason] = useState("");
+  const [batchUpdating, setBatchUpdating] = useState(false);
 
   const [detailRiskId, setDetailRiskId] = useState<number | null>(null);
   const [detailRemOwner, setDetailRemOwner] = useState("");
@@ -497,6 +503,13 @@ export default function EnterpriseRiskMatrix({
   const [newMsOwner, setNewMsOwner] = useState("");
   const [newMsDate, setNewMsDate] = useState("");
   const [newMsStatus, setNewMsStatus] = useState<RiskMilestone["status"]>("PENDING");
+
+  const [inlineMilestoneRiskId, setInlineMilestoneRiskId] = useState<number | null>(null);
+  const [inlineMsTitle, setInlineMsTitle] = useState("");
+  const [inlineMsOwner, setInlineMsOwner] = useState("");
+  const [inlineMsDate, setInlineMsDate] = useState("");
+  const [inlineMsStatus, setInlineMsStatus] = useState<RiskMilestone["status"]>("PENDING");
+  const [savingInlineMs, setSavingInlineMs] = useState(false);
 
   const loadAuditLogs = useCallback(async () => {
     if (!token) return;
@@ -805,6 +818,101 @@ export default function EnterpriseRiskMatrix({
     }
   }
 
+  function toggleRiskSelection(id: number) {
+    setSelectedRiskIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAllVisibleRisks() {
+    const visibleIds = filteredRisks.map((r) => r.id);
+    const allSelected =
+      visibleIds.length > 0 && visibleIds.every((id) => selectedRiskIds.includes(id));
+    if (allSelected) {
+      const visibleSet = new Set(visibleIds);
+      setSelectedRiskIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedRiskIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  }
+
+  async function handleBatchStatusUpdate() {
+    if (!canEdit || selectedRiskIds.length === 0) return;
+    setBatchUpdating(true);
+    try {
+      const reasonText =
+        batchReason.trim() || "Batch review status update from Enterprise Risk Matrix";
+      const doBatchRequest = async (bearer: string) =>
+        fetch(`${apiBase}/risks/batch-status`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          },
+          body: JSON.stringify({
+            ids: selectedRiskIds,
+            status: batchStatus,
+            changeReason: reasonText,
+          }),
+        });
+
+      let activeToken = token;
+      let res = await doBatchRequest(activeToken);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          activeToken = refreshed.accessToken;
+          res = await doBatchRequest(activeToken);
+        }
+      }
+
+      let updatedCount = 0;
+      let unchangedCount = 0;
+
+      if (res.status === 404 || res.status === 405) {
+        // Fallback for backends that expose only single-record PATCH /risks/:id
+        for (const id of selectedRiskIds) {
+          const singleRes = await fetch(`${apiBase}/risks/${id}`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+            },
+            body: JSON.stringify({ status: batchStatus, changeReason: reasonText }),
+          });
+          if (!singleRes.ok) {
+            throw new Error(`Batch update failed while updating risk #${id}`);
+          }
+          updatedCount++;
+        }
+      } else {
+        const payload = await res.json().catch(() => null);
+        if (!res.ok) {
+          throw new Error(payload?.message || "Could not batch update selected risk statuses");
+        }
+        updatedCount = Number(payload?.updatedCount ?? 0);
+        unchangedCount = Number(payload?.unchangedCount ?? 0);
+      }
+
+      setSelectedRiskIds([]);
+      setBatchReason("");
+      await Promise.all([loadRisks(), loadAuditLogs()]);
+      if (updatedCount === 0 && unchangedCount > 0) {
+        onNotify(`${unchangedCount} selected risk(s) were already marked ${batchStatus}`);
+      } else {
+        onNotify(
+          `Updated ${updatedCount} risk${updatedCount === 1 ? "" : "s"} to ${batchStatus}` +
+            (unchangedCount > 0 ? ` (${unchangedCount} unchanged)` : "") +
+            " & logged to audit trail"
+        );
+      }
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBatchUpdating(false);
+    }
+  }
+
   function startEditRisk(r: EnterpriseRiskItem) {
     const inh = getRiskCoordinates(r, "INHERENT");
     const res = getRiskCoordinates(r, "RESIDUAL");
@@ -949,6 +1057,129 @@ export default function EnterpriseRiskMatrix({
       `Added target completion milestone: ${title}`,
       `Milestone added to ${detailRisk.risk_code}`
     );
+  }
+
+  function toggleInlineMilestoneForm(r: EnterpriseRiskItem) {
+    if (inlineMilestoneRiskId === r.id) {
+      setInlineMilestoneRiskId(null);
+      return;
+    }
+    setInlineMilestoneRiskId(r.id);
+    setInlineMsTitle("");
+    setInlineMsOwner(r.remediation_owner?.trim() || r.owner?.trim() || "");
+    setInlineMsDate(r.remediation_target_date || "");
+    setInlineMsStatus("PENDING");
+  }
+
+  async function handleAddInlineMilestone(e: React.FormEvent, r: EnterpriseRiskItem) {
+    e.preventDefault();
+    if (!canEdit) return;
+    const title = inlineMsTitle.trim();
+    if (!title) return;
+    setSavingInlineMs(true);
+    try {
+      const existing = Array.isArray(r.remediation_milestones) ? r.remediation_milestones : [];
+      const added: RiskMilestone = {
+        id: -Date.now(),
+        title,
+        task_owner: inlineMsOwner.trim() || r.remediation_owner?.trim() || r.owner?.trim() || "Unassigned",
+        target_date: inlineMsDate || r.remediation_target_date || "",
+        status: inlineMsStatus,
+        completed_at: inlineMsStatus === "COMPLETED" ? new Date().toISOString() : null,
+      };
+      const nextMilestones = [...existing, added];
+
+      const doPatch = async (bearer: string) =>
+        fetch(`${apiBase}/risks/${r.id}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          },
+          body: JSON.stringify({
+            remediationMilestones: nextMilestones,
+            changeReason: `Inline milestone added: ${title}`,
+          }),
+        });
+
+      let activeToken = token;
+      let res = await doPatch(activeToken);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          activeToken = refreshed.accessToken;
+          res = await doPatch(activeToken);
+        }
+      }
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        throw new Error(payload?.message || "Could not add milestone step");
+      }
+
+      setInlineMsTitle("");
+      setInlineMilestoneRiskId(null);
+      onNotify(`Added remediation milestone step to ${r.risk_code}`);
+      await Promise.all([loadRisks(), loadAuditLogs()]);
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setSavingInlineMs(false);
+    }
+  }
+
+  async function handleCycleInlineMilestoneStatus(r: EnterpriseRiskItem, milestone: RiskMilestone) {
+    if (!canEdit || savingInlineMs) return;
+    const nextStatus: RiskMilestone["status"] =
+      milestone.status === "PENDING"
+        ? "IN_PROGRESS"
+        : milestone.status === "IN_PROGRESS"
+          ? "COMPLETED"
+          : "PENDING";
+    setSavingInlineMs(true);
+    try {
+      const existing = Array.isArray(r.remediation_milestones) ? r.remediation_milestones : [];
+      const nextMilestones = existing.map((m) =>
+        m.id === milestone.id
+          ? {
+              ...m,
+              status: nextStatus,
+              completed_at: nextStatus === "COMPLETED" ? new Date().toISOString() : null,
+            }
+          : m
+      );
+      const doPatch = async (bearer: string) =>
+        fetch(`${apiBase}/risks/${r.id}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          },
+          body: JSON.stringify({
+            remediationMilestones: nextMilestones,
+            changeReason: `Milestone "${milestone.title}" cycled to ${nextStatus}`,
+          }),
+        });
+
+      let activeToken = token;
+      let res = await doPatch(activeToken);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          activeToken = refreshed.accessToken;
+          res = await doPatch(activeToken);
+        }
+      }
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        throw new Error(payload?.message || "Could not update milestone status");
+      }
+      onNotify(`${r.risk_code}: "${milestone.title}" marked ${nextStatus.replace("_", " ")}`);
+      await Promise.all([loadRisks(), loadAuditLogs()]);
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setSavingInlineMs(false);
+    }
   }
 
   async function handleQuickMilestoneStatus(
@@ -1230,7 +1461,7 @@ export default function EnterpriseRiskMatrix({
             <label className="rm-select-wrap">
               <Users size={12} aria-hidden="true" />
               <select
-                aria-label="Filter risks by risk owner"
+                aria-label="Filter risks by department owner"
                 className="rm-category-select"
                 value={ownerFilter}
                 onChange={(e) => {
@@ -1239,7 +1470,7 @@ export default function EnterpriseRiskMatrix({
                 }}
               >
                 <option value="ALL">
-                  All Risk Owners ({riskOwnerFilterOptions.length})
+                  All Department Owners ({riskOwnerFilterOptions.length})
                 </option>
                 {riskOwnerFilterOptions.map((opt) => (
                   <option key={opt.name} value={opt.name}>
@@ -1677,18 +1908,38 @@ export default function EnterpriseRiskMatrix({
                 </div>
               </div>
 
-              <label className="rm-threshold-limit">
-                <span>Dept. Critical Limit</span>
-                <select
-                  aria-label="Acceptable critical risk limit per department"
-                  value={deptCriticalLimit}
-                  onChange={(e) => setDeptCriticalLimit(Number(e.target.value))}
-                >
-                  <option value={1}>1 / dept</option>
-                  <option value={2}>2 / dept</option>
-                  <option value={3}>3 / dept</option>
-                </select>
-              </label>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <label className="rm-threshold-limit">
+                  <span>Department Owner</span>
+                  <select
+                    aria-label="Quick-filter matrix by department owner"
+                    value={ownerFilter}
+                    onChange={(e) => {
+                      setOwnerFilter(e.target.value);
+                      setSelectedCell(null);
+                    }}
+                  >
+                    <option value="ALL">All Departments ({riskOwnerFilterOptions.length})</option>
+                    {riskOwnerFilterOptions.map((opt) => (
+                      <option key={opt.name} value={opt.name}>
+                        {opt.name} ({opt.count})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="rm-threshold-limit">
+                  <span>Dept. Critical Limit</span>
+                  <select
+                    aria-label="Acceptable critical risk limit per department"
+                    value={deptCriticalLimit}
+                    onChange={(e) => setDeptCriticalLimit(Number(e.target.value))}
+                  >
+                    <option value={1}>1 / dept</option>
+                    <option value={2}>2 / dept</option>
+                    <option value={3}>3 / dept</option>
+                  </select>
+                </label>
+              </div>
             </div>
 
             <div className="rm-matrix-frame">
@@ -1916,6 +2167,43 @@ export default function EnterpriseRiskMatrix({
                 </small>
               </div>
               <div className="rm-register-tools">
+                {canEdit && filteredRisks.length > 0 && (
+                  <label
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 5,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: "#334155",
+                      cursor: "pointer",
+                      padding: "3px 8px",
+                      borderRadius: 6,
+                      border: "1px solid #cbd5e1",
+                      background: "#f8fafc",
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible risks for batch status update"
+                      checked={
+                        filteredRisks.length > 0 &&
+                        filteredRisks.every((r) => selectedRiskIds.includes(r.id))
+                      }
+                      onChange={toggleSelectAllVisibleRisks}
+                    />
+                    Select all
+                  </label>
+                )}
+                <button
+                  type="button"
+                  className="mini-btn rm-reg-export-btn"
+                  onClick={handleExportMatrixPdf}
+                  disabled={filteredRisks.length === 0}
+                  title="Download formatted Risk Matrix & Register PDF report"
+                >
+                  <FileText size={12} /> Export PDF
+                </button>
                 <button
                   type="button"
                   className="mini-btn rm-reg-export-btn"
@@ -1943,6 +2231,87 @@ export default function EnterpriseRiskMatrix({
               </div>
             </div>
 
+            {canEdit && selectedRiskIds.length > 0 && (
+              <div
+                role="region"
+                aria-label="Batch risk review status update toolbar"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 10,
+                  flexWrap: "wrap",
+                  padding: "10px 12px",
+                  marginBottom: 10,
+                  borderRadius: 9,
+                  background: "#eef6ff",
+                  border: "1px solid #93c5fd",
+                }}
+              >
+                <span className="tabular-nums" style={{ fontSize: 12, fontWeight: 700, color: "#182e4b" }}>
+                  {selectedRiskIds.length} risk{selectedRiskIds.length === 1 ? "" : "s"} selected
+                </span>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", flex: 1, justifyContent: "flex-end" }}>
+                  <select
+                    aria-label="Batch review status"
+                    className="ia-inline-select"
+                    value={batchStatus}
+                    onChange={(e) =>
+                      setBatchStatus(
+                        e.target.value as "OPEN" | "MONITORING" | "MITIGATED" | "CLOSED"
+                      )
+                    }
+                    style={{ fontWeight: 700, minWidth: 125 }}
+                  >
+                    <option value="OPEN">OPEN</option>
+                    <option value="MONITORING">MONITORING</option>
+                    <option value="MITIGATED">MITIGATED</option>
+                    <option value="CLOSED">CLOSED</option>
+                  </select>
+                  <input
+                    type="text"
+                    aria-label="Optional review reason for batch status update"
+                    placeholder="Optional audit reason (e.g. Q4 review)..."
+                    value={batchReason}
+                    onChange={(e) => setBatchReason(e.target.value)}
+                    style={{
+                      minWidth: 190,
+                      flex: "0 1 240px",
+                      fontSize: 11.5,
+                      padding: "5px 9px",
+                      borderRadius: 6,
+                      border: "1px solid #cbd5e1",
+                      background: "#fff",
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={batchUpdating}
+                    onClick={() => void handleBatchStatusUpdate()}
+                    style={{
+                      fontSize: 11.5,
+                      padding: "5px 11px",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                    }}
+                  >
+                    <Check size={13} /> {batchUpdating ? "Updating..." : "Update Status"}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={batchUpdating}
+                    onClick={() => setSelectedRiskIds([])}
+                    style={{ fontSize: 11.5, padding: "5px 10px" }}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="rm-register-list">
               {filteredRisks.length > 0 ? (
                 filteredRisks.map((r) => {
@@ -1954,6 +2323,7 @@ export default function EnterpriseRiskMatrix({
                     selectedCell?.impact === activeCoords.impact;
 
                   const isEditing = editingRiskId === r.id;
+                  const isSelected = selectedRiskIds.includes(r.id);
                   const milestones = r.remediation_milestones ?? [];
                   const completedMs = milestones.filter((m) => m.status === "COMPLETED").length;
 
@@ -1961,11 +2331,30 @@ export default function EnterpriseRiskMatrix({
                     <div
                       key={r.id}
                       className={isHighlighted ? "rm-risk-card highlighted" : "rm-risk-card"}
+                      style={
+                        isSelected
+                          ? {
+                              borderColor: "#2563eb",
+                              background: "#f8fbff",
+                              boxShadow: "0 0 0 1px rgba(37, 99, 235, 0.2)",
+                            }
+                          : undefined
+                      }
                       onMouseEnter={() => setHoveredRiskId(r.id)}
                       onMouseLeave={() => setHoveredRiskId(null)}
                     >
                       <div className="rm-risk-top">
-                        <div>
+                        <div style={{ display: "flex", alignItems: "flex-start", gap: 8, minWidth: 0, flex: 1 }}>
+                          {canEdit && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${r.risk_code} for batch update`}
+                              checked={isSelected}
+                              onChange={() => toggleRiskSelection(r.id)}
+                              style={{ marginTop: 3, cursor: "pointer", flexShrink: 0 }}
+                            />
+                          )}
+                        <div style={{ minWidth: 0 }}>
                           <button
                             type="button"
                             className="rm-risk-title-btn"
@@ -2010,6 +2399,7 @@ export default function EnterpriseRiskMatrix({
                             )}
                           </div>
                         </div>
+                        </div>
                         <span className={`rm-sev-tag ${activeCoords.band.toLowerCase()} tabular-nums`}>
                           {getBandLabel(activeCoords.band)} ({activeCoords.score})
                         </span>
@@ -2050,6 +2440,16 @@ export default function EnterpriseRiskMatrix({
                           {canEdit && (
                             <button
                               type="button"
+                              className={inlineMilestoneRiskId === r.id ? "rm-icon-btn active" : "rm-icon-btn"}
+                              title={`Add remediation milestone step inline for ${r.risk_code}`}
+                              onClick={() => toggleInlineMilestoneForm(r)}
+                            >
+                              <Plus size={11} /> Milestone
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
                               className={isEditing ? "rm-icon-btn active" : "rm-icon-btn"}
                               title={`Edit scores, owner, or mitigation for ${r.risk_code}`}
                               onClick={() => (isEditing ? setEditingRiskId(null) : startEditRisk(r))}
@@ -2067,6 +2467,192 @@ export default function EnterpriseRiskMatrix({
                           </button>
                         </div>
                       </div>
+
+                      {milestones.length > 0 && inlineMilestoneRiskId !== r.id && (
+                        <div
+                          style={{
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: 5,
+                            marginTop: 7,
+                            paddingTop: 7,
+                            borderTop: "1px dashed #e2e8f0",
+                          }}
+                        >
+                          {milestones.slice(0, 4).map((m) => (
+                            <button
+                              key={m.id}
+                              type="button"
+                              disabled={!canEdit || savingInlineMs}
+                              title={
+                                canEdit
+                                  ? "Click to cycle status (Pending → In Progress → Completed)"
+                                  : m.title
+                              }
+                              onClick={() => void handleCycleInlineMilestoneStatus(r, m)}
+                              style={{
+                                border: "1px solid transparent",
+                                cursor: canEdit ? (savingInlineMs ? "wait" : "pointer") : "default",
+                                fontSize: 10,
+                                fontWeight: 600,
+                                padding: "2px 7px",
+                                borderRadius: 5,
+                                background:
+                                  m.status === "COMPLETED"
+                                    ? "#dcfce7"
+                                    : m.status === "IN_PROGRESS"
+                                      ? "#dbeafe"
+                                      : "#f1f5f9",
+                                color:
+                                  m.status === "COMPLETED"
+                                    ? "#166534"
+                                    : m.status === "IN_PROGRESS"
+                                      ? "#1d4ed8"
+                                      : "#475569",
+                              }}
+                            >
+                              {m.title} · {m.status.replace("_", " ")}
+                            </button>
+                          ))}
+                          {milestones.length > 4 && (
+                            <button
+                              type="button"
+                              className="rm-icon-btn"
+                              onClick={() => openRiskDetail(r)}
+                              style={{ fontSize: 10 }}
+                            >
+                              +{milestones.length - 4} more
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      {canEdit && inlineMilestoneRiskId === r.id && (
+                        <form
+                          className="rm-inline-edit"
+                          onSubmit={(e) => void handleAddInlineMilestone(e, r)}
+                          aria-label={`Add remediation milestone for ${r.risk_code}`}
+                          style={{ background: "#f8fafc", borderColor: "#cbd5e1" }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              marginBottom: 8,
+                            }}
+                          >
+                            <b style={{ fontSize: 11.5, color: "#182e4b" }}>
+                              Add Remediation Milestone Step · {r.risk_code}
+                            </b>
+                            <span className="muted tabular-nums" style={{ fontSize: 10.5 }}>
+                              {completedMs}/{milestones.length} completed
+                            </span>
+                          </div>
+                          {milestones.length > 0 && (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: 5,
+                                marginBottom: 8,
+                              }}
+                            >
+                              {milestones.map((m) => (
+                                <button
+                                  key={m.id}
+                                  type="button"
+                                  disabled={savingInlineMs}
+                                  title="Click to cycle milestone status (Pending → In Progress → Completed)"
+                                  onClick={() => void handleCycleInlineMilestoneStatus(r, m)}
+                                  style={{
+                                    border: "1px solid transparent",
+                                    cursor: savingInlineMs ? "wait" : "pointer",
+                                    fontSize: 10,
+                                    fontWeight: 600,
+                                    padding: "2px 7px",
+                                    borderRadius: 5,
+                                    background:
+                                      m.status === "COMPLETED"
+                                        ? "#dcfce7"
+                                        : m.status === "IN_PROGRESS"
+                                          ? "#dbeafe"
+                                          : "#f1f5f9",
+                                    color:
+                                      m.status === "COMPLETED"
+                                        ? "#166534"
+                                        : m.status === "IN_PROGRESS"
+                                          ? "#1d4ed8"
+                                          : "#475569",
+                                  }}
+                                >
+                                  {m.title} ({m.status.replace("_", " ")})
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          <div className="rm-inline-edit-grid">
+                            <label>
+                              Milestone Step Title
+                              <input
+                                type="text"
+                                required
+                                placeholder="e.g. Deploy MFA control across core gateway"
+                                value={inlineMsTitle}
+                                onChange={(e) => setInlineMsTitle(e.target.value)}
+                              />
+                            </label>
+                            <label>
+                              Task Owner
+                              <input
+                                type="text"
+                                placeholder={r.remediation_owner || r.owner || "Assignee name"}
+                                value={inlineMsOwner}
+                                onChange={(e) => setInlineMsOwner(e.target.value)}
+                              />
+                            </label>
+                            <label>
+                              Target Date
+                              <input
+                                type="date"
+                                value={inlineMsDate}
+                                onChange={(e) => setInlineMsDate(e.target.value)}
+                              />
+                            </label>
+                            <label>
+                              Status
+                              <select
+                                value={inlineMsStatus}
+                                onChange={(e) =>
+                                  setInlineMsStatus(e.target.value as RiskMilestone["status"])
+                                }
+                              >
+                                <option value="PENDING">PENDING</option>
+                                <option value="IN_PROGRESS">IN_PROGRESS</option>
+                                <option value="COMPLETED">COMPLETED</option>
+                              </select>
+                            </label>
+                          </div>
+                          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                            <button
+                              type="submit"
+                              className="primary"
+                              disabled={savingInlineMs || !inlineMsTitle.trim()}
+                              style={{ fontSize: 11.5, padding: "5px 11px" }}
+                            >
+                              <Check size={12} /> {savingInlineMs ? "Saving..." : "Add Step"}
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary"
+                              onClick={() => setInlineMilestoneRiskId(null)}
+                              style={{ fontSize: 11.5, padding: "5px 10px" }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
 
                       {canEdit && isEditing && (
                         <form

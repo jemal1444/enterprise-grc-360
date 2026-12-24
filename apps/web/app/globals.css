@@ -1504,3 +1504,90 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
 .ia-aup-rule-main small{font-size:8.5px;color:#64748b;line-height:1.4}
 @media(max-width:1100px){.ia-iso-kpi-strip,.ia-aigf-grid,.ia-grc-deep-head,.ia-grc-deep-grid{grid-template-columns:1fr}.ia-span-2{grid-column:span 1}}
 
+/* === IFB Catalog Row Filter Transition & Dual Analytics Grid === */
+@keyframes catRowFadeSlideUp{
+  from{opacity:0;transform:translate3d(0,12px,0)}
+  to{opacity:1;transform:translate3d(0,0,0)}
+}
+.cat-row-animate{
+  animation:catRowFadeSlideUp 320ms cubic-bezier(0.22,1,0.36,1) both;
+  animation-delay:calc(min(var(--row-idx,0),16) * 26ms);
+  transition:background-color 180ms ease,box-shadow 180ms ease;
+  will-change:transform,opacity;
+}
+.cat-charts-dual-grid{
+  display:grid;
+  grid-template-columns:minmax(0,1.22fr) minmax(0,0.78fr);
+  gap:12px;
+  margin-bottom:10px;
+  align-items:stretch;
+}
+.cat-charts-dual-grid>.cat-chart-card{
+  margin-bottom:0 !important;
+  height:100%;
+  justify-content:space-between;
+}
+.cat-chart-mode-toggle{
+  display:inline-flex;
+  align-items:center;
+  border:1px solid #cbd5e1;
+  border-radius:7px;
+  background:#fff;
+  padding:2px;
+  gap:2px;
+}
+.cat-chart-mode-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  border:0;
+  background:transparent;
+  color:#475569;
+  font-size:10.5px;
+  font-weight:700;
+  padding:3px 7px;
+  border-radius:5px;
+  cursor:pointer;
+  transition:background-color 150ms ease,color 150ms ease;
+}
+.cat-chart-mode-btn:hover{background:#f1f5f9;color:#182e4b}
+.cat-chart-mode-btn.active{background:#182e4b;color:#fff}
+.cat-donut-wrap{
+  position:relative;
+  width:100%;
+  height:210px;
+}
+.cat-donut-center{
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  text-align:center;
+  pointer-events:none;
+  line-height:1.15;
+}
+.cat-donut-center strong{
+  display:block;
+  font-size:20px;
+  color:#182e4b;
+  font-weight:800;
+}
+.cat-donut-center span{
+  display:block;
+  font-size:9.5px;
+  font-weight:700;
+  color:#64748b;
+  text-transform:uppercase;
+  letter-spacing:0.35px;
+}
+@media(max-width:1120px){
+  .cat-charts-dual-grid{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  .cat-row-animate{
+    animation:none !important;
+    opacity:1 !important;
+    transform:none !important;
+    transition:none !important;
+  }
+}

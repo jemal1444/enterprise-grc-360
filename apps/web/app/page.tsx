@@ -65,7 +65,13 @@ import IfbGrcCatalog from "@/components/IfbGrcCatalog";
 import InternalAuditWorkspace, { InternalAuditView } from "@/components/InternalAuditWorkspace";
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
 import SystemDiagnosticsPanel from "@/components/SystemDiagnosticsPanel";
+import TechnologyItGrcWorkspace from "@/components/TechnologyItGrcWorkspace";
 import UserRoleAdminPanel from "@/components/UserRoleAdminPanel";
+import {
+  IT_GRC_NAV_GROUPS,
+  IT_GRC_VIEW_KEYS,
+  type ItGrcViewKey,
+} from "@/lib/it-grc-data";
 import {
   DEFAULT_VIEWER_PERMISSIONS,
   normalizeArrayPayload,
@@ -212,6 +218,7 @@ export default function Home() {
   const [mobileNav, setMobileNav] = useState(false);
   const [showMoreAuditNav, setShowMoreAuditNav] = useState(false);
   const [showMoreGrcNav, setShowMoreGrcNav] = useState(false);
+  const [showItGrcNav, setShowItGrcNav] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [toast, setToast] = useState("");
@@ -281,6 +288,7 @@ export default function Home() {
 
   const isInternalAuditView = INTERNAL_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
   const isNbeAuditView = NBE_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
+  const isItGrcView = IT_GRC_VIEW_KEYS.has(effectiveActive);
   const canCreateAnyWorkItem = permissions.canEditNonAuditGrc || permissions.canEditAudit;
 
   const allowedWorkItemModules = useMemo(() => {
@@ -842,6 +850,7 @@ export default function Home() {
             defaultReviewCadence: configDraft.default_review_cadence,
             riskAppetiteThreshold: configDraft.risk_appetite_threshold,
             overdueEscalationDays: configDraft.overdue_escalation_days,
+            evidenceFreshnessDays: configDraft.evidence_freshness_days ?? 90,
             enforceShariahLaunchGate: configDraft.enforce_shariah_launch_gate,
           }),
         });
@@ -1139,6 +1148,7 @@ export default function Home() {
     !permissions.canEditNonAuditGrc &&
     !isInternalAuditView &&
     !isNbeAuditView &&
+    !isItGrcView &&
     effectiveActive !== "Overview" &&
     effectiveActive !== "SLA & Deadlines" &&
     effectiveActive !== "User & Role Management" &&
@@ -1359,6 +1369,75 @@ export default function Home() {
           );
         })()}
 
+        <div className="navlabel">TECHNOLOGY IT GRC 360</div>
+        <button
+          title="Technology GRC Dashboard"
+          className={effectiveActive === "IT GRC Dashboard" ? "nav active" : "nav"}
+          onClick={() => {
+            setActive("IT GRC Dashboard");
+            setShowItGrcNav(true);
+            setMobileNav(false);
+          }}
+        >
+          <Cpu /> Technology GRC 360
+        </button>
+        {(() => {
+          const itExpanded = showItGrcNav || isItGrcView;
+          const totalItems = IT_GRC_NAV_GROUPS.reduce((s, g) => s + g.items.length, 0);
+          return (
+            <>
+              <button
+                type="button"
+                title="All IT GRC Modules"
+                className="nav-collapse-btn"
+                onClick={() => setShowItGrcNav((prev) => !prev)}
+                aria-expanded={itExpanded}
+              >
+                <span className="nav-collapse-left">
+                  {itExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span>8 Domains · 20 Modules</span>
+                </span>
+                <span className="nav-collapse-count">{totalItems}</span>
+              </button>
+              {itExpanded && (
+                <div className="nav-sub-group" style={{ gap: 2 }}>
+                  {IT_GRC_NAV_GROUPS.map((grp) => (
+                    <div key={grp.domain} style={{ display: "grid", gap: 1, marginTop: 4 }}>
+                      <div
+                        style={{
+                          fontSize: 9,
+                          fontWeight: 800,
+                          letterSpacing: "0.08em",
+                          color: "rgba(148, 163, 184, 0.85)",
+                          padding: "3px 12px 1px",
+                        }}
+                      >
+                        {grp.label}
+                      </div>
+                      {grp.items.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          title={item.label}
+                          className={
+                            effectiveActive === item.key ? "nav nav-sub active" : "nav nav-sub"
+                          }
+                          onClick={() => {
+                            setActive(item.key);
+                            setMobileNav(false);
+                          }}
+                        >
+                          <ChevronRight size={12} /> {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          );
+        })()}
+
         {permissions.canManageUsersAndConfig && (
           <>
             <div className="navlabel navlabel-bottom">ADMINISTRATION</div>
@@ -1411,6 +1490,8 @@ export default function Home() {
                 ? "Internal Audit"
                 : isNbeAuditView
                 ? "NBE Audit"
+                : isItGrcView
+                ? "Technology IT GRC 360"
                 : effectiveActive === "User & Role Management" || effectiveActive === "Configuration"
                 ? "Administration"
                 : "Workspace"}
@@ -1617,7 +1698,7 @@ export default function Home() {
         </header>
 
         <div className="page">
-          {!isInternalAuditView && !isNbeAuditView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
+          {!isInternalAuditView && !isNbeAuditView && !isItGrcView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
             <>
               <div className="welcome">
                 <div>
@@ -1743,6 +1824,64 @@ export default function Home() {
                 onNavigateModule={(mod) => setActive(mod)}
               />
 
+              <div
+                className="panel"
+                style={{
+                  marginTop: 14,
+                  marginBottom: 14,
+                  padding: "14px 18px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 14,
+                  flexWrap: "wrap",
+                  background: "linear-gradient(125deg, #0f172a 0%, #182e4b 68%, #0f766e 100%)",
+                  color: "#fff",
+                  border: "none",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <span
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 9,
+                      background: "rgba(255,255,255,0.14)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <Cpu size={19} color="#fff" />
+                  </span>
+                  <div>
+                    <b style={{ fontSize: 14.5, color: "#fff" }}>
+                      Hijra Bank — Technology &amp; IT GRC 360
+                    </b>
+                    <div style={{ fontSize: 11.5, opacity: 0.85 }}>
+                      20 IT governance, cyber, infrastructure, digital API, resilience &amp; IT audit modules mapped across 15 frameworks
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    setShowItGrcNav(true);
+                    setActive("IT GRC Dashboard");
+                  }}
+                  style={{
+                    background: "#fff",
+                    color: "#0f172a",
+                    fontWeight: 700,
+                    fontSize: 12,
+                    border: "none",
+                  }}
+                >
+                  Open Technology GRC 360 <ChevronRight size={14} />
+                </button>
+              </div>
+
               <div className="section-heading" style={{ marginTop: 6 }}>
                 <div>
                   <h2>GRC operating landscape</h2>
@@ -1800,6 +1939,18 @@ export default function Home() {
               canEdit={permissions.canEditAudit}
               onNotify={(msg) => setToast(msg)}
               onRefreshParent={load}
+            />
+          )}
+
+          {isItGrcView && (
+            <TechnologyItGrcWorkspace
+              view={effectiveActive as ItGrcViewKey}
+              apiBase={activeApiBase}
+              token={token}
+              canEdit={permissions.canEditNonAuditGrc || permissions.canEditAudit}
+              onNavigate={(target) => setActive(target)}
+              onOpenApprovals={() => setApprovalsOpen(true)}
+              onNotify={(msg) => setToast(msg)}
             />
           )}
 
@@ -1949,6 +2100,21 @@ export default function Home() {
                         }
                       />
                     </label>
+                    <label>
+                      Evidence Freshness SLA (Days)
+                      <input
+                        type="number"
+                        min={7}
+                        max={365}
+                        value={configDraft.evidence_freshness_days ?? 90}
+                        onChange={(e) =>
+                          setConfigDraft({
+                            ...configDraft,
+                            evidence_freshness_days: Number(e.target.value),
+                          })
+                        }
+                      />
+                    </label>
                     <label className="report-check" style={{ alignSelf: "end", paddingBottom: 8 }}>
                       <input
                         type="checkbox"
@@ -2015,6 +2181,7 @@ export default function Home() {
 
           {!isInternalAuditView &&
             !isNbeAuditView &&
+            !isItGrcView &&
             effectiveActive !== "User & Role Management" &&
             effectiveActive !== "Configuration" &&
             effectiveActive !== "SLA & Deadlines" && (

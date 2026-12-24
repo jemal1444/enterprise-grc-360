@@ -129,6 +129,34 @@ export async function POST(
         mapping.checked_at = item.decided_at;
         synced = true;
       }
+    } else if (item.entity_type === "FINDING") {
+      const finding = (store.findings || []).find((f) => f.id === item.entity_id);
+      if (finding) {
+        if (typeof payload.status === "string" && payload.status.trim()) {
+          finding.status = payload.status.trim().toUpperCase();
+          synced = true;
+        }
+        if (typeof payload.verificationStatus === "string" && payload.verificationStatus.trim()) {
+          const vs = payload.verificationStatus.trim().toUpperCase();
+          if (vs === "PENDING" || vs === "SUBMITTED" || vs === "VERIFIED" || vs === "REOPENED") {
+            finding.verification_status = vs;
+            finding.verified_by = session.username;
+            synced = true;
+          }
+        }
+      }
+    } else if (item.entity_type === "NBE_REQUIREMENT") {
+      const nbeReq = (store.nbeRequirements || []).find((r) => r.id === item.entity_id);
+      if (nbeReq) {
+        if (typeof payload.complianceStatus === "string" && payload.complianceStatus.trim()) {
+          nbeReq.compliance_status = payload.complianceStatus.trim().toUpperCase() as typeof nbeReq.compliance_status;
+          synced = true;
+        }
+        if (typeof payload.attestationStatus === "string" && payload.attestationStatus.trim()) {
+          nbeReq.attestation_status = payload.attestationStatus.trim().toUpperCase() as typeof nbeReq.attestation_status;
+          synced = true;
+        }
+      }
     }
   } else if (decision === "APPROVED" && item.entity_type === "MAPPING") {
     const mapping = store.frameworkMappings.find((m) => m.id === item.entity_id);

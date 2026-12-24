@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   AlertCircle,
   BarChart3,
@@ -50,8 +50,10 @@ import { refreshClientSession } from "@/lib/client-session";
 import {
   CatalogBoardReportModal,
   DomainRiskScoreChart,
+  IslamicDomainDistributionChart,
   RiskWeightDistributionChart,
   downloadCsvFile,
+  type DomainDistributionRow,
   type DomainScoreChartRow,
   type RiskWeightDistributionRow,
 } from "@/components/IfbCatalogChartsAndReport";
@@ -119,6 +121,7 @@ export interface CatalogSummary {
   evidenceBackedControlsCount?: number;
   evidenceBackedPct?: number;
   staleEvidenceLinksCount?: number;
+  evidenceFreshnessThresholdDays?: number;
 }
 
 interface TraceabilityTargets {
@@ -601,6 +604,107 @@ export default function IfbGrcCatalog({
     frameworkFilter,
     typeFilter,
     criticalityFilter,
+    shariahOnly,
+    coverageFilter,
+    evidenceFilter,
+    controlQuery,
+    tableSearchQuery,
+    mappingsByControl,
+  ]);
+
+  const domainDistributionRows = useMemo<DomainDistributionRow[]>(() => {
+    const controls = payload?.controls || [];
+    const domains = payload?.domains || [];
+    const activeGroup = frameworkFilter.startsWith("GROUP:")
+      ? FRAMEWORK_QUICK_GROUPS.find((g) => g.key === frameworkFilter) || null
+      : null;
+    const activeFwId = frameworkFilter.startsWith("FW:")
+      ? Number(frameworkFilter.slice(3))
+      : null;
+    const activeWeightBand = weightFilter.startsWith("BAND:")
+      ? RISK_WEIGHT_FILTER_GROUPS.find((g) => g.key === weightFilter) || null
+      : null;
+    const activeExactWeight = weightFilter.startsWith("WT:")
+      ? Number(weightFilter.slice(3))
+      : null;
+    const q = controlQuery.trim().toLowerCase();
+    const tableQ = tableSearchQuery.trim().toLowerCase();
+
+    const scoped = controls.filter((c) => {
+      if (typeFilter !== "ALL" && c.control_type !== typeFilter) return false;
+      if (criticalityFilter !== "ALL" && c.criticality !== criticalityFilter) return false;
+      if (shariahOnly && !c.shariah_relevant) return false;
+
+      const weight = getControlRiskWeight(c);
+      if (activeWeightBand && !activeWeightBand.match(weight)) return false;
+      if (activeExactWeight !== null && weight !== activeExactWeight) return false;
+
+      const ctrlMappings = mappingsByControl.get(c.id) || [];
+      if (activeGroup) {
+        if (!ctrlMappings.some((m) => activeGroup.match(m.framework_code || "", m.framework_name || ""))) {
+          return false;
+        }
+      } else if (activeFwId !== null) {
+        if (!ctrlMappings.some((m) => m.framework_id === activeFwId)) {
+          return false;
+        }
+      }
+
+      const hasAnyMapping = ctrlMappings.length > 0;
+      const hasApprovedMapping = ctrlMappings.some((m) => m.mapping_status === "APPROVED");
+      if (coverageFilter === "UNMAPPED" && hasAnyMapping) return false;
+      if (coverageFilter === "UNAPPROVED" && hasApprovedMapping) return false;
+      if (coverageFilter === "APPROVED" && !hasApprovedMapping) return false;
+
+      if (evidenceFilter === "BACKED" && !c.evidence_backed) return false;
+      if (evidenceFilter === "STALE" && (c.stale_evidence_count || 0) <= 0) return false;
+      if (
+        evidenceFilter === "NONE" &&
+        ((c.fresh_evidence_count || 0) > 0 || (c.stale_evidence_count || 0) > 0)
+      ) {
+        return false;
+      }
+
+      if (q) {
+        const hay = `${c.control_code} ${c.title} ${c.domain} ${c.control_objective || ""} ${
+          c.evidence_expectations || ""
+        } ${c.owner || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (tableQ && !`${c.control_code} ${c.title}`.toLowerCase().includes(tableQ)) return false;
+      return true;
+    });
+
+    const total = scoped.length;
+    const ifbPalette = ["#0f766e", "#0d9488", "#059669", "#10b981", "#047857", "#14b8a6"];
+    const corePalette = ["#182e4b", "#1e3a8a", "#2563eb", "#3b82f6", "#334155", "#475569", "#64748b"];
+    let ifbIdx = 0;
+    let coreIdx = 0;
+
+    return domains.map((d) => {
+      const matches = scoped.filter((c) => c.domain_code === d.code || c.domain === d.name);
+      const controlCount = matches.length;
+      const shariahCount = matches.filter((c) => Boolean(c.shariah_relevant)).length;
+      const isIfb = Boolean(d.is_ifb_specific);
+      const color = isIfb
+        ? ifbPalette[ifbIdx++ % ifbPalette.length]
+        : corePalette[coreIdx++ % corePalette.length];
+      return {
+        code: d.code,
+        name: d.name,
+        controlCount,
+        shariahCount,
+        pct: total > 0 ? Math.round((controlCount / total) * 100) : 0,
+        isIfb,
+        color,
+      };
+    });
+  }, [
+    payload,
+    frameworkFilter,
+    typeFilter,
+    criticalityFilter,
+    weightFilter,
     shariahOnly,
     coverageFilter,
     evidenceFilter,
@@ -1539,7 +1643,7 @@ export default function IfbGrcCatalog({
           <span className="tabular-nums">
             Weighted {overallRiskScore.weightedCoveragePct}% · {summary?.evidenceBackedControlsCount ?? 0} fresh
             {(summary?.staleEvidenceLinksCount ?? 0) > 0
-              ? ` · ${summary?.staleEvidenceLinksCount} stale (>90d)`
+              ? ` · ${summary?.staleEvidenceLinksCount} stale (>${summary?.evidenceFreshnessThresholdDays ?? 90}d)`
               : ""}
           </span>
         </div>
@@ -1766,7 +1870,9 @@ export default function IfbGrcCatalog({
                 >
                   <option value="ALL">All Evidence Status</option>
                   <option value="BACKED">Evidence-Backed (Fresh)</option>
-                  <option value="STALE">Has Stale Evidence (&gt;90d)</option>
+                  <option value="STALE">
+                    Has Stale Evidence (&gt;{summary?.evidenceFreshnessThresholdDays ?? 90}d)
+                  </option>
                   <option value="NONE">No Evidence Linked</option>
                 </select>
 
@@ -1994,22 +2100,33 @@ export default function IfbGrcCatalog({
             )}
           </AnimatePresence>
 
-          <RiskWeightDistributionChart
-            rows={riskWeightDistributionRows}
-            activeWeight={weightFilter.startsWith("WT:") ? Number(weightFilter.slice(3)) : null}
-            scopeLabel={
-              activeDomainSummary && activeFrameworkFilterLabel
-                ? `${activeDomainSummary.name} · ${activeFrameworkFilterLabel}`
-                : activeDomainSummary
-                  ? activeDomainSummary.name
-                  : activeFrameworkFilterLabel || undefined
-            }
-            onSelectWeight={(score) => {
-              const target = `WT:${score}`;
-              setWeightFilter((prev) => (prev === target ? "ALL" : target));
-              setExpandedControlId(null);
-            }}
-          />
+          <div className="cat-charts-dual-grid">
+            <IslamicDomainDistributionChart
+              rows={domainDistributionRows}
+              activeDomain={domainFilter}
+              scopeLabel={activeFrameworkFilterLabel || undefined}
+              onSelectDomain={(code) => {
+                setDomainFilter((prev) => (prev === code ? "ALL" : code));
+                setExpandedControlId(null);
+              }}
+            />
+            <RiskWeightDistributionChart
+              rows={riskWeightDistributionRows}
+              activeWeight={weightFilter.startsWith("WT:") ? Number(weightFilter.slice(3)) : null}
+              scopeLabel={
+                activeDomainSummary && activeFrameworkFilterLabel
+                  ? `${activeDomainSummary.name} · ${activeFrameworkFilterLabel}`
+                  : activeDomainSummary
+                    ? activeDomainSummary.name
+                    : activeFrameworkFilterLabel || undefined
+              }
+              onSelectWeight={(score) => {
+                const target = `WT:${score}`;
+                setWeightFilter((prev) => (prev === target ? "ALL" : target));
+                setExpandedControlId(null);
+              }}
+            />
+          </div>
 
           <div
             style={{
@@ -2106,20 +2223,8 @@ export default function IfbGrcCatalog({
                   <th>Action</th>
                 </tr>
               </thead>
-              <motion.tbody
+              <tbody
                 key={`${domainFilter}-${frameworkFilter}-${typeFilter}-${criticalityFilter}-${weightFilter}-${coverageFilter}-${evidenceFilter}-${shariahOnly}`}
-                initial="hidden"
-                animate="visible"
-                variants={{
-                  hidden: { opacity: 0 },
-                  visible: {
-                    opacity: 1,
-                    transition: {
-                      staggerChildren: 0.028,
-                      delayChildren: 0.02,
-                    },
-                  },
-                }}
               >
                 {filteredControls.map((ctrl, idx) => {
                   const linked = mappingsByControl.get(ctrl.id) || [];
@@ -2135,24 +2240,12 @@ export default function IfbGrcCatalog({
                   const isSelected = selectedControlIds.includes(ctrl.id);
                   return (
                     <Fragment key={ctrl.id}>
-                      <motion.tr
-                        variants={{
-                          hidden: { opacity: 0, y: 12 },
-                          visible: {
-                            opacity: 1,
-                            y: 0,
-                            transition: {
-                              duration: 0.28,
-                              delay: idx > 14 ? 0.16 : 0,
-                              ease: CATALOG_EASE,
-                            },
-                          },
-                        }}
-                        className={isExpanded ? "cat-row-expanded" : ""}
+                      <tr
+                        className={`cat-row-animate${isExpanded ? " cat-row-expanded" : ""}`}
                         onClick={() =>
                           setExpandedControlId(isExpanded ? null : ctrl.id)
                         }
-                        style={{ cursor: "pointer" }}
+                        style={{ cursor: "pointer", "--row-idx": idx } as CSSProperties}
                       >
                         {canEdit && (
                           <td onClick={(e) => e.stopPropagation()}>
@@ -2290,7 +2383,7 @@ export default function IfbGrcCatalog({
                             </button>
                           )}
                         </td>
-                      </motion.tr>
+                      </tr>
                       {isExpanded && (
                         <motion.tr
                           key={`${ctrl.id}-detail`}
@@ -2555,7 +2648,7 @@ export default function IfbGrcCatalog({
                                                   }}
                                                 >
                                                   {stale
-                                                    ? `Stale (${ext.evidence_age_days ?? ">90"}d)`
+                                                    ? `Stale (${ext.evidence_age_days ?? `>${summary?.evidenceFreshnessThresholdDays ?? 90}`}d)`
                                                     : `Fresh (${ext.evidence_age_days ?? 0}d)`}
                                                 </span>
                                               );
@@ -2702,7 +2795,7 @@ export default function IfbGrcCatalog({
                     </td>
                   </tr>
                 )}
-              </motion.tbody>
+              </tbody>
             </table>
           </div>
         </motion.div>
@@ -3589,11 +3682,8 @@ export default function IfbGrcCatalog({
                     <th>Action</th>
                   </tr>
                 </thead>
-                <motion.tbody
+                <tbody
                   key={`${covDomainFilter}-${covFrameworkFilter}-${covStatusFilter}`}
-                  initial={{ opacity: 0.4, scale: 0.995 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.16, ease: CATALOG_EASE }}
                 >
                   {filteredCoverageControls.map((ctrl, idx) => {
                     const allLinked = mappingsByControl.get(ctrl.id) || [];
@@ -3611,15 +3701,10 @@ export default function IfbGrcCatalog({
                     ).length;
 
                     return (
-                      <motion.tr
+                      <tr
                         key={ctrl.id}
-                        initial={{ opacity: 0, y: 8, scale: 0.985 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        transition={{
-                          duration: 0.18,
-                          delay: Math.min(idx * 0.014, 0.16),
-                          ease: CATALOG_EASE,
-                        }}
+                        className="cat-row-animate"
+                        style={{ "--row-idx": idx } as CSSProperties}
                       >
                         <td style={{ minWidth: 210 }}>
                           <span className="ia-code tabular-nums">{ctrl.control_code}</span>
@@ -3772,7 +3857,7 @@ export default function IfbGrcCatalog({
                             <span className="muted">Read only</span>
                           )}
                         </td>
-                      </motion.tr>
+                      </tr>
                     );
                   })}
                   {!filteredCoverageControls.length && (
@@ -3784,7 +3869,7 @@ export default function IfbGrcCatalog({
                       </td>
                     </tr>
                   )}
-                </motion.tbody>
+                </tbody>
               </table>
             </div>
           </div>

@@ -7,7 +7,14 @@ import {
   type ApprovalEntityType,
 } from "@/lib/grc-store";
 
-const VALID_ENTITY_TYPES = new Set<ApprovalEntityType>(["CONTROL", "RISK", "POLICY", "MAPPING"]);
+const VALID_ENTITY_TYPES = new Set<ApprovalEntityType>([
+  "CONTROL",
+  "RISK",
+  "POLICY",
+  "MAPPING",
+  "FINDING",
+  "NBE_REQUIREMENT",
+]);
 
 export async function GET(req: NextRequest) {
   const auth = authenticate(req);

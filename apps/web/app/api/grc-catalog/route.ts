@@ -20,7 +20,11 @@ export async function GET(req: NextRequest) {
   const store = getStore();
   const evidenceById = new Map(store.evidence.map((e) => [e.id, e]));
   const nowMs = Date.now();
-  const STALE_DAYS_THRESHOLD = 90;
+  const rawFreshnessDays = Number(store.workspaceConfig?.evidence_freshness_days);
+  const STALE_DAYS_THRESHOLD =
+    Number.isFinite(rawFreshnessDays) && rawFreshnessDays >= 7
+      ? Math.min(365, Math.round(rawFreshnessDays))
+      : 90;
   const controlLinks = (store.controlLinks || []).map((l) => {
     if (l.target_type !== "EVIDENCE") return l;
     const ev = evidenceById.get(l.target_id);
@@ -179,6 +183,7 @@ export async function GET(req: NextRequest) {
       evidenceBackedControlsCount,
       evidenceBackedPct,
       staleEvidenceLinksCount,
+      evidenceFreshnessThresholdDays: STALE_DAYS_THRESHOLD,
     },
     governanceNotice:
       "A framework mapping is not automatically proof of compliance. Actual compliance requires control assessment and verified supporting evidence.",

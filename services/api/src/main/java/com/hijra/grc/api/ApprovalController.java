@@ -15,7 +15,9 @@ import java.util.*;
 @RestController
 @RequestMapping("/approvals")
 public class ApprovalController {
-    private static final Set<String> VALID_ENTITY_TYPES = Set.of("CONTROL", "RISK", "POLICY", "MAPPING");
+    private static final Set<String> VALID_ENTITY_TYPES = Set.of(
+        "CONTROL", "RISK", "POLICY", "MAPPING", "FINDING", "NBE_REQUIREMENT"
+    );
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -47,7 +49,10 @@ public class ApprovalController {
     public Map<String, Object> submit(@RequestBody Map<String, Object> body, Authentication auth) {
         String entityType = Objects.toString(body.get("entityType"), "").trim().toUpperCase(Locale.ROOT);
         if (!VALID_ENTITY_TYPES.contains(entityType)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "entityType must be CONTROL, RISK, POLICY, or MAPPING");
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "entityType must be CONTROL, RISK, POLICY, MAPPING, FINDING, or NBE_REQUIREMENT"
+            );
         }
         long entityId;
         Object eidObj = body.get("entityId");
@@ -184,6 +189,25 @@ public class ApprovalController {
                         strOrNull(payload.get("status")),
                         strOrNull(payload.get("version")),
                         dateOrNull(payload.get("reviewDate")),
+                        entityId
+                    );
+                    return updated > 0;
+                } else if ("FINDING".equals(entityType)) {
+                    String verificationStatus = strOrNull(payload.get("verificationStatus"));
+                    int updated = jdbc.update(
+                        "update finding set status=coalesce(?,status), verification_status=coalesce(?,verification_status), verified_by=case when ? is not null then ? else verified_by end where id=?",
+                        strOrNull(payload.get("status")),
+                        verificationStatus,
+                        verificationStatus,
+                        checker,
+                        entityId
+                    );
+                    return updated > 0;
+                } else if ("NBE_REQUIREMENT".equals(entityType)) {
+                    int updated = jdbc.update(
+                        "update nbe_requirement set compliance_status=coalesce(?,compliance_status), attestation_status=coalesce(?,attestation_status) where id=?",
+                        strOrNull(payload.get("complianceStatus")),
+                        strOrNull(payload.get("attestationStatus")),
                         entityId
                     );
                     return updated > 0;

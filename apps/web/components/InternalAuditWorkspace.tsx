@@ -428,6 +428,9 @@ export default function InternalAuditWorkspace({
   const [reopenReasonDraft, setReopenReasonDraft] = useState("");
   const [findingFilter, setFindingFilter] = useState("ALL");
   const [findingEngagementFilter, setFindingEngagementFilter] = useState("ALL");
+  const [selectedFindingIds, setSelectedFindingIds] = useState<number[]>([]);
+  const [bulkFindingStatus, setBulkFindingStatus] = useState("IN_PROGRESS");
+  const [bulkFindingBusy, setBulkFindingBusy] = useState(false);
 
   // Audit Dashboard top workspace tab switcher
   const [dashboardSubTab, setDashboardSubTab] = useState<
@@ -673,6 +676,100 @@ export default function InternalAuditWorkspace({
       return true;
     });
   }, [findings, findingFilter, findingEngagementFilter]);
+
+  function toggleFindingSelection(id: number) {
+    setSelectedFindingIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAllFindings() {
+    const visibleIds = filteredFindings.map((f) => f.id);
+    const allSelected =
+      visibleIds.length > 0 && visibleIds.every((id) => selectedFindingIds.includes(id));
+    if (allSelected) {
+      const visibleSet = new Set(visibleIds);
+      setSelectedFindingIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedFindingIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  }
+
+  async function handleBulkFindingStatusUpdate() {
+    if (!canEdit || selectedFindingIds.length === 0) return;
+    setBulkFindingBusy(true);
+    try {
+      let activeToken = token;
+      let updatedCount = 0;
+      for (const id of selectedFindingIds) {
+        const doPatch = (bearer: string) =>
+          fetch(`${apiBase}/findings/${id}`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+            },
+            body: JSON.stringify({ status: bulkFindingStatus }),
+          });
+        let res = await doPatch(activeToken);
+        if (res.status === 401) {
+          const refreshed = await refreshClientSession(apiBase);
+          if (refreshed?.accessToken) {
+            activeToken = refreshed.accessToken;
+            res = await doPatch(activeToken);
+          }
+        }
+        if (!res.ok) {
+          throw new Error(`Failed updating finding #${id}`);
+        }
+        updatedCount++;
+      }
+      setSelectedFindingIds([]);
+      onNotify(`Updated ${updatedCount} finding${updatedCount === 1 ? "" : "s"} to ${formatLabel(bulkFindingStatus)}`);
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBulkFindingBusy(false);
+    }
+  }
+
+  async function handleRequestFindingApproval(finding: FindingItem) {
+    try {
+      const doPost = (bearer: string) =>
+        fetch(`${apiBase}/approvals`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          },
+          body: JSON.stringify({
+            entityType: "FINDING",
+            entityId: finding.id,
+            entityCode: finding.finding_code,
+            entityTitle: finding.title,
+            actionSummary: `Approve closure & verification of ${finding.finding_code}`,
+            proposedChange: `Set status from ${finding.status} to VERIFIED`,
+            proposedPayload: { status: "VERIFIED", verificationStatus: "VERIFIED" },
+            dueDate: finding.due_date || null,
+          }),
+        });
+      let res = await doPost(token);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          res = await doPost(refreshed.accessToken);
+        }
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.message || "Could not submit finding approval request");
+      }
+      onNotify(`Submitted ${finding.finding_code} to Maker/Checker Approvals Inbox`);
+    } catch (err) {
+      onNotify((err as Error).message);
+    }
+  }
 
   const aiSeedByCode = useMemo(
     () => new Map(AI_IS_AUDIT_FINDINGS.map((s) => [s.findingCode, s])),
@@ -6669,10 +6766,78 @@ export default function InternalAuditWorkspace({
             </div>
           </div>
 
+          {canEdit && selectedFindingIds.length > 0 && (
+            <div
+              role="region"
+              aria-label="Bulk audit finding status update toolbar"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                flexWrap: "wrap",
+                padding: "10px 12px",
+                marginBottom: 10,
+                borderRadius: 9,
+                background: "#eef6ff",
+                border: "1px solid #93c5fd",
+              }}
+            >
+              <span className="tabular-nums" style={{ fontSize: 12, fontWeight: 700, color: "#182e4b" }}>
+                {selectedFindingIds.length} finding{selectedFindingIds.length === 1 ? "" : "s"} selected
+              </span>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <select
+                  aria-label="Bulk finding status"
+                  className="ia-inline-select"
+                  value={bulkFindingStatus}
+                  onChange={(e) => setBulkFindingStatus(e.target.value)}
+                >
+                  <option value="OPEN">OPEN</option>
+                  <option value="IN_PROGRESS">IN PROGRESS</option>
+                  <option value="SUBMITTED_FOR_VERIFICATION">SUBMITTED FOR VERIFICATION</option>
+                  <option value="VERIFIED">VERIFIED</option>
+                  <option value="CLOSED">CLOSED</option>
+                </select>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={bulkFindingBusy}
+                  onClick={() => void handleBulkFindingStatusUpdate()}
+                  style={{ fontSize: 11.5, padding: "5px 11px" }}
+                >
+                  <CheckCircle2 size={13} /> {bulkFindingBusy ? "Updating..." : "Apply Status"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={bulkFindingBusy}
+                  onClick={() => setSelectedFindingIds([])}
+                  style={{ fontSize: 11.5, padding: "5px 10px" }}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="tablewrap">
             <table className="ia-fnd-register-table">
               <thead>
                 <tr>
+                  {canEdit && (
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible audit findings"
+                        checked={
+                          filteredFindings.length > 0 &&
+                          filteredFindings.every((f) => selectedFindingIds.includes(f.id))
+                        }
+                        onChange={toggleSelectAllFindings}
+                      />
+                    </th>
+                  )}
                   <th>CODE &amp; RISK</th>
                   <th>FINDING &amp; ROOT CAUSE</th>
                   <th>CRITERIA (ISO/IEC 42001 &amp; NBE STANDARDS)</th>
@@ -6700,8 +6865,22 @@ export default function InternalAuditWorkspace({
                   const threatText = f.threat || aiSeed?.threat || null;
                   const vulnText = f.vulnerability || aiSeed?.vulnerability || null;
                   const impactText = f.impact || aiSeed?.impact || null;
+                  const isFindingSelected = selectedFindingIds.includes(f.id);
                   return (
-                    <tr key={f.id}>
+                    <tr
+                      key={f.id}
+                      style={isFindingSelected ? { background: "#f0f7ff" } : undefined}
+                    >
+                      {canEdit && (
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select finding ${f.finding_code}`}
+                            checked={isFindingSelected}
+                            onChange={() => toggleFindingSelection(f.id)}
+                          />
+                        </td>
+                      )}
                       <td className="mono-cell">
                         <div className="ia-fnd-code-col">
                           <b>{f.finding_code}</b>
@@ -6796,6 +6975,15 @@ export default function InternalAuditWorkspace({
                           >
                             <Link2 size={11} /> Map Clauses
                           </button>
+                          {canEdit && !["VERIFIED", "CLOSED"].includes(f.status.toUpperCase()) && (
+                            <button
+                              type="button"
+                              className="mini-btn"
+                              onClick={() => void handleRequestFindingApproval(f)}
+                            >
+                              <ShieldCheck size={11} /> Request Approval
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

@@ -33,6 +33,7 @@ import {
   type AupAttestationUnit,
   type EthicalAiPrinciple,
 } from "./ai-aup-governance-seed";
+import { createInitialItGrcState, type ItGrcStoreState } from "./it-grc-data";
 
 export interface WorkItem {
   id: number;
@@ -580,6 +581,7 @@ export interface WorkspaceConfigRecord {
   default_review_cadence: string;
   risk_appetite_threshold: number;
   overdue_escalation_days: number;
+  evidence_freshness_days: number;
   enforce_shariah_launch_gate: boolean;
   updated_by: string;
   updated_at: string;
@@ -657,7 +659,13 @@ export interface AiGovernanceStoreState {
   updatedBy: string;
 }
 
-export type ApprovalEntityType = "CONTROL" | "RISK" | "POLICY" | "MAPPING";
+export type ApprovalEntityType =
+  | "CONTROL"
+  | "RISK"
+  | "POLICY"
+  | "MAPPING"
+  | "FINDING"
+  | "NBE_REQUIREMENT";
 export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
 
 export interface ApprovalRequestRecord {
@@ -732,6 +740,7 @@ interface GrcStore {
   workspaceConfig: WorkspaceConfigRecord;
   evidence: EvidenceRecord[];
   aiGovernanceState: AiGovernanceStoreState;
+  itGrc: ItGrcStoreState;
 }
 
 function daysAgoIso(days: number): string {
@@ -2620,6 +2629,7 @@ function createInitialStore(): GrcStore {
       default_review_cadence: "Quarterly",
       risk_appetite_threshold: 12,
       overdue_escalation_days: 7,
+      evidence_freshness_days: 90,
       enforce_shariah_launch_gate: true,
       updated_by: "admin",
       updated_at: now,
@@ -2744,6 +2754,7 @@ function createInitialStore(): GrcStore {
       updatedAt: now,
       updatedBy: "IS Audit Seed",
     },
+    itGrc: createInitialItGrcState(),
   };
 }
 
@@ -3020,6 +3031,9 @@ export function getStore(): GrcStore {
     }
     if (!s.aiGovernanceState) {
       s.aiGovernanceState = createInitialStore().aiGovernanceState;
+    }
+    if (!s.itGrc) {
+      s.itGrc = createInitialItGrcState();
     }
     if (!s.controlDomains || s.controlDomains.length < 13 || !s.grcFrameworks || s.grcFrameworks.length < 25 || s.controls.length < 119) {
       const fresh = createInitialStore();

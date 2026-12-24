@@ -8,6 +8,9 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -17,6 +20,7 @@ import java.util.*;
 @RestController
 public class BoardPackAndDeadlinesController {
     private final JdbcTemplate jdbc;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public BoardPackAndDeadlinesController(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
@@ -238,6 +242,24 @@ public class BoardPackAndDeadlinesController {
             addDeadline(items, today, "risk-" + r.get("id"), "RISK", str(r.get("risk_code")),
                 "Remediation: " + str(r.get("title")), strOr(r.get("remediation_owner"), str(r.get("owner"))),
                 r.get("remediation_target_date"), strOr(r.get("status"), "OPEN"), "Enterprise Risk");
+        }
+        for (Map<String, Object> r : safeQuery("select id, risk_code, owner, remediation_owner, remediation_milestones from risk where remediation_milestones is not null")) {
+            String rawMs = str(r.get("remediation_milestones"));
+            if (!rawMs.isEmpty()) {
+                try {
+                    List<Map<String, Object>> msList = objectMapper.readValue(rawMs, new TypeReference<>() {});
+                    int idx = 0;
+                    for (Map<String, Object> m : msList) {
+                        idx++;
+                        String msId = strOr(m.get("id"), String.valueOf(idx));
+                        String msTitle = strOr(m.get("title"), "Remediation milestone");
+                        String msOwner = strOr(m.get("task_owner"), strOr(r.get("remediation_owner"), str(r.get("owner"))));
+                        addDeadline(items, today, "ms-" + r.get("id") + "-" + msId, "MILESTONE", str(r.get("risk_code")),
+                            "Milestone: " + msTitle, msOwner, m.get("target_date"), strOr(m.get("status"), "PENDING"), "Enterprise Risk");
+                    }
+                } catch (Exception ignored) {
+                }
+            }
         }
         for (Map<String, Object> f : safeQuery("select id, finding_code, title, owner, due_date, status from finding")) {
             addDeadline(items, today, "finding-" + f.get("id"), "FINDING", str(f.get("finding_code")),

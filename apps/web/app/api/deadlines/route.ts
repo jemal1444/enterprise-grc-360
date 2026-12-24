@@ -3,7 +3,15 @@ import { authenticate, getStore } from "@/lib/grc-store";
 
 export interface DeadlineItem {
   id: string;
-  source: "RISK" | "FINDING" | "FOLLOW_UP" | "WORK_ITEM" | "POLICY" | "APPROVAL" | "NBE_EXAM";
+  source:
+    | "RISK"
+    | "MILESTONE"
+    | "FINDING"
+    | "FOLLOW_UP"
+    | "WORK_ITEM"
+    | "POLICY"
+    | "APPROVAL"
+    | "NBE_EXAM";
   code: string;
   title: string;
   owner: string;
@@ -69,6 +77,18 @@ export async function GET(req: NextRequest) {
       r.status,
       "Enterprise Risk"
     );
+    for (const m of r.remediation_milestones || []) {
+      push(
+        `ms-${r.id}-${m.id}`,
+        "MILESTONE",
+        r.risk_code,
+        `Milestone: ${m.title}`,
+        m.task_owner || r.remediation_owner || r.owner,
+        m.target_date,
+        m.status,
+        "Enterprise Risk"
+      );
+    }
   }
   for (const f of store.findings) {
     push(

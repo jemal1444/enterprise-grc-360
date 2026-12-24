@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Send,
   ShieldAlert,
+  ShieldCheck,
   UploadCloud,
 } from "lucide-react";
 import { normalizeArrayPayload } from "@/lib/api-normalize";
@@ -132,6 +133,10 @@ export default function NbeAuditWorkspace({
   const [importing, setImporting] = useState(false);
   const [directiveName, setDirectiveName] = useState("NBE Banking Supervision Directive");
   const [selectedReqId, setSelectedReqId] = useState<number | null>(null);
+  const [selectedReqIds, setSelectedReqIds] = useState<number[]>([]);
+  const [bulkReqStatus, setBulkReqStatus] =
+    useState<NbeRequirement["compliance_status"]>("COMPLIANT");
+  const [bulkReqBusy, setBulkReqBusy] = useState(false);
   const [showAddReq, setShowAddReq] = useState(false);
   const [newClauseRef, setNewClauseRef] = useState("");
   const [newCategory, setNewCategory] = useState("IT & Operational Risk");
@@ -465,6 +470,95 @@ export default function NbeAuditWorkspace({
     }
   }
 
+  function toggleReqSelection(id: number) {
+    setSelectedReqIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  function toggleSelectAllReqs() {
+    const visibleIds = requirements.map((r) => r.id);
+    const allSelected =
+      visibleIds.length > 0 && visibleIds.every((id) => selectedReqIds.includes(id));
+    if (allSelected) {
+      const visibleSet = new Set(visibleIds);
+      setSelectedReqIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      setSelectedReqIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  }
+
+  async function handleBulkReqStatusUpdate() {
+    if (!canEdit || selectedReqIds.length === 0) return;
+    setBulkReqBusy(true);
+    try {
+      let activeToken = token;
+      let updatedCount = 0;
+      for (const id of selectedReqIds) {
+        const doPatch = (bearer: string) =>
+          fetch(`${apiBase}/nbe/requirements/${id}`, {
+            method: "PATCH",
+            headers: {
+              "Content-Type": "application/json",
+              ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+            },
+            body: JSON.stringify({ complianceStatus: bulkReqStatus }),
+          });
+        let res = await doPatch(activeToken);
+        if (res.status === 401) {
+          const refreshed = await refreshClientSession(apiBase);
+          if (refreshed?.accessToken) {
+            activeToken = refreshed.accessToken;
+            res = await doPatch(activeToken);
+          }
+        }
+        if (!res.ok) throw new Error(`Failed updating NBE clause #${id}`);
+        updatedCount++;
+      }
+      setSelectedReqIds([]);
+      onNotify(`Updated ${updatedCount} NBE clause${updatedCount === 1 ? "" : "s"} to ${formatLabel(bulkReqStatus)}`);
+      await loadNbeData();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBulkReqBusy(false);
+    }
+  }
+
+  async function handleRequestNbeApproval(reqItem: NbeRequirement) {
+    try {
+      const doPost = (bearer: string) =>
+        fetch(`${apiBase}/approvals`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(bearer ? { Authorization: `Bearer ${bearer}` } : {}),
+          },
+          body: JSON.stringify({
+            entityType: "NBE_REQUIREMENT",
+            entityId: reqItem.id,
+            entityCode: reqItem.clause_ref,
+            entityTitle: reqItem.requirement_text.slice(0, 120),
+            actionSummary: `Approve compliance attestation for ${reqItem.clause_ref}`,
+            proposedChange: `Set status to COMPLIANT & attest clause`,
+            proposedPayload: { complianceStatus: "COMPLIANT", attestationStatus: "ATTESTED" },
+          }),
+        });
+      let res = await doPost(token);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          res = await doPost(refreshed.accessToken);
+        }
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || "Could not request clause approval");
+      onNotify(`Submitted ${reqItem.clause_ref} to Maker/Checker Approvals Inbox`);
+    } catch (err) {
+      onNotify((err as Error).message);
+    }
+  }
+
   async function createSubmissionPack(e: React.FormEvent) {
     e.preventDefault();
     if (!canEdit) {
@@ -774,10 +868,79 @@ export default function NbeAuditWorkspace({
                 </div>
               ) : (
                 <>
+                  {canEdit && selectedReqIds.length > 0 && (
+                    <div
+                      role="region"
+                      aria-label="Bulk NBE requirement compliance update toolbar"
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 10,
+                        flexWrap: "wrap",
+                        padding: "10px 12px",
+                        marginBottom: 10,
+                        borderRadius: 9,
+                        background: "#eef6ff",
+                        border: "1px solid #93c5fd",
+                      }}
+                    >
+                      <span className="tabular-nums" style={{ fontSize: 12, fontWeight: 700, color: "#182e4b" }}>
+                        {selectedReqIds.length} clause{selectedReqIds.length === 1 ? "" : "s"} selected
+                      </span>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <select
+                          aria-label="Bulk NBE compliance status"
+                          className="ia-inline-select"
+                          value={bulkReqStatus}
+                          onChange={(e) =>
+                            setBulkReqStatus(e.target.value as NbeRequirement["compliance_status"])
+                          }
+                        >
+                          <option value="COMPLIANT">COMPLIANT</option>
+                          <option value="PARTIALLY_COMPLIANT">PARTIALLY COMPLIANT</option>
+                          <option value="NON_COMPLIANT">NON COMPLIANT</option>
+                          <option value="UNASSESSED">UNASSESSED</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="primary"
+                          disabled={bulkReqBusy}
+                          onClick={() => void handleBulkReqStatusUpdate()}
+                          style={{ fontSize: 11.5, padding: "5px 11px" }}
+                        >
+                          <CheckCircle2 size={13} /> {bulkReqBusy ? "Updating..." : "Apply Status"}
+                        </button>
+                        <button
+                          type="button"
+                          className="secondary"
+                          disabled={bulkReqBusy}
+                          onClick={() => setSelectedReqIds([])}
+                          style={{ fontSize: 11.5, padding: "5px 10px" }}
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="tablewrap">
                     <table>
                       <thead>
                         <tr>
+                          {canEdit && (
+                            <th style={{ width: 32 }}>
+                              <input
+                                type="checkbox"
+                                aria-label="Select all visible NBE clauses"
+                                checked={
+                                  requirements.length > 0 &&
+                                  requirements.every((r) => selectedReqIds.includes(r.id))
+                                }
+                                onChange={toggleSelectAllReqs}
+                              />
+                            </th>
+                          )}
                           <th>CLAUSE REF</th>
                           <th>REQUIREMENT</th>
                           <th>POLICY / CONTROL MAPPING</th>
@@ -788,8 +951,23 @@ export default function NbeAuditWorkspace({
                         </tr>
                       </thead>
                       <tbody>
-                        {requirements.map((r) => (
-                          <tr key={r.id}>
+                        {requirements.map((r) => {
+                          const isReqSelected = selectedReqIds.includes(r.id);
+                          return (
+                          <tr
+                            key={r.id}
+                            style={isReqSelected ? { background: "#f0f7ff" } : undefined}
+                          >
+                            {canEdit && (
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select NBE clause ${r.clause_ref}`}
+                                  checked={isReqSelected}
+                                  onChange={() => toggleReqSelection(r.id)}
+                                />
+                              </td>
+                            )}
                             <td className="mono-cell">{r.clause_ref}</td>
                             <td>
                               <b>{r.requirement_text}</b>
@@ -830,16 +1008,28 @@ export default function NbeAuditWorkspace({
                               </span>
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className="mini-btn"
-                                onClick={() => selectRequirement(r)}
-                              >
-                                Assess &amp; Map
-                              </button>
+                              <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+                                <button
+                                  type="button"
+                                  className="mini-btn"
+                                  onClick={() => selectRequirement(r)}
+                                >
+                                  Assess &amp; Map
+                                </button>
+                                {canEdit && r.attestation_status !== "ATTESTED" && (
+                                  <button
+                                    type="button"
+                                    className="mini-btn"
+                                    onClick={() => void handleRequestNbeApproval(r)}
+                                  >
+                                    <ShieldCheck size={11} /> Request Approval
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
