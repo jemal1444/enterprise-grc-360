@@ -794,28 +794,66 @@ export default function GrcModulesWorkspace({
                               </span>
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className="mini-btn whitespace-nowrap"
-                                disabled={!canEdit}
-                                onClick={() =>
-                                  openModal("policy-edit", p.id, {
-                                    policyCode: p.policy_code,
-                                    title: p.title,
-                                    version: p.version,
-                                    category: p.category,
-                                    owner: p.owner || "",
-                                    effectiveDate: p.effective_date || "",
-                                    reviewDate: p.review_date || "",
-                                    status: p.status,
-                                    shariahReviewed: Boolean(p.shariah_reviewed),
-                                    acknowledgementPct: p.acknowledgement_pct,
-                                    summary: p.summary || "",
-                                  })
-                                }
-                              >
-                                <Edit3 size={12} /> Edit
-                              </button>
+                              <div style={{ display: "flex", gap: 6 }}>
+                                <button
+                                  type="button"
+                                  className="mini-btn whitespace-nowrap"
+                                  disabled={!canEdit}
+                                  onClick={() =>
+                                    openModal("policy-edit", p.id, {
+                                      policyCode: p.policy_code,
+                                      title: p.title,
+                                      version: p.version,
+                                      category: p.category,
+                                      owner: p.owner || "",
+                                      effectiveDate: p.effective_date || "",
+                                      reviewDate: p.review_date || "",
+                                      status: p.status,
+                                      shariahReviewed: Boolean(p.shariah_reviewed),
+                                      acknowledgementPct: p.acknowledgement_pct,
+                                      summary: p.summary || "",
+                                    })
+                                  }
+                                >
+                                  <Edit3 size={12} /> Edit
+                                </button>
+                                {canEdit && (
+                                  <button
+                                    type="button"
+                                    className="mini-btn whitespace-nowrap"
+                                    onClick={async () => {
+                                      try {
+                                        const res = await apiFetch("/approvals", {
+                                          method: "POST",
+                                          headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify({
+                                            entityType: "POLICY",
+                                            entityId: p.id,
+                                            entityCode: p.policy_code,
+                                            entityTitle: p.title,
+                                            actionSummary: `Approve policy v${p.version} (${p.status})`,
+                                            proposedChange: `Annual Maker/Checker sign-off for ${p.policy_code} v${p.version}`,
+                                            proposedPayload: {
+                                              status: "APPROVED",
+                                              version: p.version,
+                                            },
+                                            dueDate: p.review_date || null,
+                                          }),
+                                        });
+                                        if (res.ok) {
+                                          onNotify(`Queued ${p.policy_code} in Maker/Checker Approvals Inbox.`);
+                                        } else {
+                                          onNotify("Unable to submit policy approval request.");
+                                        }
+                                      } catch {
+                                        onNotify("Network error submitting policy approval.");
+                                      }
+                                    }}
+                                  >
+                                    Request Approval
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))}

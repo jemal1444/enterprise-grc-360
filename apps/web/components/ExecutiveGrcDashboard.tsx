@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
@@ -198,6 +199,7 @@ export default function ExecutiveGrcDashboard({
   onFiltersChange,
   onNavigateModule,
 }: ExecutiveGrcDashboardProps) {
+  const router = useRouter();
   const isClient = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -1053,7 +1055,7 @@ export default function ExecutiveGrcDashboard({
           </div>
           <DomainRiskScoreChart
             rows={domainChartRows}
-            onSelectDomain={() => onNavigateModule("Control Management")}
+            onSelectDomain={(code) => router.push(`/grc-catalog?domain=${encodeURIComponent(code)}`)}
           />
         </div>
       )}

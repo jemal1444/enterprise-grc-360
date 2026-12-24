@@ -69,6 +69,9 @@ export interface CatalogControlItem {
   description: string | null;
   owner: string | null;
   active: boolean;
+  evidence_backed?: boolean;
+  fresh_evidence_count?: number;
+  stale_evidence_count?: number;
 }
 
 export interface DomainSummary extends ControlDomainRecord {
@@ -110,6 +113,9 @@ export interface CatalogSummary {
   weightedCoveragePct?: number;
   traceabilityLinksCount?: number;
   auditLogCount?: number;
+  evidenceBackedControlsCount?: number;
+  evidenceBackedPct?: number;
+  staleEvidenceLinksCount?: number;
 }
 
 interface TraceabilityTargets {
@@ -220,6 +226,7 @@ export default function IfbGrcCatalog({
 
   // Control filters
   const [controlQuery, setControlQuery] = useState("");
+  const [tableSearchQuery, setTableSearchQuery] = useState("");
   const [domainFilter, setDomainFilter] = useState("ALL");
   const [frameworkFilter, setFrameworkFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
@@ -229,6 +236,19 @@ export default function IfbGrcCatalog({
   const [coverageFilter, setCoverageFilter] = useState<MappingCoverageFilter>("ALL");
   const [expandedControlId, setExpandedControlId] = useState<number | null>(null);
   const [savingWeightId, setSavingWeightId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const domainParam = (params.get("domain") || "").trim().toUpperCase();
+    const qParam = (params.get("q") || "").trim();
+    if (!domainParam && !qParam) return;
+    const t = setTimeout(() => {
+      if (domainParam) setDomainFilter(domainParam);
+      if (qParam) setTableSearchQuery(qParam);
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
 
   // Framework filters & inline assessment edit
   const [fwCategoryFilter, setFwCategoryFilter] = useState("ALL");
@@ -452,11 +472,17 @@ export default function IfbGrcCatalog({
         } ${c.owner || ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
+      const tableQ = tableSearchQuery.trim().toLowerCase();
+      if (tableQ) {
+        const idAndTitle = `${c.control_code} ${c.title}`.toLowerCase();
+        if (!idAndTitle.includes(tableQ)) return false;
+      }
       return true;
     });
   }, [
     payload,
     controlQuery,
+    tableSearchQuery,
     domainFilter,
     frameworkFilter,
     typeFilter,
@@ -1351,11 +1377,18 @@ export default function IfbGrcCatalog({
           <span>Islamic Finance &amp; Shariah Governance</span>
         </div>
         <div className="cat-stat-card">
-          <small>Approved Mapping Coverage</small>
-          <strong className="tabular-nums">{summary?.approvedCoveragePct ?? 0}%</strong>
+          <small>Mapped vs Evidence-Backed</small>
+          <strong className="tabular-nums">
+            {summary?.approvedCoveragePct ?? 0}%{" "}
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#0f766e" }}>
+              / {summary?.evidenceBackedPct ?? 0}%
+            </span>
+          </strong>
           <span className="tabular-nums">
-            Weighted {overallRiskScore.weightedCoveragePct}% · Total wt {overallRiskScore.totalWeight}{" "}
-            (avg {overallRiskScore.avgWeight}/10)
+            Weighted {overallRiskScore.weightedCoveragePct}% · {summary?.evidenceBackedControlsCount ?? 0} fresh
+            {(summary?.staleEvidenceLinksCount ?? 0) > 0
+              ? ` · ${summary?.staleEvidenceLinksCount} stale (>90d)`
+              : ""}
           </span>
         </div>
         <div className="cat-stat-card warn">
@@ -1580,6 +1613,7 @@ export default function IfbGrcCatalog({
                 </button>
 
                 {(controlQuery ||
+                  tableSearchQuery ||
                   domainFilter !== "ALL" ||
                   frameworkFilter !== "ALL" ||
                   typeFilter !== "ALL" ||
@@ -1595,6 +1629,7 @@ export default function IfbGrcCatalog({
                     transition={{ duration: 0.16, ease: CATALOG_EASE }}
                     onClick={() => {
                       setControlQuery("");
+                      setTableSearchQuery("");
                       setDomainFilter("ALL");
                       setFrameworkFilter("ALL");
                       setTypeFilter("ALL");
@@ -1791,6 +1826,76 @@ export default function IfbGrcCatalog({
             )}
           </AnimatePresence>
 
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "9px 12px",
+              marginBottom: 8,
+              borderRadius: 9,
+              background: "#f8fafc",
+              border: "1px solid #dbe4ee",
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 240 }}>
+              <Search size={15} color="#475569" aria-hidden="true" />
+              <input
+                type="text"
+                aria-label="Instant search baseline controls by title or reference ID"
+                placeholder="Instant filter by control title or reference ID (e.g. IFB-01, IAM-03)..."
+                value={tableSearchQuery}
+                onChange={(e) => {
+                  setTableSearchQuery(e.target.value);
+                  setExpandedControlId(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape" && tableSearchQuery) {
+                    setTableSearchQuery("");
+                  }
+                }}
+                style={{
+                  flex: 1,
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 7,
+                  padding: "6px 10px",
+                  fontSize: 12.5,
+                  color: "#0f172a",
+                  background: "#fff",
+                  outline: "none",
+                }}
+              />
+              {tableSearchQuery && (
+                <button
+                  type="button"
+                  className="mini-btn"
+                  aria-label="Clear instant table search"
+                  onClick={() => setTableSearchQuery("")}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 3 }}
+                >
+                  <X size={12} /> Clear
+                </button>
+              )}
+            </div>
+            <span
+              className="tabular-nums"
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: tableSearchQuery ? "#0f766e" : "#475569",
+                background: tableSearchQuery ? "#f0fdfa" : "#eef2f6",
+                border: tableSearchQuery ? "1px solid #99f6e4" : "1px solid #dbe4ee",
+                borderRadius: 6,
+                padding: "3px 8px",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {filteredControls.length} control{filteredControls.length === 1 ? "" : "s"} shown
+            </span>
+          </div>
+
           <div className="cat-table-wrap">
             <table className="cat-table">
               <thead>
@@ -1818,9 +1923,18 @@ export default function IfbGrcCatalog({
               </thead>
               <motion.tbody
                 key={`${domainFilter}-${frameworkFilter}-${typeFilter}-${criticalityFilter}-${weightFilter}-${coverageFilter}-${shariahOnly}`}
-                initial={{ opacity: 0.4, scale: 0.995 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.16, ease: CATALOG_EASE }}
+                initial="hidden"
+                animate="visible"
+                variants={{
+                  hidden: { opacity: 0.9 },
+                  visible: {
+                    opacity: 1,
+                    transition: {
+                      staggerChildren: 0.022,
+                      delayChildren: 0.02,
+                    },
+                  },
+                }}
               >
                 {filteredControls.map((ctrl, idx) => {
                   const linked = mappingsByControl.get(ctrl.id) || [];
@@ -1837,12 +1951,17 @@ export default function IfbGrcCatalog({
                   return (
                     <Fragment key={ctrl.id}>
                       <motion.tr
-                        initial={{ opacity: 0, y: 8, scale: 0.985 }}
-                        animate={{ opacity: 1, y: 0, scale: 1 }}
-                        transition={{
-                          duration: 0.18,
-                          delay: Math.min(idx * 0.014, 0.16),
-                          ease: CATALOG_EASE,
+                        variants={{
+                          hidden: { opacity: 0, y: 6 },
+                          visible: {
+                            opacity: 1,
+                            y: 0,
+                            transition: {
+                              duration: 0.2,
+                              delay: idx > 12 ? 0.14 : 0,
+                              ease: CATALOG_EASE,
+                            },
+                          },
                         }}
                         className={isExpanded ? "cat-row-expanded" : ""}
                         onClick={() =>
@@ -2141,13 +2260,51 @@ export default function IfbGrcCatalog({
                                     <div className="cat-detail-head-row">
                                       <small>LINKED FRAMEWORKS ({linked.length})</small>
                                       {canEdit && (
-                                        <button
-                                          type="button"
-                                          className="mini-btn"
-                                          onClick={() => startInlineControlEdit(ctrl)}
-                                        >
-                                          <PencilLine size={11} /> Edit Details
-                                        </button>
+                                        <div style={{ display: "inline-flex", gap: 6 }}>
+                                          <button
+                                            type="button"
+                                            className="mini-btn"
+                                            onClick={async () => {
+                                              try {
+                                                const res = await fetch(`${apiBase}/approvals`, {
+                                                  method: "POST",
+                                                  headers: {
+                                                    "Content-Type": "application/json",
+                                                    Authorization: `Bearer ${token}`,
+                                                  },
+                                                  body: JSON.stringify({
+                                                    entityType: "CONTROL",
+                                                    entityId: ctrl.id,
+                                                    entityCode: ctrl.control_code,
+                                                    entityTitle: ctrl.title,
+                                                    actionSummary: `Review control weight (${ctrlWeight}/10) & assurance`,
+                                                    proposedChange: `Proposed Maker/Checker sign-off for ${ctrl.control_code} (${ctrl.criticality}, weight ${ctrlWeight}/10)`,
+                                                    proposedPayload: {
+                                                      riskWeight: ctrlWeight,
+                                                      criticality: ctrl.criticality,
+                                                    },
+                                                  }),
+                                                });
+                                                if (res.ok) {
+                                                  onNotify(`Queued ${ctrl.control_code} in Maker/Checker Approvals Inbox.`);
+                                                } else {
+                                                  onNotify("Could not submit control approval request.");
+                                                }
+                                              } catch {
+                                                onNotify("Network error submitting control approval.");
+                                              }
+                                            }}
+                                          >
+                                            <ShieldCheck size={11} /> Request Approval
+                                          </button>
+                                          <button
+                                            type="button"
+                                            className="mini-btn"
+                                            onClick={() => startInlineControlEdit(ctrl)}
+                                          >
+                                            <PencilLine size={11} /> Edit Details
+                                          </button>
+                                        </div>
                                       )}
                                     </div>
                                     {linked.length === 0 ? (
@@ -2192,6 +2349,32 @@ export default function IfbGrcCatalog({
                                           </span>
                                           <b className="mono-cell">{tl.target_ref}</b>
                                           <span>{tl.target_title}</span>
+                                          {tl.target_type === "EVIDENCE" &&
+                                            (() => {
+                                              const ext = tl as ControlLinkRecord & {
+                                                evidence_freshness?: string;
+                                                evidence_age_days?: number;
+                                              };
+                                              if (!ext.evidence_freshness) return null;
+                                              const stale = ext.evidence_freshness === "STALE";
+                                              return (
+                                                <span
+                                                  className="tabular-nums"
+                                                  style={{
+                                                    fontSize: 9.5,
+                                                    fontWeight: 700,
+                                                    padding: "1px 6px",
+                                                    borderRadius: 4,
+                                                    background: stale ? "#fef3c7" : "#dcfce7",
+                                                    color: stale ? "#92400e" : "#166534",
+                                                  }}
+                                                >
+                                                  {stale
+                                                    ? `Stale (${ext.evidence_age_days ?? ">90"}d)`
+                                                    : `Fresh (${ext.evidence_age_days ?? 0}d)`}
+                                                </span>
+                                              );
+                                            })()}
                                           {tl.link_note && (
                                             <small className="muted">· {tl.link_note}</small>
                                           )}

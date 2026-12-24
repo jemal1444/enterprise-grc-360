@@ -18,12 +18,35 @@ export async function GET(req: NextRequest) {
   if (auth instanceof NextResponse) return auth;
 
   const store = getStore();
+  const evidenceById = new Map(store.evidence.map((e) => [e.id, e]));
+  const nowMs = Date.now();
+  const STALE_DAYS_THRESHOLD = 90;
+  const controlLinks = (store.controlLinks || []).map((l) => {
+    if (l.target_type !== "EVIDENCE") return l;
+    const ev = evidenceById.get(l.target_id);
+    if (!ev || !ev.uploaded_at) return l;
+    const ageDays = Math.max(0, Math.floor((nowMs - new Date(ev.uploaded_at).getTime()) / 86_400_000));
+    return {
+      ...l,
+      evidence_age_days: ageDays,
+      evidence_freshness: ageDays > STALE_DAYS_THRESHOLD ? "STALE" : "FRESH",
+    };
+  });
+
   const activeControls = store.controls
     .filter((c) => c.active)
-    .map((c) => ({
-      ...c,
-      risk_weight: normalizeRiskWeight(c.risk_weight, c.criticality),
-    }));
+    .map((c) => {
+      const evLinks = controlLinks.filter((l) => l.control_id === c.id && l.target_type === "EVIDENCE");
+      const freshCount = evLinks.filter((l) => (l as { evidence_freshness?: string }).evidence_freshness !== "STALE").length;
+      const staleCount = evLinks.filter((l) => (l as { evidence_freshness?: string }).evidence_freshness === "STALE").length;
+      return {
+        ...c,
+        risk_weight: normalizeRiskWeight(c.risk_weight, c.criticality),
+        evidence_backed: freshCount > 0,
+        fresh_evidence_count: freshCount,
+        stale_evidence_count: staleCount,
+      };
+    });
   const mappings = store.frameworkMappings;
 
   const mappedControlIds = new Set(mappings.map((m) => m.control_id));
@@ -91,8 +114,14 @@ export async function GET(req: NextRequest) {
     };
   });
 
-  const controlLinks = store.controlLinks || [];
   const controlAuditLogs = (store.controlAuditLogs || []).slice(0, 200);
+  const evidenceBackedControlsCount = activeControls.filter((c) => c.evidence_backed).length;
+  const evidenceBackedPct = activeControls.length
+    ? Math.round((evidenceBackedControlsCount / activeControls.length) * 100)
+    : 0;
+  const staleEvidenceLinksCount = controlLinks.filter(
+    (l) => l.target_type === "EVIDENCE" && (l as { evidence_freshness?: string }).evidence_freshness === "STALE"
+  ).length;
   const traceabilityTargets = {
     risks: store.risks.map((r) => ({
       id: r.id,
@@ -147,6 +176,9 @@ export async function GET(req: NextRequest) {
       weightedCoveragePct,
       traceabilityLinksCount: controlLinks.length,
       auditLogCount: store.controlAuditLogs.length,
+      evidenceBackedControlsCount,
+      evidenceBackedPct,
+      staleEvidenceLinksCount,
     },
     governanceNotice:
       "A framework mapping is not automatically proof of compliance. Actual compliance requires control assessment and verified supporting evidence.",

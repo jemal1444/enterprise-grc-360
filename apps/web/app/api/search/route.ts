@@ -51,7 +51,7 @@ export async function GET(req: NextRequest) {
         subtitle: `${c.domain} · Weight ${c.risk_weight ?? 5}/10 · ${c.owner || "Unassigned"}`,
         status: c.criticality || "MEDIUM",
         targetModule: "Control Management",
-        href: "/grc-catalog",
+        href: `/grc-catalog?q=${encodeURIComponent(c.control_code)}`,
       });
     }
   }
