@@ -184,8 +184,8 @@ export default function IsAuditPlanFramework({
     }
     const alreadyExists = universe.some(
       (u) =>
-        u.entity_code.toUpperCase() === domain.code.toUpperCase() ||
-        u.name.toLowerCase() === domain.name.toLowerCase()
+        (u.entity_code || "").toUpperCase() === domain.code.toUpperCase() ||
+        (u.name || "").toLowerCase() === domain.name.toLowerCase()
     );
     if (alreadyExists) {
       onNotify(`${domain.code} (${domain.name}) is already in the Audit Universe register.`);
@@ -394,8 +394,8 @@ export default function IsAuditPlanFramework({
               const isExpanded = expandedDomainCode === d.code;
               const inRegister = universe.some(
                 (u) =>
-                  u.entity_code.toUpperCase() === d.code.toUpperCase() ||
-                  u.name.toLowerCase() === d.name.toLowerCase()
+                  (u.entity_code || "").toUpperCase() === d.code.toUpperCase() ||
+                  (u.name || "").toLowerCase() === d.name.toLowerCase()
               );
               const badgeClass = d.tier.includes("CRITICAL")
                 ? "critical"
@@ -673,8 +673,8 @@ export default function IsAuditPlanFramework({
                   {filteredAnnualPlan.map((item) => {
                     const scheduled = engagements.some(
                       (e) =>
-                        e.audit_code.toUpperCase() === item.auditCode.toUpperCase() ||
-                        e.title.toLowerCase() === item.engagement.toLowerCase()
+                        (e.audit_code || "").toUpperCase() === item.auditCode.toUpperCase() ||
+                        (e.title || "").toLowerCase() === item.engagement.toLowerCase()
                     );
                     const badgeClass =
                       item.tier === "CRITICAL" ? "critical" : item.tier === "HIGH" ? "high" : "medium";

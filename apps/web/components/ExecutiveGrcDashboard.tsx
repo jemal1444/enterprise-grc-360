@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Compass,
+  Download,
   FolderOpen,
   Layers,
   RotateCcw,
@@ -20,6 +21,11 @@ import {
   UserCheck,
   Users,
 } from "lucide-react";
+import {
+  DomainRiskScoreChart,
+  downloadCsvFile,
+  type DomainScoreChartRow,
+} from "@/components/IfbCatalogChartsAndReport";
 import {
   Bar,
   CartesianGrid,
@@ -100,7 +106,21 @@ export interface ExecutiveDashboardData {
     ifbControls: number;
     approvedCoveragePct: number;
     unmappedControls: number;
+    totalRiskWeight?: number;
+    avgRiskWeight?: number;
+    weightedCoveragePct?: number;
+    highWeightCriticalCount?: number;
+    traceabilityLinksCount?: number;
   };
+  domainRiskScores?: Array<{
+    code: string;
+    name: string;
+    controlCount: number;
+    totalRiskWeight: number;
+    avgRiskWeight: number;
+    approvedRiskWeight: number;
+    weightedCoveragePct: number;
+  }>;
   filterOptions: {
     years: string[];
     categories: string[];
@@ -239,6 +259,54 @@ export default function ExecutiveGrcDashboard({
     return list.reduce((acc, s) => acc + (Number(s?.count) || 0), 0);
   }, [data]);
 
+  const domainChartRows = useMemo<DomainScoreChartRow[]>(() => {
+    const list = Array.isArray(data?.domainRiskScores) ? data.domainRiskScores : [];
+    return list.map((d) => ({
+      code: d.code,
+      name: d.name,
+      controlCount: Number(d.controlCount) || 0,
+      totalRiskWeight: Number(d.totalRiskWeight) || 0,
+      approvedRiskWeight: Number(d.approvedRiskWeight) || 0,
+      avgRiskWeight: Number(d.avgRiskWeight) || 0,
+      weightedCoveragePct: Number(d.weightedCoveragePct) || 0,
+      unmappedCount: 0,
+      isIfb: d.code === "IFB",
+    }));
+  }, [data]);
+
+  const handleExportBriefCsv = () => {
+    const rows: unknown[][] = [
+      ["EXECUTIVE KPI", "Total Risks", kpis.totalRisks, `Filter: ${filters.year} / ${filters.category} / ${filters.department} / ${filters.status}`],
+      ["EXECUTIVE KPI", "High / Critical Risks", kpis.highRisks, ""],
+      ["EXECUTIVE KPI", "Open Issues", kpis.openIssues, ""],
+      ["EXECUTIVE KPI", "Control Effectiveness (%)", `${kpis.controlEffectivenessPct}%`, `${data?.practicalKpis?.passedTests ?? 0}/${data?.practicalKpis?.completedTests ?? 0} tests passed`],
+      ["EXECUTIVE KPI", "Compliance Gaps", kpis.complianceGaps, `${data?.practicalKpis?.obligationsMet ?? 0}/${data?.practicalKpis?.obligationsAssessed ?? 0} obligations met`],
+      ["EXECUTIVE KPI", "Overdue Actions", kpis.overdueActions, `${data?.practicalKpis?.onTimeClosurePct ?? 0}% on-time closure`],
+      ["CATALOG SCORING", "Baseline Controls", data?.catalogSummary?.controls ?? 0, `${data?.catalogSummary?.domains ?? 13} domains, ${data?.catalogSummary?.frameworks ?? 16} frameworks`],
+      ["CATALOG SCORING", "Approved Mapping (%)", `${data?.catalogSummary?.approvedCoveragePct ?? 0}%`, `${data?.catalogSummary?.unmappedControls ?? 0} unmapped controls`],
+      ["CATALOG SCORING", "Weighted Coverage (%)", `${data?.catalogSummary?.weightedCoveragePct ?? 0}%`, `Total Risk Weight: ${data?.catalogSummary?.totalRiskWeight ?? 0}`],
+      ["CATALOG SCORING", "Avg Risk Weight (1-10)", data?.catalogSummary?.avgRiskWeight ?? 0, `${data?.catalogSummary?.highWeightCriticalCount ?? 0} high-weight critical (>=8)`],
+      ["CATALOG SCORING", "Cross-Module Traceability Links", data?.catalogSummary?.traceabilityLinksCount ?? 0, "Controls linked to risks, findings & evidence"],
+      ...domainChartRows.map((d) => [
+        "DOMAIN RISK SCORE",
+        `${d.code} — ${d.name}`,
+        `${d.totalRiskWeight} wt (avg ${d.avgRiskWeight})`,
+        `${d.controlCount} controls | ${d.approvedRiskWeight} approved wt | ${d.weightedCoveragePct}% weighted coverage`,
+      ]),
+      ...(Array.isArray(data?.topOpenIssues) ? data.topOpenIssues : []).map((issue) => [
+        "TOP OPEN ISSUE",
+        `${issue.issueId} — ${issue.description}`,
+        `${issue.priority} (${issue.status})`,
+        `Owner: ${issue.owner} | Dept: ${issue.department} | Due: ${issue.dueDate} | Source: ${issue.source}`,
+      ]),
+    ];
+    downloadCsvFile(
+      `grc-executive-brief-${filters.year.toLowerCase()}.csv`,
+      ["Section", "Metric / Item", "Value", "Details"],
+      rows
+    );
+  };
+
   return (
     <section className="dash-wrap" aria-label="GRC Executive Dashboard">
       {/* Top Navy Filter Bar inspired by attached GRC Dashboard blueprint */}
@@ -324,13 +392,24 @@ export default function ExecutiveGrcDashboard({
           )}
         </div>
 
-        <div className="dash-user-welcome">
-          <span className="dash-user-avatar">
-            <UserCheck size={14} />
-          </span>
-          <div>
-            <small>Welcome</small>
-            <b>{username}</b>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <button
+            type="button"
+            className="dash-reset-btn"
+            onClick={handleExportBriefCsv}
+            title="Download Executive GRC Brief as CSV"
+            style={{ background: "rgba(255,255,255,0.14)", borderColor: "rgba(255,255,255,0.28)" }}
+          >
+            <Download size={13} /> Export Brief CSV
+          </button>
+          <div className="dash-user-welcome">
+            <span className="dash-user-avatar">
+              <UserCheck size={14} />
+            </span>
+            <div>
+              <small>Welcome</small>
+              <b>{username}</b>
+            </div>
           </div>
         </div>
       </div>
@@ -893,6 +972,56 @@ export default function ExecutiveGrcDashboard({
             </div>
           </div>
 
+          <div
+            className="tabular-nums"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+              gap: 8,
+              padding: "9px 10px",
+              borderRadius: 9,
+              background: "#f4f8fc",
+              border: "1px solid #e2e8f0",
+              marginTop: 8,
+            }}
+          >
+            <div style={{ textAlign: "center" }}>
+              <b style={{ display: "block", fontSize: 14, color: "#0f766e" }}>
+                {data?.catalogSummary?.weightedCoveragePct ?? 0}%
+              </b>
+              <small style={{ display: "block", fontSize: 9, color: "#475569" }}>
+                Weighted Coverage
+              </small>
+            </div>
+            <div style={{ textAlign: "center" }}>
+              <b style={{ display: "block", fontSize: 14, color: "#182e4b" }}>
+                {data?.catalogSummary?.totalRiskWeight ?? 0}{" "}
+                <span style={{ fontSize: 10, fontWeight: 600, color: "#64748b" }}>
+                  (avg {data?.catalogSummary?.avgRiskWeight ?? 0})
+                </span>
+              </b>
+              <small style={{ display: "block", fontSize: 9, color: "#475569" }}>
+                Total Risk Wt
+              </small>
+            </div>
+            <div style={{ textAlign: "center" }}>
+              <b style={{ display: "block", fontSize: 14, color: "#b91c1c" }}>
+                {data?.catalogSummary?.highWeightCriticalCount ?? 0}
+              </b>
+              <small style={{ display: "block", fontSize: 9, color: "#475569" }}>
+                High-Wt Critical (&ge;8)
+              </small>
+            </div>
+            <div style={{ textAlign: "center" }}>
+              <b style={{ display: "block", fontSize: 14, color: "#1d4ed8" }}>
+                {data?.catalogSummary?.traceabilityLinksCount ?? 0}
+              </b>
+              <small style={{ display: "block", fontSize: 9, color: "#475569" }}>
+                Traceability Links
+              </small>
+            </div>
+          </div>
+
           <div className="dash-catalog-foot">
             <span className="muted">
               Mapping is not automatic proof of compliance; evidence testing is tracked separately.
@@ -903,6 +1032,31 @@ export default function ExecutiveGrcDashboard({
           </div>
         </div>
       </div>
+
+      {domainChartRows.length > 0 && (
+        <div className="panel" style={{ padding: 14 }}>
+          <div className="dash-card-head" style={{ marginBottom: 8 }}>
+            <div>
+              <h3>Weighted Control Scoring by Domain</h3>
+              <small>
+                Click any domain bar to inspect baseline controls, risk weights, and cross-module
+                traceability links
+              </small>
+            </div>
+            <Link
+              href="/grc-catalog"
+              className="secondary"
+              style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, padding: "5px 10px" }}
+            >
+              View Full Catalog <ArrowRight size={13} />
+            </Link>
+          </div>
+          <DomainRiskScoreChart
+            rows={domainChartRows}
+            onSelectDomain={() => onNavigateModule("Control Management")}
+          />
+        </div>
+      )}
 
       {/* Expandable GRC Operating Cycle, Value Formula & Roles Hierarchy (from attached infographics) */}
       {showOperatingModel && (

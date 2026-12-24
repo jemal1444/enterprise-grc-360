@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticate, getStore, nextId, requireRoles } from "@/lib/grc-store";
-import type { ControlFrequency, ControlType, CriticalityLevel } from "@/lib/ifb-catalog-seed";
+import {
+  defaultRiskWeightForCriticality,
+  type ControlFrequency,
+  type ControlType,
+  type CriticalityLevel,
+} from "@/lib/ifb-catalog-seed";
 
 export async function GET(req: NextRequest) {
   const auth = authenticate(req);
@@ -48,6 +53,20 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const criticality = (body.criticality || "MEDIUM") as CriticalityLevel;
+  const rawWeight = body.riskWeight ?? body.risk_weight;
+  let riskWeight = defaultRiskWeightForCriticality(criticality);
+  if (rawWeight !== undefined && rawWeight !== null && rawWeight !== "") {
+    const parsed = Number(rawWeight);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 10) {
+      return NextResponse.json(
+        { error: "bad_request", message: "riskWeight must be an integer between 1 and 10" },
+        { status: 400 }
+      );
+    }
+    riskWeight = parsed;
+  }
+
   const matchedDomain = store.controlDomains.find(
     (d) => d.code === body.domainCode || d.name === body.domain
   );
@@ -71,7 +90,8 @@ export async function POST(req: NextRequest) {
     shariah_relevant: Boolean(body.shariahRelevant),
     description: body.description ? String(body.description) : body.controlObjective ? String(body.controlObjective) : null,
     owner: body.owner ? String(body.owner) : matchedDomain?.lead_role || auth,
-    criticality: ((body.criticality || "MEDIUM") as CriticalityLevel),
+    criticality,
+    risk_weight: riskWeight,
     active: true,
   };
   store.controls.push(created);

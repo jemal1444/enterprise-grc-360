@@ -1,0 +1,603 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import { FileSpreadsheet, Printer, ShieldCheck, X } from "lucide-react";
+import { refreshClientSession } from "@/lib/client-session";
+import { buildXlsxWorkbook, triggerDownload } from "@/lib/risk-export";
+
+interface BoardPackPayload {
+  generatedAt: string;
+  asOfDate: string;
+  summary: {
+    totalRisks: number;
+    criticalHighRisks: number;
+    baselineControls: number;
+    totalRiskWeight: number;
+    weightedCoveragePct: number;
+    traceabilityLinks: number;
+    openFindings: number;
+    nbeReadinessPct: number;
+    nbeGapsCount: number;
+    shariahRulingsCount: number;
+    purificationPendingEtb: number;
+    purificationTotalEtb: number;
+    pendingApprovals: number;
+    overdueSlaCount: number;
+  };
+  domainScores: Array<{
+    code: string;
+    name: string;
+    controlCount: number;
+    totalRiskWeight: number;
+    approvedRiskWeight: number;
+    avgRiskWeight: number;
+    weightedCoveragePct: number;
+  }>;
+  topRisks: Array<{
+    risk_code: string;
+    title: string;
+    category: string;
+    owner: string;
+    status: string;
+    treatment: string;
+    inherentScore: number;
+    residualScore: number;
+    linkedControlsCount: number;
+    linkedControlWeightTotal: number;
+    remediationTarget: string;
+  }>;
+  openFindings: Array<{
+    finding_code: string;
+    title: string;
+    severity: string;
+    status: string;
+    owner: string;
+    dueDate: string;
+  }>;
+  nbeGaps: Array<{
+    clause_ref: string;
+    directive_name: string;
+    category: string;
+    compliance_status: string;
+    gap_classification: string;
+    attestation_status: string;
+  }>;
+  shariahSummary: Array<{
+    ruling_code: string;
+    title: string;
+    contract_type: string;
+    aaoifi_ref: string;
+    status: string;
+    effective_date: string;
+  }>;
+  pendingApprovals: Array<{
+    entity_type: string;
+    entity_code: string;
+    entity_title: string;
+    action_summary: string;
+    maker_username: string;
+    due_date: string;
+  }>;
+}
+
+interface BoardPackModalProps {
+  open: boolean;
+  onClose: () => void;
+  apiBase: string;
+  accessToken: string;
+  onNotify?: (msg: string) => void;
+}
+
+export default function BoardPackModal({
+  open,
+  onClose,
+  apiBase,
+  accessToken,
+  onNotify,
+}: BoardPackModalProps) {
+  const [data, setData] = useState<BoardPackPayload | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [sections, setSections] = useState({
+    domains: true,
+    risks: true,
+    findings: true,
+    nbeShariah: true,
+    approvals: true,
+  });
+
+  const loadPack = useCallback(async () => {
+    setLoading(true);
+    try {
+      let res = await fetch(`${apiBase}/board-pack`, {
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+      });
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          res = await fetch(`${apiBase}/board-pack`, {
+            headers: { Authorization: `Bearer ${refreshed.accessToken}` },
+          });
+        }
+      }
+      if (res.ok) {
+        setData((await res.json()) as BoardPackPayload);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [apiBase, accessToken]);
+
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => {
+      void loadPack();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [open, loadPack]);
+
+  const handleExportExcel = () => {
+    if (!data) return;
+    const s = data.summary;
+    const bytes = buildXlsxWorkbook([
+      {
+        name: "Executive KPIs",
+        colWidths: [34, 20, 44],
+        rows: [
+          [{ value: "Enterprise GRC 360 — Board Pack Summary", style: 2 }, "", ""],
+          [{ value: "Metric", style: 1 }, { value: "Value", style: 1 }, { value: "Context", style: 1 }],
+          ["As of Date", data.asOfDate, "Snapshot timestamp: " + data.generatedAt],
+          ["Total Enterprise Risks", s.totalRisks, `${s.criticalHighRisks} Critical/High residual (>=12)`],
+          ["Baseline Controls", s.baselineControls, `Total Risk Weight: ${s.totalRiskWeight}`],
+          ["Weighted Control Coverage (%)", `${s.weightedCoveragePct}%`, "Approved framework-mapped risk weight"],
+          ["Traceability Links", s.traceabilityLinks, "Controls linked to risks, findings & evidence"],
+          ["Open Audit Findings", s.openFindings, "Unverified/open assurance findings"],
+          ["NBE Readiness (%)", `${s.nbeReadinessPct}%`, `${s.nbeGapsCount} non-compliant/partial gaps`],
+          ["Shariah Rulings Tracked", s.shariahRulingsCount, `Pending purification ETB ${s.purificationPendingEtb.toLocaleString()}`],
+          ["Pending Maker/Checker Approvals", s.pendingApprovals, "Awaiting independent Checker sign-off"],
+          ["Overdue SLA Items", s.overdueSlaCount, "Across follow-ups, work items & approvals"],
+        ],
+      },
+      {
+        name: "Domain Risk Scores",
+        colWidths: [10, 34, 14, 18, 18, 16, 18],
+        rows: [
+          [
+            { value: "Code", style: 1 },
+            { value: "Domain", style: 1 },
+            { value: "Controls", style: 1 },
+            { value: "Total Risk Wt", style: 1 },
+            { value: "Approved Wt", style: 1 },
+            { value: "Avg Wt (1-10)", style: 1 },
+            { value: "Weighted Cov %", style: 1 },
+          ],
+          ...data.domainScores.map((d) => [
+            d.code,
+            d.name,
+            d.controlCount,
+            d.totalRiskWeight,
+            d.approvedRiskWeight,
+            d.avgRiskWeight,
+            d.weightedCoveragePct,
+          ]),
+        ],
+      },
+      {
+        name: "Top Risks & Controls",
+        colWidths: [14, 38, 16, 20, 14, 14, 14, 16, 18, 16],
+        rows: [
+          [
+            { value: "Code", style: 1 },
+            { value: "Risk Title", style: 1 },
+            { value: "Category", style: 1 },
+            { value: "Owner", style: 1 },
+            { value: "Status", style: 1 },
+            { value: "Inherent", style: 1 },
+            { value: "Residual", style: 1 },
+            { value: "Linked Ctrls", style: 1 },
+            { value: "Mitigating Wt", style: 1 },
+            { value: "Target Date", style: 1 },
+          ],
+          ...data.topRisks.map((r) => [
+            r.risk_code,
+            r.title,
+            r.category,
+            r.owner,
+            r.status,
+            r.inherentScore,
+            r.residualScore,
+            r.linkedControlsCount,
+            r.linkedControlWeightTotal,
+            r.remediationTarget,
+          ]),
+        ],
+      },
+      {
+        name: "Open Audit Findings",
+        colWidths: [16, 44, 14, 14, 22, 16],
+        rows: [
+          [
+            { value: "Code", style: 1 },
+            { value: "Finding Title", style: 1 },
+            { value: "Severity", style: 1 },
+            { value: "Status", style: 1 },
+            { value: "Owner", style: 1 },
+            { value: "Due Date", style: 1 },
+          ],
+          ...data.openFindings.map((f) => [
+            f.finding_code,
+            f.title,
+            f.severity,
+            f.status,
+            f.owner,
+            f.dueDate,
+          ]),
+        ],
+      },
+      {
+        name: "NBE Gaps",
+        colWidths: [16, 34, 20, 20, 16, 16],
+        rows: [
+          [
+            { value: "Clause", style: 1 },
+            { value: "Directive", style: 1 },
+            { value: "Category", style: 1 },
+            { value: "Status", style: 1 },
+            { value: "Gap Severity", style: 1 },
+            { value: "Attestation", style: 1 },
+          ],
+          ...data.nbeGaps.map((g) => [
+            g.clause_ref,
+            g.directive_name,
+            g.category,
+            g.compliance_status,
+            g.gap_classification,
+            g.attestation_status,
+          ]),
+        ],
+      },
+      {
+        name: "Shariah & Approvals",
+        colWidths: [16, 38, 18, 18, 16, 16],
+        rows: [
+          [
+            { value: "Ref Code", style: 1 },
+            { value: "Title / Action", style: 1 },
+            { value: "Type", style: 1 },
+            { value: "Standard / Maker", style: 1 },
+            { value: "Status", style: 1 },
+            { value: "Date", style: 1 },
+          ],
+          ...data.shariahSummary.map((sh) => [
+            sh.ruling_code,
+            sh.title,
+            `Shariah (${sh.contract_type})`,
+            sh.aaoifi_ref,
+            sh.status,
+            sh.effective_date,
+          ]),
+          ...data.pendingApprovals.map((ap) => [
+            ap.entity_code,
+            ap.action_summary,
+            `Approval (${ap.entity_type})`,
+            ap.maker_username,
+            "PENDING",
+            ap.due_date,
+          ]),
+        ],
+      },
+    ]);
+    triggerDownload(
+      new Blob([bytes.buffer as ArrayBuffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }),
+      `enterprise-grc-board-pack-${data.asOfDate}.xlsx`
+    );
+    onNotify?.(`Board Pack Excel workbook exported (${data.asOfDate}).`);
+  };
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          onClick={onClose}
+          className="cat-report-backdrop"
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.5)",
+            backdropFilter: "blur(3px)",
+            zIndex: 92,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Unified Executive Board Pack"
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            onClick={(e) => e.stopPropagation()}
+            className="cat-report-sheet"
+            style={{
+              width: "100%",
+              maxWidth: 920,
+              maxHeight: "90vh",
+              background: "#fff",
+              borderRadius: 14,
+              border: "1px solid #cbd5e1",
+              boxShadow: "0 24px 64px rgba(15, 23, 42, 0.25)",
+              display: "flex",
+              flexDirection: "column",
+              overflow: "hidden",
+            }}
+          >
+            {/* Header */}
+            <div
+              className="cat-report-actions"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                padding: "14px 18px",
+                borderBottom: "1px solid #e2e8f0",
+                background: "#182e4b",
+                color: "#fff",
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <ShieldCheck size={20} />
+                <div>
+                  <h2 style={{ margin: 0, fontSize: 15, color: "#fff" }}>
+                    Executive GRC Board Pack
+                  </h2>
+                  <small style={{ color: "#cbd5e1" }}>
+                    Unified cross-module PDF briefing &amp; 6-sheet Excel workbook
+                  </small>
+                </div>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={handleExportExcel}
+                  disabled={!data}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    padding: "6px 12px",
+                    borderRadius: 7,
+                    border: "1px solid rgba(255,255,255,0.28)",
+                    background: "rgba(255,255,255,0.14)",
+                    color: "#fff",
+                    cursor: "pointer",
+                  }}
+                >
+                  <FileSpreadsheet size={14} /> Export .xlsx (6 Sheets)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  disabled={!data}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    padding: "6px 12px",
+                    borderRadius: 7,
+                    border: "none",
+                    background: "#16a34a",
+                    color: "#fff",
+                    cursor: "pointer",
+                  }}
+                >
+                  <Printer size={14} /> Print / Save PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close Board Pack"
+                  style={{
+                    background: "transparent",
+                    border: "none",
+                    color: "#fff",
+                    cursor: "pointer",
+                    padding: 4,
+                  }}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Section toggles */}
+            <div
+              className="cat-report-actions"
+              style={{
+                display: "flex",
+                gap: 12,
+                padding: "9px 18px",
+                background: "#f8fafc",
+                borderBottom: "1px solid #e2e8f0",
+                fontSize: 11.5,
+                flexWrap: "wrap",
+              }}
+            >
+              {(
+                [
+                  ["domains", "Domain Weights"],
+                  ["risks", "Top Risks"],
+                  ["findings", "Open Findings"],
+                  ["nbeShariah", "NBE & Shariah"],
+                  ["approvals", "Pending Approvals"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", color: "#334155", fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={sections[key]}
+                    onChange={(e) => setSections((prev) => ({ ...prev, [key]: e.target.checked }))}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+
+            {/* Preview body */}
+            <div style={{ flex: 1, overflowY: "auto", padding: 18, display: "grid", gap: 16 }}>
+              {loading || !data ? (
+                <div className="muted" style={{ textAlign: "center", padding: 36 }}>
+                  Compiling executive board pack...
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10 }}>
+                    {[
+                      ["Risks (High/Crit)", `${data.summary.totalRisks} (${data.summary.criticalHighRisks})`, "#b91c1c"],
+                      ["Weighted Coverage", `${data.summary.weightedCoveragePct}%`, "#0f766e"],
+                      ["NBE Readiness", `${data.summary.nbeReadinessPct}%`, "#1d4ed8"],
+                      ["Overdue SLA Items", String(data.summary.overdueSlaCount), "#d97706"],
+                    ].map(([lbl, val, color]) => (
+                      <div key={lbl} style={{ border: "1px solid #e2e8f0", borderRadius: 9, padding: "10px 12px", background: "#f8fafc" }}>
+                        <small style={{ color: "#64748b", fontSize: 10, fontWeight: 700, textTransform: "uppercase" }}>{lbl}</small>
+                        <div className="tabular-nums" style={{ fontSize: 20, fontWeight: 800, color, marginTop: 2 }}>{val}</div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {sections.domains && (
+                    <div>
+                      <h3 style={{ margin: "0 0 8px", fontSize: 13, color: "#182e4b" }}>Weighted Control Scoring by Domain</h3>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+                        <thead>
+                          <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
+                            <th style={{ padding: "6px 8px" }}>Code</th>
+                            <th style={{ padding: "6px 8px" }}>Domain</th>
+                            <th style={{ padding: "6px 8px" }}>Ctrls</th>
+                            <th style={{ padding: "6px 8px" }}>Total Wt</th>
+                            <th style={{ padding: "6px 8px" }}>Approved Wt</th>
+                            <th style={{ padding: "6px 8px" }}>Weighted Cov.</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.domainScores.map((d) => (
+                            <tr key={d.code} style={{ borderBottom: "1px solid #edf1f6" }} className="tabular-nums">
+                              <td style={{ padding: "5px 8px", fontWeight: 700 }}>{d.code}</td>
+                              <td style={{ padding: "5px 8px" }}>{d.name}</td>
+                              <td style={{ padding: "5px 8px" }}>{d.controlCount}</td>
+                              <td style={{ padding: "5px 8px" }}>{d.totalRiskWeight}</td>
+                              <td style={{ padding: "5px 8px" }}>{d.approvedRiskWeight}</td>
+                              <td style={{ padding: "5px 8px", fontWeight: 700, color: "#0f766e" }}>{d.weightedCoveragePct}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {sections.risks && (
+                    <div>
+                      <h3 style={{ margin: "0 0 8px", fontSize: 13, color: "#182e4b" }}>Top Risks &amp; Mitigating Control Weight</h3>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+                        <thead>
+                          <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
+                            <th style={{ padding: "6px 8px" }}>Code</th>
+                            <th style={{ padding: "6px 8px" }}>Risk Title</th>
+                            <th style={{ padding: "6px 8px" }}>Residual</th>
+                            <th style={{ padding: "6px 8px" }}>Linked Ctrls</th>
+                            <th style={{ padding: "6px 8px" }}>Mitigating Wt</th>
+                            <th style={{ padding: "6px 8px" }}>Target</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.topRisks.slice(0, 8).map((r) => (
+                            <tr key={r.risk_code} style={{ borderBottom: "1px solid #edf1f6" }} className="tabular-nums">
+                              <td style={{ padding: "5px 8px", fontFamily: "monospace", fontWeight: 700 }}>{r.risk_code}</td>
+                              <td style={{ padding: "5px 8px" }}>{r.title}</td>
+                              <td style={{ padding: "5px 8px", fontWeight: 700, color: r.residualScore >= 12 ? "#b91c1c" : "#182e4b" }}>{r.residualScore}</td>
+                              <td style={{ padding: "5px 8px" }}>{r.linkedControlsCount}</td>
+                              <td style={{ padding: "5px 8px", color: "#0f766e", fontWeight: 700 }}>{r.linkedControlWeightTotal}</td>
+                              <td style={{ padding: "5px 8px" }}>{r.remediationTarget}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  {sections.findings && (
+                    <div>
+                      <h3 style={{ margin: "0 0 8px", fontSize: 13, color: "#182e4b" }}>Open Audit Findings ({data.openFindings.length})</h3>
+                      <div style={{ display: "grid", gap: 6 }}>
+                        {data.openFindings.map((f) => (
+                          <div key={f.finding_code} style={{ display: "flex", justifyContent: "space-between", padding: "6px 10px", border: "1px solid #e2e8f0", borderRadius: 7, fontSize: 11.5 }}>
+                            <span><b>{f.finding_code}</b> — {f.title}</span>
+                            <span style={{ color: "#64748b" }}>{f.severity} · {f.owner} · Due {f.dueDate}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {sections.nbeShariah && (
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                      <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 10 }}>
+                        <b style={{ fontSize: 12, color: "#182e4b" }}>NBE Regulatory Gaps ({data.nbeGaps.length})</b>
+                        <div className="muted" style={{ fontSize: 11, marginTop: 4 }}>
+                          Overall readiness: <b>{data.summary.nbeReadinessPct}%</b>
+                        </div>
+                        {data.nbeGaps.slice(0, 5).map((g) => (
+                          <div key={g.clause_ref} style={{ fontSize: 11, marginTop: 5 }}>
+                            <b>{g.clause_ref}</b> · {g.directive_name} ({g.compliance_status})
+                          </div>
+                        ))}
+                      </div>
+                      <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 10 }}>
+                        <b style={{ fontSize: 12, color: "#182e4b" }}>Shariah Oversight Summary</b>
+                        <div className="muted tabular-nums" style={{ fontSize: 11, marginTop: 4 }}>
+                          <b>{data.summary.shariahRulingsCount}</b> SSB rulings · Pending purification: <b>ETB {data.summary.purificationPendingEtb.toLocaleString()}</b>
+                        </div>
+                        {data.shariahSummary.slice(0, 5).map((sh) => (
+                          <div key={sh.ruling_code} style={{ fontSize: 11, marginTop: 5 }}>
+                            <b>{sh.ruling_code}</b> · {sh.title} ({sh.status})
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {sections.approvals && data.pendingApprovals.length > 0 && (
+                    <div>
+                      <h3 style={{ margin: "0 0 8px", fontSize: 13, color: "#182e4b" }}>Pending Maker/Checker Approvals ({data.pendingApprovals.length})</h3>
+                      <div style={{ display: "grid", gap: 5 }}>
+                        {data.pendingApprovals.map((a, idx) => (
+                          <div key={`${a.entity_code}-${idx}`} style={{ display: "flex", justifyContent: "space-between", fontSize: 11.5, padding: "5px 9px", border: "1px solid #fde68a", background: "#fffbeb", borderRadius: 6 }}>
+                            <span><b>{a.entity_code}</b> ({a.entity_type}) — {a.action_summary}</span>
+                            <span style={{ color: "#92400e" }}>Maker: {a.maker_username} · Due {a.due_date}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

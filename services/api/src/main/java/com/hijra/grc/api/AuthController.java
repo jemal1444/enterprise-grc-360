@@ -129,8 +129,15 @@ public class AuthController {
             .map(ga -> ga.getAuthority().replaceFirst("^ROLE_", ""))
             .toList();
         String role = AuthService.resolveCanonicalRole(authorities);
+        String username = a.getName();
+        String displayName = "GRC_ADMIN".equals(role)
+            ? ("admin".equalsIgnoreCase(username) ? "GRC System Administrator" : username)
+            : "INTERNAL_AUDITOR".equals(role)
+            ? ("auditor".equalsIgnoreCase(username) ? "Internal Auditor" : username)
+            : username;
         return Map.of(
-            "username", a.getName(),
+            "username", username,
+            "displayName", displayName,
             "role", role,
             "permissions", AuthService.permissionsFor(role)
         );

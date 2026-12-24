@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -19,6 +19,7 @@ import {
   Cpu,
   Database,
   Download,
+  Edit3,
   Eye,
   FileCheck2,
   FileText,
@@ -39,16 +40,27 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  CalendarClock,
+  CheckSquare,
+  FileSpreadsheet,
   Users,
   X,
 } from "lucide-react";
 import AnalyticsCharts, { AnalyticsFilter } from "@/components/AnalyticsCharts";
+import ApprovalsInboxModal from "@/components/ApprovalsInboxModal";
 import AuditReportModal from "@/components/AuditReportModal";
+import BoardPackModal from "@/components/BoardPackModal";
+import ComplianceDeadlineCalendar from "@/components/ComplianceDeadlineCalendar";
 import EnterpriseRiskMatrix from "@/components/EnterpriseRiskMatrix";
 import ExecutiveGrcDashboard, {
   type DashboardFilters,
   type ExecutiveDashboardData,
 } from "@/components/ExecutiveGrcDashboard";
+import GlobalCommandPalette from "@/components/GlobalCommandPalette";
+import GrcModulesWorkspace, {
+  FUNCTIONAL_GRC_MODULES,
+  type FunctionalGrcModule,
+} from "@/components/GrcModulesWorkspace";
 import IfbGrcCatalog from "@/components/IfbGrcCatalog";
 import InternalAuditWorkspace, { InternalAuditView } from "@/components/InternalAuditWorkspace";
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
@@ -63,9 +75,11 @@ import {
 import {
   clearClientSession,
   loadClientSession,
+  refreshClientSession,
   saveClientSession,
+  subscribeSessionChange,
 } from "@/lib/client-session";
-import type { GrcRole, RolePermissions } from "@/lib/grc-store";
+import type { GrcRole, RolePermissions, WorkspaceConfigRecord } from "@/lib/grc-store";
 
 const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim() || "/api";
 
@@ -154,7 +168,6 @@ type Item = {
   dueDate?: string;
 };
 type Summary = { workItems: number; open: number; inProgress: number; closed: number };
-type InfraDomain = { id: number; code: string; name: string; description: string; control_count: number };
 
 export default function Home() {
   const [token, setToken] = useState("");
@@ -185,19 +198,29 @@ export default function Home() {
   const [query, setQuery] = useState("");
   const [show, setShow] = useState(false);
   const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
   const [module, setModule] = useState("Internal Audit");
   const [owner, setOwner] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
+  const [dueDate, setDueDate] = useState("");
+  const [editingWorkItem, setEditingWorkItem] = useState<Item | null>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notifContainerRef = useRef<HTMLDivElement>(null);
+  const [configDraft, setConfigDraft] = useState<WorkspaceConfigRecord | null>(null);
+  const [configSaving, setConfigSaving] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
   const [showMoreAuditNav, setShowMoreAuditNav] = useState(false);
   const [showMoreGrcNav, setShowMoreGrcNav] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [toast, setToast] = useState("");
-  const [infraDomains, setInfraDomains] = useState<InfraDomain[]>([]);
   const [analyticsStatus, setAnalyticsStatus] = useState("ALL");
   const [analyticsFilter, setAnalyticsFilter] = useState<AnalyticsFilter>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [boardPackOpen, setBoardPackOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
   const [dashboardData, setDashboardData] = useState<ExecutiveDashboardData | null>(null);
   const [dashboardLoading, setDashboardLoading] = useState(false);
   const [dashboardFilters, setDashboardFilters] = useState<DashboardFilters>({
@@ -273,6 +296,34 @@ export default function Home() {
     }
     setShow(true);
   }, [canCreateAnyWorkItem, allowedWorkItemModules, module]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncFromUrl = () => {
+      const requestedView = new URLSearchParams(window.location.search).get("view");
+      if (requestedView && requestedView.trim()) {
+        setActive(requestedView.trim());
+      }
+    };
+    const timer = window.setTimeout(syncFromUrl, 0);
+    window.addEventListener("popstate", syncFromUrl);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("popstate", syncFromUrl);
+    };
+  }, []);
+
+  useEffect(() => {
+    return subscribeSessionChange((session) => {
+      if (!session) return;
+      setToken(session.accessToken);
+      setRefresh(session.refreshToken);
+      setUsername(session.username);
+      setDisplayName(session.displayName || session.username);
+      setRole(session.role);
+      setPermissions(session.permissions);
+    });
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -505,7 +556,8 @@ export default function Home() {
   const load = useCallback(async () => {
     if (!logged) return;
     setDashboardLoading(true);
-    const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+    let activeToken = token;
+    const makeHeaders = (t: string): HeadersInit => (t ? { Authorization: `Bearer ${t}` } : {});
     try {
       const qs = new URLSearchParams({
         year: dashboardFilters.year,
@@ -513,13 +565,32 @@ export default function Home() {
         department: dashboardFilters.department,
         status: dashboardFilters.status,
       }).toString();
-      const [a, b] = await Promise.all([
-        fetch(activeApiBase + "/work-items", { headers, credentials: "same-origin" }),
+      let [a, b] = await Promise.all([
+        fetch(activeApiBase + "/work-items", {
+          headers: makeHeaders(activeToken),
+          credentials: "same-origin",
+        }),
         fetch(`${activeApiBase}/dashboard/executive?${qs}`, {
-          headers,
+          headers: makeHeaders(activeToken),
           credentials: "same-origin",
         }),
       ]);
+      if (a.status === 401 || b.status === 401) {
+        const refreshed = await refreshClientSession(activeApiBase);
+        if (refreshed?.accessToken) {
+          activeToken = refreshed.accessToken;
+          [a, b] = await Promise.all([
+            fetch(activeApiBase + "/work-items", {
+              headers: makeHeaders(activeToken),
+              credentials: "same-origin",
+            }),
+            fetch(`${activeApiBase}/dashboard/executive?${qs}`, {
+              headers: makeHeaders(activeToken),
+              credentials: "same-origin",
+            }),
+          ]);
+        }
+      }
       if (a.ok) {
         const rawItems = await a.json().catch(() => []);
         setItems(normalizeArrayPayload<Item>(rawItems));
@@ -550,47 +621,247 @@ export default function Home() {
   }, [load]);
 
   useEffect(() => {
-    if (logged && effectiveActive === "IT Infrastructure Assessment") {
-      const headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
-      fetch(activeApiBase + "/infrastructure/domains", { headers, credentials: "same-origin" })
-        .then((r) => (r.ok ? r.json() : []))
-        .then((raw) => setInfraDomains(normalizeArrayPayload<InfraDomain>(raw)))
-        .catch(() => setInfraDomains([]));
+    if (!notificationsOpen) return;
+    const onPointerDown = (ev: MouseEvent) => {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(ev.target as Node)) {
+        setNotificationsOpen(false);
+      }
+    };
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") setNotificationsOpen(false);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [notificationsOpen]);
+
+  useEffect(() => {
+    if (!logged) return;
+    const onGlobalKey = (ev: KeyboardEvent) => {
+      if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
+        ev.preventDefault();
+        setCommandOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, [logged]);
+
+  useEffect(() => {
+    if (!logged) return;
+    let cancelled = false;
+    const fetchPending = async () => {
+      try {
+        const res = await fetch(`${activeApiBase}/approvals?status=PENDING`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { pendingCount?: number };
+        if (!cancelled && typeof data.pendingCount === "number") {
+          setPendingApprovalsCount(data.pendingCount);
+        }
+      } catch {
+        // Ignore transient offline error for badge poll
+      }
+    };
+    void fetchPending();
+    return () => {
+      cancelled = true;
+    };
+  }, [logged, activeApiBase, token]);
+
+  useEffect(() => {
+    if (!logged || effectiveActive !== "Configuration" || !permissions.canManageUsersAndConfig) {
+      return;
     }
-  }, [logged, token, effectiveActive, activeApiBase]);
+    let activeReq = true;
+    const fetchCfg = async () => {
+      let headers: HeadersInit = token ? { Authorization: `Bearer ${token}` } : {};
+      let res = await fetch(`${activeApiBase}/admin/config`, {
+        headers,
+        credentials: "same-origin",
+      }).catch(() => null);
+      if (res && res.status === 401) {
+        const refreshed = await refreshClientSession(activeApiBase);
+        if (refreshed?.accessToken) {
+          headers = { Authorization: `Bearer ${refreshed.accessToken}` };
+          res = await fetch(`${activeApiBase}/admin/config`, {
+            headers,
+            credentials: "same-origin",
+          }).catch(() => null);
+        }
+      }
+      if (res && res.ok && activeReq) {
+        const data = (await res.json().catch(() => null)) as WorkspaceConfigRecord | null;
+        if (data) setConfigDraft(data);
+      }
+    };
+    void fetchCfg();
+    return () => {
+      activeReq = false;
+    };
+  }, [logged, effectiveActive, permissions.canManageUsersAndConfig, token, activeApiBase]);
+
+  const canEditWorkItem = useCallback(
+    (item: Item): boolean => {
+      if (permissions.editableWorkItemModules === "ALL") return true;
+      return permissions.editableWorkItemModules.some(
+        (m) => m.toLowerCase() === (item.module || "").trim().toLowerCase()
+      );
+    },
+    [permissions.editableWorkItemModules]
+  );
+
+  const alertNotifications = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    return items
+      .filter((i) => {
+        const st = (i.status || "OPEN").toUpperCase();
+        if (st === "CLOSED") return false;
+        const overdue = Boolean(i.dueDate) && String(i.dueDate) < todayStr;
+        const urgent = ["CRITICAL", "HIGH"].includes((i.priority || "").toUpperCase());
+        return overdue || urgent;
+      })
+      .slice(0, 8);
+  }, [items]);
 
   async function create() {
     if (!canCreateAnyWorkItem) return;
     setBusy(true);
     try {
-      const r = await fetch(activeApiBase + "/work-items", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        credentials: "same-origin",
-        body: JSON.stringify({
-          module,
-          title,
-          owner,
-          priority,
-          status: "OPEN",
-          description: "Created in GRC 360",
-        }),
-      });
+      let authToken = token;
+      const sendReq = (t: string) =>
+        fetch(activeApiBase + "/work-items", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(t ? { Authorization: `Bearer ${t}` } : {}),
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            module,
+            title,
+            owner,
+            priority,
+            status: "OPEN",
+            description: description.trim() || "Created in GRC 360",
+            ...(dueDate ? { dueDate } : {}),
+          }),
+        });
+      let r = await sendReq(authToken);
+      if (r.status === 401) {
+        const refreshed = await refreshClientSession(activeApiBase);
+        if (refreshed?.accessToken) {
+          authToken = refreshed.accessToken;
+          r = await sendReq(authToken);
+        }
+      }
       if (!r.ok) {
         const errBody = await r.json().catch(() => null);
         throw new Error(errBody?.message || "Could not create work item");
       }
       setShow(false);
       setTitle("");
+      setDescription("");
+      setDueDate("");
       setToast("Work item created");
       await load();
     } catch (e) {
       setToast((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveEditedWorkItem() {
+    if (!editingWorkItem || !canEditWorkItem(editingWorkItem)) return;
+    setBusy(true);
+    try {
+      let authToken = token;
+      const sendReq = (t: string) =>
+        fetch(`${activeApiBase}/work-items/${editingWorkItem.id}`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            ...(t ? { Authorization: `Bearer ${t}` } : {}),
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            module: editingWorkItem.module,
+            title: editingWorkItem.title,
+            description: editingWorkItem.description,
+            status: editingWorkItem.status,
+            priority: editingWorkItem.priority,
+            owner: editingWorkItem.owner || "",
+            dueDate: editingWorkItem.dueDate || null,
+          }),
+        });
+      let r = await sendReq(authToken);
+      if (r.status === 401) {
+        const refreshed = await refreshClientSession(activeApiBase);
+        if (refreshed?.accessToken) {
+          authToken = refreshed.accessToken;
+          r = await sendReq(authToken);
+        }
+      }
+      if (!r.ok) {
+        const errBody = await r.json().catch(() => null);
+        throw new Error(errBody?.message || "Could not update work item");
+      }
+      setEditingWorkItem(null);
+      setToast("Work item updated");
+      await load();
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveWorkspaceConfig(e: React.FormEvent) {
+    e.preventDefault();
+    if (!configDraft || !permissions.canManageUsersAndConfig) return;
+    setConfigSaving(true);
+    try {
+      let authToken = token;
+      const sendReq = (t: string) =>
+        fetch(`${activeApiBase}/admin/config`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            ...(t ? { Authorization: `Bearer ${t}` } : {}),
+          },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            organizationName: configDraft.organization_name,
+            ifbOperatingModel: configDraft.ifb_operating_model,
+            defaultReviewCadence: configDraft.default_review_cadence,
+            riskAppetiteThreshold: configDraft.risk_appetite_threshold,
+            overdueEscalationDays: configDraft.overdue_escalation_days,
+            enforceShariahLaunchGate: configDraft.enforce_shariah_launch_gate,
+          }),
+        });
+      let r = await sendReq(authToken);
+      if (r.status === 401) {
+        const refreshed = await refreshClientSession(activeApiBase);
+        if (refreshed?.accessToken) {
+          authToken = refreshed.accessToken;
+          r = await sendReq(authToken);
+        }
+      }
+      const data = await r.json().catch(() => null);
+      if (!r.ok) {
+        throw new Error(data?.message || "Failed to save workspace configuration");
+      }
+      setConfigDraft(data as WorkspaceConfigRecord);
+      setToast("Workspace configuration saved");
+    } catch (err) {
+      setToast((err as Error).message);
+    } finally {
+      setConfigSaving(false);
     }
   }
 
@@ -868,6 +1139,7 @@ export default function Home() {
     !isInternalAuditView &&
     !isNbeAuditView &&
     effectiveActive !== "Overview" &&
+    effectiveActive !== "SLA & Deadlines" &&
     effectiveActive !== "User & Role Management" &&
     effectiveActive !== "Configuration";
 
@@ -930,6 +1202,16 @@ export default function Home() {
           }}
         >
           <Layers /> Workflow Center
+        </button>
+        <button
+          title="SLA & Deadlines"
+          className={effectiveActive === "SLA & Deadlines" ? "nav active" : "nav"}
+          onClick={() => {
+            setActive("SLA & Deadlines");
+            setMobileNav(false);
+          }}
+        >
+          <CalendarClock /> SLA &amp; Deadlines
         </button>
 
         <div className="navlabel">AUDIT &amp; ASSURANCE</div>
@@ -1150,19 +1432,191 @@ export default function Home() {
             <span className="secure">
               <i /> Secure session
             </span>
+            <button
+              type="button"
+              onClick={() => setCommandOpen(true)}
+              title="Global Command Search (Ctrl+K)"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                height: 32,
+                padding: "0 10px",
+                borderRadius: 8,
+                border: "1px solid #d5dfea",
+                background: "#f8fafc",
+                color: "#334155",
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              <Search size={14} />
+              <span>Search</span>
+              <kbd
+                style={{
+                  fontSize: 9.5,
+                  color: "#64748b",
+                  background: "#fff",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 4,
+                  padding: "1px 4px",
+                }}
+              >
+                ⌘K
+              </kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => setApprovalsOpen(true)}
+              title="Maker/Checker Approvals Inbox"
+              style={{
+                position: "relative",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                height: 32,
+                padding: "0 10px",
+                borderRadius: 8,
+                border: pendingApprovalsCount > 0 ? "1px solid #fcd34d" : "1px solid #d5dfea",
+                background: pendingApprovalsCount > 0 ? "#fffbeb" : "#f8fafc",
+                color: pendingApprovalsCount > 0 ? "#92400e" : "#334155",
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              <CheckSquare size={14} />
+              <span>Approvals</span>
+              {pendingApprovalsCount > 0 && (
+                <span
+                  className="tabular-nums"
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 800,
+                    padding: "1px 5px",
+                    borderRadius: 99,
+                    background: "#d97706",
+                    color: "#fff",
+                    lineHeight: 1.2,
+                  }}
+                >
+                  {pendingApprovalsCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setBoardPackOpen(true)}
+              title="Open Unified Executive Board Pack (PDF / Excel)"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 5,
+                height: 32,
+                padding: "0 10px",
+                borderRadius: 8,
+                border: "1px solid #0f766e",
+                background: "#0f766e",
+                color: "#fff",
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              <FileSpreadsheet size={14} />
+              <span>Board Pack</span>
+            </button>
             <button className="iconbtn" title="Refresh" onClick={load}>
               <RefreshCw size={17} />
             </button>
-            <button className="iconbtn" title="Notifications">
-              <Bell size={18} />
-              <i className="notification-dot" />
-            </button>
+            <div ref={notifContainerRef} style={{ position: "relative" }}>
+              <button
+                type="button"
+                className="iconbtn"
+                title="Notifications"
+                aria-expanded={notificationsOpen}
+                onClick={() => setNotificationsOpen((prev) => !prev)}
+              >
+                <Bell size={18} />
+                {alertNotifications.length > 0 && <i className="notification-dot" />}
+              </button>
+              {notificationsOpen && (
+                <div
+                  className="panel"
+                  style={{
+                    position: "absolute",
+                    right: 0,
+                    top: "calc(100% + 8px)",
+                    width: 340,
+                    zIndex: 40,
+                    boxShadow: "0 18px 42px #10243b28",
+                    padding: 14,
+                  }}
+                >
+                  <div className="panel-head" style={{ marginBottom: 8 }}>
+                    <div>
+                      <h3>Priority &amp; Overdue SLA Alerts</h3>
+                      <p className="tabular-nums">
+                        {alertNotifications.length} urgent/overdue actions · {pendingApprovalsCount} pending approvals
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="iconbtn"
+                      onClick={() => setNotificationsOpen(false)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  {alertNotifications.length === 0 ? (
+                    <div className="muted" style={{ padding: "12px 0" }}>
+                      No urgent or overdue items right now.
+                    </div>
+                  ) : (
+                    <div style={{ display: "grid", gap: 7, maxHeight: 290, overflow: "auto" }}>
+                      {alertNotifications.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setNotificationsOpen(false);
+                            if (canEditWorkItem(item)) {
+                              setEditingWorkItem({ ...item });
+                            } else {
+                              setActive(item.module === "Internal Audit" ? "Audit Dashboard" : item.module);
+                            }
+                          }}
+                          style={{
+                            textAlign: "left",
+                            border: "1px solid #edf1f6",
+                            borderRadius: 8,
+                            padding: "8px 10px",
+                            background: "#fafbfd",
+                          }}
+                        >
+                          <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
+                            <b style={{ fontSize: 10, color: "#182e4b" }}>{item.title}</b>
+                            <span className={"priority " + (item.priority || "medium").toLowerCase()}>
+                              {item.priority}
+                            </span>
+                          </div>
+                          <small className="ia-sub">
+                            {item.module} · Due {item.dueDate || "—"}
+                          </small>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
             <div className="avatar">{avatarInitials}</div>
           </div>
         </header>
 
         <div className="page">
-          {!isInternalAuditView && !isNbeAuditView && effectiveActive !== "Overview" && (
+          {!isInternalAuditView && !isNbeAuditView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
             <>
               <div className="welcome">
                 <div>
@@ -1241,6 +1695,15 @@ export default function Home() {
                   </div>
                 )}
             </>
+          )}
+
+          {effectiveActive === "SLA & Deadlines" && (
+            <ComplianceDeadlineCalendar
+              apiBase={activeApiBase}
+              accessToken={token}
+              onNavigateModule={(mod) => setActive(mod)}
+              onOpenApprovals={() => setApprovalsOpen(true)}
+            />
           )}
 
           {effectiveActive === "Overview" && (
@@ -1350,36 +1813,16 @@ export default function Home() {
             />
           )}
 
-          {effectiveActive === "IT Infrastructure Assessment" && (
-            <div className="ops-card infra-card">
-              <div className="ops-title">
-                <span className="ops-icon infra">
-                  <Network />
-                </span>
-                <div>
-                  <b>Infrastructure assessment domains</b>
-                  <small>
-                    Six assessment domains · control catalogue is configurable through import and
-                    administration
-                  </small>
-                </div>
-              </div>
-              <div className="infra-grid">
-                {infraDomains.map((d, i) => (
-                  <div className="infra-domain" key={d.id}>
-                    <span>{String(i + 1).padStart(2, "0")}</span>
-                    <b>{d.name}</b>
-                    <small>{d.description}</small>
-                    <em>{d.control_count} controls configured</em>
-                  </div>
-                ))}
-              </div>
-              <p className="muted">
-                The 371-control workbook must be imported and validated against the bank&apos;s
-                approved assessment catalogue; no sample controls are represented as approved
-                controls.
-              </p>
-            </div>
+          {FUNCTIONAL_GRC_MODULES.has(effectiveActive) && (
+            <GrcModulesWorkspace
+              key={effectiveActive}
+              moduleName={effectiveActive as FunctionalGrcModule}
+              apiBase={activeApiBase}
+              token={token}
+              canEdit={permissions.canEditNonAuditGrc}
+              onNotify={(msg) => setToast(msg)}
+              onRefreshParent={load}
+            />
           )}
 
           {effectiveActive === "Enterprise Risk" && (
@@ -1415,37 +1858,149 @@ export default function Home() {
           )}
 
           {effectiveActive === "Configuration" && permissions.canManageUsersAndConfig && (
-            <div className="panel" style={{ marginBottom: 20 }}>
-              <div className="panel-head">
-                <div>
-                  <h3>Workspace Security &amp; Governance Configuration</h3>
-                  <p>Active production security controls enforced across Next.js API and UI layers.</p>
+            <div className="ia-workspace" style={{ marginBottom: 20 }}>
+              <form className="panel ia-form-card" onSubmit={saveWorkspaceConfig}>
+                <div className="panel-head" style={{ flexWrap: "wrap", gap: 10 }}>
+                  <div>
+                    <h3>IFB Enterprise GRC Operating Parameters</h3>
+                    <p>
+                      Configure institution-wide risk appetite, Shariah product gates, and SLA
+                      escalation thresholds.
+                    </p>
+                  </div>
+                  <button
+                    type="submit"
+                    className="primary whitespace-nowrap"
+                    disabled={configSaving || !configDraft}
+                  >
+                    {configSaving ? "Saving..." : "Save configuration"}
+                  </button>
                 </div>
-              </div>
-              <div className="ia-rating-grid" style={{ marginTop: 12 }}>
-                <div className="ia-rating-cell">
-                  <small>Active Administrator</small>
-                  <b>{displayName || username}</b>
+
+                {configDraft ? (
+                  <div className="ia-form-grid" style={{ marginTop: 12 }}>
+                    <label>
+                      Organization Name
+                      <input
+                        value={configDraft.organization_name}
+                        onChange={(e) =>
+                          setConfigDraft({ ...configDraft, organization_name: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      IFB Operating Model
+                      <select
+                        value={configDraft.ifb_operating_model}
+                        onChange={(e) =>
+                          setConfigDraft({ ...configDraft, ifb_operating_model: e.target.value })
+                        }
+                      >
+                        <option value="FULL_FLEDGED_IFB">Full-Fledged IFB Bank</option>
+                        <option value="FULL_IFB_WINDOW">Full IFB Window</option>
+                        <option value="HYBRID">Hybrid Conventional / IFB</option>
+                      </select>
+                    </label>
+                    <label>
+                      Default Control Review Cadence
+                      <select
+                        value={configDraft.default_review_cadence}
+                        onChange={(e) =>
+                          setConfigDraft({
+                            ...configDraft,
+                            default_review_cadence: e.target.value,
+                          })
+                        }
+                      >
+                        <option value="Monthly">Monthly</option>
+                        <option value="Quarterly">Quarterly</option>
+                        <option value="Semi-Annual">Semi-Annual</option>
+                        <option value="Annual">Annual</option>
+                      </select>
+                    </label>
+                    <label>
+                      Risk Appetite Score Threshold (1–25)
+                      <input
+                        type="number"
+                        min={1}
+                        max={25}
+                        value={configDraft.risk_appetite_threshold}
+                        onChange={(e) =>
+                          setConfigDraft({
+                            ...configDraft,
+                            risk_appetite_threshold: Number(e.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Overdue Action Escalation (Days)
+                      <input
+                        type="number"
+                        min={1}
+                        max={90}
+                        value={configDraft.overdue_escalation_days}
+                        onChange={(e) =>
+                          setConfigDraft({
+                            ...configDraft,
+                            overdue_escalation_days: Number(e.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                    <label className="report-check" style={{ alignSelf: "end", paddingBottom: 8 }}>
+                      <input
+                        type="checkbox"
+                        checked={configDraft.enforce_shariah_launch_gate}
+                        onChange={(e) =>
+                          setConfigDraft({
+                            ...configDraft,
+                            enforce_shariah_launch_gate: e.target.checked,
+                          })
+                        }
+                      />
+                      Enforce SNC-01 SSB Fatwa Gate on IFB Products
+                    </label>
+                  </div>
+                ) : (
+                  <div className="muted" style={{ padding: "12px 0" }}>
+                    Loading workspace parameters...
+                  </div>
+                )}
+              </form>
+
+              <div className="panel">
+                <div className="panel-head">
+                  <div>
+                    <h3>Workspace Security &amp; Governance Posture</h3>
+                    <p>Active production security controls enforced across Next.js API and UI layers.</p>
+                  </div>
                 </div>
-                <div className="ia-rating-cell">
-                  <small>Session Transport</small>
-                  <b>HttpOnly Cookie + Memory Token</b>
-                </div>
-                <div className="ia-rating-cell">
-                  <small>Password Hashing</small>
-                  <b>Salted scrypt (64-byte)</b>
-                </div>
-                <div className="ia-rating-cell">
-                  <small>Auditor Edit Boundary</small>
-                  <b>Internal Audit &amp; NBE Audit Only</b>
-                </div>
-                <div className="ia-rating-cell">
-                  <small>Executive Dashboard Access</small>
-                  <b>Visible to All Authenticated Roles</b>
-                </div>
-                <div className="ia-rating-cell">
-                  <small>Last-Admin Protection</small>
-                  <b>Enabled</b>
+                <div className="ia-rating-grid" style={{ marginTop: 12 }}>
+                  <div className="ia-rating-cell">
+                    <small>Active Administrator</small>
+                    <b>{displayName || username}</b>
+                  </div>
+                  <div className="ia-rating-cell">
+                    <small>Session Transport</small>
+                    <b>HttpOnly Cookie + Memory Token</b>
+                  </div>
+                  <div className="ia-rating-cell">
+                    <small>Password Hashing</small>
+                    <b>Salted scrypt (64-byte)</b>
+                  </div>
+                  <div className="ia-rating-cell">
+                    <small>Auditor Edit Boundary</small>
+                    <b>Internal Audit &amp; NBE Audit Only</b>
+                  </div>
+                  <div className="ia-rating-cell">
+                    <small>Executive Dashboard Access</small>
+                    <b>Visible to All Authenticated Roles</b>
+                  </div>
+                  <div className="ia-rating-cell">
+                    <small>Last-Admin Protection</small>
+                    <b>Enabled</b>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1504,43 +2059,62 @@ export default function Home() {
                         <th>PRIORITY</th>
                         <th>STATUS</th>
                         <th>DUE DATE</th>
+                        <th>ACTION</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filtered.map((x) => (
-                        <tr key={x.id}>
-                          <td>
-                            <div className="work-title">
-                              <span className="work-dot" />
-                              <div>
-                                <b>{x.title}</b>
-                                <small>{x.description}</small>
+                      {filtered.map((x) => {
+                        const editable = canEditWorkItem(x);
+                        return (
+                          <tr key={x.id}>
+                            <td>
+                              <div className="work-title">
+                                <span className="work-dot" />
+                                <div>
+                                  <b>{x.title}</b>
+                                  <small>{x.description}</small>
+                                </div>
                               </div>
-                            </div>
-                          </td>
-                          <td>{x.module}</td>
-                          <td>{x.owner || "Unassigned"}</td>
-                          <td>
-                            <span className={"priority " + (x.priority || "medium").toLowerCase()}>
-                              {x.priority}
-                            </span>
-                          </td>
-                          <td>
-                            <span className={"status " + (x.status || "open").toLowerCase()}>
-                              {(x.status || "OPEN").replaceAll("_", " ")}
-                            </span>
-                          </td>
-                          <td>
-                            <span className="due">
-                              <CalendarDays size={13} />
-                              {x.dueDate || "—"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td>{x.module}</td>
+                            <td>{x.owner || "Unassigned"}</td>
+                            <td>
+                              <span className={"priority " + (x.priority || "medium").toLowerCase()}>
+                                {x.priority}
+                              </span>
+                            </td>
+                            <td>
+                              <span className={"status " + (x.status || "open").toLowerCase()}>
+                                {(x.status || "OPEN").replaceAll("_", " ")}
+                              </span>
+                            </td>
+                            <td>
+                              <span className="due">
+                                <CalendarDays size={13} />
+                                {x.dueDate || "—"}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="mini-btn whitespace-nowrap"
+                                disabled={!editable}
+                                title={
+                                  editable
+                                    ? "Edit work item"
+                                    : "Your role cannot edit items in this module"
+                                }
+                                onClick={() => setEditingWorkItem({ ...x })}
+                              >
+                                <Edit3 size={12} /> Edit
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                       {!filtered.length && (
                         <tr>
-                          <td colSpan={6} className="empty">
+                          <td colSpan={7} className="empty">
                             <ClipboardList size={24} />
                             <b>No records found</b>
                             <small>Try another search or review module filters.</small>
@@ -1583,7 +2157,7 @@ export default function Home() {
                 </h2>
                 <p>
                   {permissions.canEditNonAuditGrc
-                    ? "Assign an accountable owner and priority."
+                    ? "Assign an accountable owner, due date, and priority."
                     : "Internal Auditors can log work items in Internal Audit or NBE Audit."}
                 </p>
               </div>
@@ -1601,6 +2175,14 @@ export default function Home() {
               />
             </label>
             <label>
+              Description
+              <input
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Remediation context, control ref, or deliverable"
+              />
+            </label>
+            <label>
               Module
               <select value={module} onChange={(e) => setModule(e.target.value)}>
                 {allowedWorkItemModules.map((n) => (
@@ -1610,14 +2192,24 @@ export default function Home() {
                 ))}
               </select>
             </label>
-            <label>
-              Owner
-              <input
-                value={owner}
-                onChange={(e) => setOwner(e.target.value)}
-                placeholder="Responsible person or team"
-              />
-            </label>
+            <div className="ia-modal-cols">
+              <label>
+                Owner
+                <input
+                  value={owner}
+                  onChange={(e) => setOwner(e.target.value)}
+                  placeholder="Responsible person or team"
+                />
+              </label>
+              <label>
+                Due Date
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                />
+              </label>
+            </div>
             <label>
               Priority
               <select value={priority} onChange={(e) => setPriority(e.target.value)}>
@@ -1638,11 +2230,158 @@ export default function Home() {
         </div>
       )}
 
+      {editingWorkItem && (
+        <div className="overlay">
+          <form
+            className="modal"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void saveEditedWorkItem();
+            }}
+          >
+            <div className="modal-top">
+              <div>
+                <div className="eyebrow">UPDATE WORK ITEM</div>
+                <h2>Edit action details</h2>
+                <p>Update status, ownership, priority, or target remediation date.</p>
+              </div>
+              <button
+                type="button"
+                className="iconbtn"
+                onClick={() => setEditingWorkItem(null)}
+              >
+                ×
+              </button>
+            </div>
+            <label>
+              Title
+              <input
+                required
+                value={editingWorkItem.title}
+                onChange={(e) =>
+                  setEditingWorkItem({ ...editingWorkItem, title: e.target.value })
+                }
+              />
+            </label>
+            <label>
+              Description
+              <input
+                value={editingWorkItem.description || ""}
+                onChange={(e) =>
+                  setEditingWorkItem({ ...editingWorkItem, description: e.target.value })
+                }
+              />
+            </label>
+            <div className="ia-modal-cols">
+              <label>
+                Module
+                <select
+                  value={editingWorkItem.module}
+                  onChange={(e) =>
+                    setEditingWorkItem({ ...editingWorkItem, module: e.target.value })
+                  }
+                >
+                  {allowedWorkItemModules.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Status
+                <select
+                  value={editingWorkItem.status}
+                  onChange={(e) =>
+                    setEditingWorkItem({ ...editingWorkItem, status: e.target.value })
+                  }
+                >
+                  <option value="OPEN">OPEN</option>
+                  <option value="IN_PROGRESS">IN PROGRESS</option>
+                  <option value="CLOSED">CLOSED</option>
+                </select>
+              </label>
+              <label>
+                Owner
+                <input
+                  value={editingWorkItem.owner || ""}
+                  onChange={(e) =>
+                    setEditingWorkItem({ ...editingWorkItem, owner: e.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Due Date
+                <input
+                  type="date"
+                  value={editingWorkItem.dueDate || ""}
+                  onChange={(e) =>
+                    setEditingWorkItem({ ...editingWorkItem, dueDate: e.target.value })
+                  }
+                />
+              </label>
+            </div>
+            <label>
+              Priority
+              <select
+                value={editingWorkItem.priority}
+                onChange={(e) =>
+                  setEditingWorkItem({ ...editingWorkItem, priority: e.target.value })
+                }
+              >
+                {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            </label>
+            <div className="actions">
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setEditingWorkItem(null)}
+              >
+                Cancel
+              </button>
+              <button className="primary" disabled={busy}>
+                {busy ? "Saving..." : "Save changes"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <AuditReportModal
         apiBase={activeApiBase}
         token={token}
         open={reportOpen}
         onClose={() => setReportOpen(false)}
+        onNotify={(msg) => setToast(msg)}
+      />
+
+      <GlobalCommandPalette
+        open={commandOpen}
+        onClose={() => setCommandOpen(false)}
+        apiBase={activeApiBase}
+        accessToken={token}
+        onNavigateModule={(mod) => setActive(mod)}
+        onOpenApprovals={() => setApprovalsOpen(true)}
+      />
+
+      <ApprovalsInboxModal
+        open={approvalsOpen}
+        onClose={() => setApprovalsOpen(false)}
+        apiBase={activeApiBase}
+        accessToken={token}
+        currentUsername={username}
+        currentRole={role}
+        onPendingCountChange={(count) => setPendingApprovalsCount(count)}
+      />
+
+      <BoardPackModal
+        open={boardPackOpen}
+        onClose={() => setBoardPackOpen(false)}
+        apiBase={activeApiBase}
+        accessToken={token}
         onNotify={(msg) => setToast(msg)}
       />
 

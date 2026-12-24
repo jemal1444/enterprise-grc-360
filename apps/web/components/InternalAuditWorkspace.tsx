@@ -62,6 +62,11 @@ import {
   buildDefaultAiGovernancePayload,
   type AiGovernanceSyncPayload,
 } from "./AiGovernanceAndAupViews";
+import {
+  normalizeArrayPayload,
+  normalizeAuditDashboardData,
+} from "@/lib/api-normalize";
+import { refreshClientSession } from "@/lib/client-session";
 
 const REPORT_EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -504,9 +509,10 @@ export default function InternalAuditWorkspace({
 
   const loadAll = useCallback(async () => {
     if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-    try {
-      const [dRes, eRes, uRes, wRes, cRes, fRes, fuRes, evRes, chkEvRes, govRes] = await Promise.all([
+    let activeToken = token;
+    const fetchSet = (t: string) => {
+      const headers = { Authorization: `Bearer ${t}` };
+      return Promise.all([
         fetch(`${apiBase}/audit/dashboard`, { headers }),
         fetch(`${apiBase}/audit/engagements`, { headers }),
         fetch(`${apiBase}/audit/universe`, { headers }),
@@ -518,31 +524,79 @@ export default function InternalAuditWorkspace({
         fetch(`${apiBase}/evidence?entityType=CHECKLIST_ITEM`, { headers }),
         fetch(`${apiBase}/audit/ai-governance`, { headers }),
       ]);
-      if (dRes.ok) setDashboard(await dRes.json());
-      if (eRes.ok) {
-        const list = (await eRes.json()) as AuditEngagement[];
-        setEngagements(list);
-        if (list.length > 0 && !list.some((x) => x.id === selectedEngagementId)) {
-          setSelectedEngagementId(list[0].id);
+    };
+    try {
+      let [dRes, eRes, uRes, wRes, cRes, fRes, fuRes, evRes, chkEvRes, govRes] = await fetchSet(activeToken);
+      if ([dRes, eRes, fRes].some((r) => r.status === 401)) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          activeToken = refreshed.accessToken;
+          [dRes, eRes, uRes, wRes, cRes, fRes, fuRes, evRes, chkEvRes, govRes] = await fetchSet(activeToken);
         }
       }
-      if (uRes.ok) setUniverse(await uRes.json());
-      if (wRes.ok) setWorkingPapers(await wRes.json());
+
+      const nextEngagements = eRes.ok
+        ? normalizeArrayPayload<AuditEngagement>(await eRes.json().catch(() => []))
+        : engagements;
+      if (eRes.ok) {
+        setEngagements(nextEngagements);
+        if (nextEngagements.length > 0 && !nextEngagements.some((x) => x.id === selectedEngagementId)) {
+          setSelectedEngagementId(nextEngagements[0].id);
+        }
+      }
+
+      const nextUniverse = uRes.ok
+        ? normalizeArrayPayload<UniverseEntity>(await uRes.json().catch(() => []))
+        : universe;
+      if (uRes.ok) setUniverse(nextUniverse);
+
+      if (wRes.ok) {
+        setWorkingPapers(normalizeArrayPayload<WorkingPaper>(await wRes.json().catch(() => [])));
+      }
       if (cRes.ok) {
-        const tmpls = (await cRes.json()) as ChecklistTemplate[];
+        const tmpls = normalizeArrayPayload<ChecklistTemplate>(await cRes.json().catch(() => []));
         setChecklists(tmpls);
         if (tmpls.length > 0 && selectedChecklistId === null) {
           setSelectedChecklistId(tmpls[0].id);
         }
       }
-      if (fRes.ok) setFindings(await fRes.json());
-      if (fuRes.ok) setFollowUps(await fuRes.json());
-      if (evRes.ok) setEvidenceList(await evRes.json());
-      if (chkEvRes.ok) setChecklistEvidenceList(await chkEvRes.json());
-      if (govRes.ok) setAiGovernanceData((await govRes.json()) as AiGovernanceSyncPayload);
+
+      const nextFindings = fRes.ok
+        ? normalizeArrayPayload<FindingItem>(await fRes.json().catch(() => []))
+        : findings;
+      if (fRes.ok) setFindings(nextFindings);
+
+      const nextFollowUps = fuRes.ok
+        ? normalizeArrayPayload<FollowUpItem>(await fuRes.json().catch(() => []))
+        : followUps;
+      if (fuRes.ok) setFollowUps(nextFollowUps);
+
+      if (evRes.ok) {
+        setEvidenceList(normalizeArrayPayload<EvidenceItem>(await evRes.json().catch(() => [])));
+      }
+      if (chkEvRes.ok) {
+        setChecklistEvidenceList(normalizeArrayPayload<EvidenceItem>(await chkEvRes.json().catch(() => [])));
+      }
+      if (govRes.ok) {
+        const govJson = await govRes.json().catch(() => null);
+        if (govJson && typeof govJson === "object") {
+          setAiGovernanceData(govJson as AiGovernanceSyncPayload);
+        }
+      }
+
+      const rawDash = dRes.ok ? await dRes.json().catch(() => null) : null;
+      setDashboard(
+        normalizeAuditDashboardData(rawDash, {
+          engagements: nextEngagements,
+          findings: nextFindings,
+          followUps: nextFollowUps,
+          universe: nextUniverse,
+        })
+      );
     } catch {
       onNotify("Unable to load Internal Audit workspace data");
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiBase, token, selectedEngagementId, selectedChecklistId, onNotify]);
 
   const persistAiGovernancePatch = useCallback(
@@ -579,20 +633,20 @@ export default function InternalAuditWorkspace({
   }, [loadAll]);
 
   const ratingChartData = useMemo(() => {
-    if (!dashboard) return [];
-    const r = dashboard.findingsByRating;
+    const r = dashboard?.findingsByRating;
+    if (!r) return [];
     return [
-      { key: "CRITICAL", label: "Critical", value: r.CRITICAL, color: "#d34b59" },
-      { key: "HIGH", label: "High", value: r.HIGH, color: "#e27b36" },
-      { key: "MEDIUM", label: "Medium", value: r.MEDIUM, color: "#eab308" },
-      { key: "LOW", label: "Low", value: r.LOW, color: "#25a47e" },
+      { key: "CRITICAL", label: "Critical", value: r.CRITICAL ?? 0, color: "#d34b59" },
+      { key: "HIGH", label: "High", value: r.HIGH ?? 0, color: "#e27b36" },
+      { key: "MEDIUM", label: "Medium", value: r.MEDIUM ?? 0, color: "#eab308" },
+      { key: "LOW", label: "Low", value: r.LOW ?? 0, color: "#25a47e" },
     ];
   }, [dashboard]);
 
   const agingMax = useMemo(() => {
-    if (!dashboard) return 1;
-    const a = dashboard.findingsAging;
-    return Math.max(1, a.d0_30, a.d31_60, a.d61_90, a.d90_plus);
+    const a = dashboard?.findingsAging;
+    if (!a) return 1;
+    return Math.max(1, a.d0_30 ?? 0, a.d31_60 ?? 0, a.d61_90 ?? 0, a.d90_plus ?? 0);
   }, [dashboard]);
 
   const activeChecklist = useMemo(
@@ -3471,8 +3525,8 @@ export default function InternalAuditWorkspace({
                 <small>Open findings</small>
                 <strong className="tabular-nums">{dashboard?.openFindingsCount ?? 0}</strong>
                 <em>
-                  {dashboard?.findingsByRating.CRITICAL ?? 0} critical,{" "}
-                  {dashboard?.findingsByRating.HIGH ?? 0} high
+                  {dashboard?.findingsByRating?.CRITICAL ?? 0} critical,{" "}
+                  {dashboard?.findingsByRating?.HIGH ?? 0} high
                 </em>
               </div>
               <span className="stat-icon ia-rose ia-kpi-icon">
@@ -3496,8 +3550,8 @@ export default function InternalAuditWorkspace({
                 <small>Actions overdue</small>
                 <strong className="tabular-nums">{dashboard?.actionsOverdueCount ?? 0}</strong>
                 <em>
-                  {dashboard?.overdueBreakdown.findings ?? 0} findings,{" "}
-                  {dashboard?.overdueBreakdown.actions ?? 0} actions
+                  {dashboard?.overdueBreakdown?.findings ?? 0} findings,{" "}
+                  {dashboard?.overdueBreakdown?.actions ?? 0} actions
                 </em>
               </div>
               <span className="stat-icon violet ia-kpi-icon">
@@ -3520,13 +3574,13 @@ export default function InternalAuditWorkspace({
                   className="donut ia-plan-donut"
                   style={
                     {
-                      "--progress": `${dashboard?.planProgress.completionPct ?? 0}%`,
+                      "--progress": `${dashboard?.planProgress?.completionPct ?? 0}%`,
                     } as React.CSSProperties
                   }
                 >
                   <div>
                     <strong className="tabular-nums">
-                      {dashboard?.planProgress.completionPct ?? 0}%
+                      {dashboard?.planProgress?.completionPct ?? 0}%
                     </strong>
                     <small>Completed</small>
                   </div>
@@ -3535,17 +3589,17 @@ export default function InternalAuditWorkspace({
                   <div className="legend-row">
                     <i style={{ background: "#4c91d7" }} />
                     <span>Planned</span>
-                    <b className="tabular-nums">{dashboard?.planProgress.pending ?? 0}</b>
+                    <b className="tabular-nums">{dashboard?.planProgress?.pending ?? 0}</b>
                   </div>
                   <div className="legend-row">
                     <i style={{ background: "#25a47e" }} />
                     <span>Completed</span>
-                    <b className="tabular-nums">{dashboard?.planProgress.completed ?? 0}</b>
+                    <b className="tabular-nums">{dashboard?.planProgress?.completed ?? 0}</b>
                   </div>
                   <div className="legend-row">
                     <i style={{ background: "#e27b36" }} />
                     <span>In Progress</span>
-                    <b className="tabular-nums">{dashboard?.planProgress.inProgress ?? 0}</b>
+                    <b className="tabular-nums">{dashboard?.planProgress?.inProgress ?? 0}</b>
                   </div>
                 </div>
               </div>
@@ -3622,20 +3676,20 @@ export default function InternalAuditWorkspace({
               <div className="ia-universe-stats">
                 <div className="ia-uni-row">
                   <span>Total Entities</span>
-                  <strong className="tabular-nums">{dashboard?.auditUniverse.totalEntities ?? 0}</strong>
+                  <strong className="tabular-nums">{dashboard?.auditUniverse?.totalEntities ?? 0}</strong>
                 </div>
                 <div className="ia-uni-row">
                   <span>High / Critical Risk</span>
                   <strong className="tabular-nums ia-accent-num">
-                    {dashboard?.auditUniverse.highRiskEntities ?? 0}
+                    {dashboard?.auditUniverse?.highRiskEntities ?? 0}
                   </strong>
                 </div>
                 <div className="panel-foot" style={{ marginTop: 10 }}>
                   <span>Audit Coverage</span>
-                  <b className="tabular-nums">{dashboard?.auditUniverse.coveragePct ?? 0}%</b>
+                  <b className="tabular-nums">{dashboard?.auditUniverse?.coveragePct ?? 0}%</b>
                 </div>
                 <div className="progress">
-                  <i style={{ width: `${dashboard?.auditUniverse.coveragePct ?? 0}%` }} />
+                  <i style={{ width: `${dashboard?.auditUniverse?.coveragePct ?? 0}%` }} />
                 </div>
               </div>
             </div>
@@ -3654,10 +3708,10 @@ export default function InternalAuditWorkspace({
               </div>
               <div className="ia-aging-bars">
                 {[
-                  { label: "0–30 days", val: dashboard?.findingsAging.d0_30 ?? 0, color: "#25a47e" },
-                  { label: "31–60 days", val: dashboard?.findingsAging.d31_60 ?? 0, color: "#4385d5" },
-                  { label: "61–90 days", val: dashboard?.findingsAging.d61_90 ?? 0, color: "#e27b36" },
-                  { label: "Over 90 days", val: dashboard?.findingsAging.d90_plus ?? 0, color: "#d34b59" },
+                  { label: "0–30 days", val: dashboard?.findingsAging?.d0_30 ?? 0, color: "#25a47e" },
+                  { label: "31–60 days", val: dashboard?.findingsAging?.d31_60 ?? 0, color: "#4385d5" },
+                  { label: "61–90 days", val: dashboard?.findingsAging?.d61_90 ?? 0, color: "#e27b36" },
+                  { label: "Over 90 days", val: dashboard?.findingsAging?.d90_plus ?? 0, color: "#d34b59" },
                 ].map((b) => (
                   <div className="ia-aging-row" key={b.label}>
                     <span>{b.label}</span>
@@ -3688,29 +3742,29 @@ export default function InternalAuditWorkspace({
               <div className="ia-rating-summary">
                 <div className="ia-rating-headline">
                   <small>Composite Opinion</small>
-                  <strong>{formatLabel(dashboard?.overallRating.summary)}</strong>
+                  <strong>{formatLabel(dashboard?.overallRating?.summary)}</strong>
                 </div>
                 <div className="ia-rating-grid">
                   <div className="ia-rating-cell good">
                     <small>Satisfactory</small>
-                    <b className="tabular-nums">{dashboard?.overallRating.counts.SATISFACTORY ?? 0}</b>
+                    <b className="tabular-nums">{dashboard?.overallRating?.counts?.SATISFACTORY ?? 0}</b>
                   </div>
                   <div className="ia-rating-cell warn">
                     <small>Needs Improvement</small>
                     <b className="tabular-nums">
-                      {dashboard?.overallRating.counts.NEEDS_IMPROVEMENT ?? 0}
+                      {dashboard?.overallRating?.counts?.NEEDS_IMPROVEMENT ?? 0}
                     </b>
                   </div>
                   <div className="ia-rating-cell bad">
                     <small>Unsatisfactory</small>
                     <b className="tabular-nums">
-                      {dashboard?.overallRating.counts.UNSATISFACTORY ?? 0}
+                      {dashboard?.overallRating?.counts?.UNSATISFACTORY ?? 0}
                     </b>
                   </div>
                 </div>
                 <div className="ia-score-breakdown">
                   {(() => {
-                    const counts = dashboard?.overallRating.counts;
+                    const counts = dashboard?.overallRating?.counts;
                     const total = Math.max(
                       1,
                       (counts?.SATISFACTORY ?? 0) +
@@ -3789,7 +3843,7 @@ export default function InternalAuditWorkspace({
                         </td>
                         <td>{a.entity_name || "Enterprise"}</td>
                         <td>
-                          <span className={`status ${a.status.toLowerCase()}`}>
+                          <span className={`status ${(a.status || "PLANNED").toLowerCase()}`}>
                             {formatLabel(a.status)}
                           </span>
                         </td>
@@ -3833,8 +3887,8 @@ export default function InternalAuditWorkspace({
                           <span className="ia-sub">{a.entity_name || a.audit_code}</span>
                         </td>
                         <td>
-                          <span className={`priority ${a.risk_rating.toLowerCase()}`}>
-                            {a.risk_rating}
+                          <span className={`priority ${(a.risk_rating || "MEDIUM").toLowerCase()}`}>
+                            {a.risk_rating || "MEDIUM"}
                           </span>
                         </td>
                         <td className="tabular-nums">{a.start_date || "TBD"}</td>
@@ -3889,13 +3943,15 @@ export default function InternalAuditWorkspace({
                       </td>
                       <td>{q.owner}</td>
                       <td>
-                        <span className={`priority ${q.priority.toLowerCase()}`}>{q.priority}</span>
+                        <span className={`priority ${(q.priority || "MEDIUM").toLowerCase()}`}>
+                          {q.priority || "MEDIUM"}
+                        </span>
                       </td>
                       <td className="tabular-nums">
                         {q.dueDate} {q.overdue && <span className="ia-overdue-flag">OVERDUE</span>}
                       </td>
                       <td>
-                        <span className={`status ${q.status.toLowerCase()}`}>
+                        <span className={`status ${(q.status || "OPEN").toLowerCase()}`}>
                           {formatLabel(q.status)}
                         </span>
                       </td>

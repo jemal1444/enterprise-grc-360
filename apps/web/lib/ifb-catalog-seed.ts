@@ -54,6 +54,7 @@ export interface CatalogControlSeed {
   review_frequency: ControlFrequency;
   evidence_expectations: string;
   criticality: CriticalityLevel;
+  risk_weight: number;
   shariah_relevant: boolean;
   owner: string;
   active: boolean;
@@ -430,6 +431,132 @@ export const GRC_FRAMEWORKS_SEED: GrcFrameworkRecord[] = [
       "Additional IFB reference: Bank must select applicable IFSB governance, capital adequacy, risk management, and Shariah governance standards (e.g., IFSB-10, IFSB-16).",
     selected_edition: "IFSB-10 / IFSB-1 / IFSB-17 (Selected Standards)",
     jurisdiction_scope: "Islamic Financial Banking Operations",
+  },
+  {
+    id: 17,
+    code: "NBE-IFB",
+    name: "National Bank of Ethiopia (NBE)",
+    purpose: "Licensing, IFB governance, risk management, cyber, outsourcing, reporting and supervision",
+    category: "CORE_STANDARD",
+    conditional: false,
+    additional_reference: false,
+    applicability_status: "APPLICABLE",
+    applicability_note:
+      "Binding Ethiopian regulatory directives including NBE SBB/94/2025 (IFB) and Banking Business Proclamation No. 1360/2025.",
+    selected_edition: "SBB/94/2025 & Proc. 1360/2025",
+    jurisdiction_scope: "Ethiopia — National Bank of Ethiopia",
+  },
+  {
+    id: 18,
+    code: "ISO-27001",
+    name: "ISO/IEC 27001:2022",
+    purpose: "Information security management system and Annex A controls",
+    category: "CORE_STANDARD",
+    conditional: false,
+    additional_reference: false,
+    applicability_status: "APPLICABLE",
+    applicability_note:
+      "Applicable reference edition for the Bank Information Security Management System (ISMS).",
+    selected_edition: "ISO/IEC 27001:2022",
+    jurisdiction_scope: "Enterprise-wide ISMS",
+  },
+  {
+    id: 19,
+    code: "AAOIFI-GOV",
+    name: "AAOIFI Governance Standards",
+    purpose: "Shariah governance, SSB, Shariah compliance and audit",
+    category: "IFB_REFERENCE",
+    conditional: false,
+    additional_reference: true,
+    applicability_status: "SELECTED_EDITIONS",
+    applicability_note:
+      "AAOIFI GS 1 (Revised 2024, effective Jan 1, 2026) and GS 11 (superseding GS 3 for internal Shariah audit).",
+    selected_edition: "GS 1 Rev. 2024 & GS 11",
+    jurisdiction_scope: "Islamic Financial Banking Operations",
+  },
+  {
+    id: 20,
+    code: "AAOIFI-ACC",
+    name: "AAOIFI Accounting Standards",
+    purpose: "IFB accounting, financial reporting and investment accounts",
+    category: "IFB_REFERENCE",
+    conditional: false,
+    additional_reference: true,
+    applicability_status: "SELECTED_EDITIONS",
+    applicability_note:
+      "IFB accounting standards covering FAS-2 (Murabaha), FAS-6 (PSIA equity, PER, IRR) and separate IFB ledger reporting.",
+    selected_edition: "FAS 2024/2026 Edition",
+    jurisdiction_scope: "IFB Financial Reporting",
+  },
+  {
+    id: 21,
+    code: "INSA",
+    name: "INSA Cybersecurity Requirements",
+    purpose: "National cybersecurity and critical financial infrastructure controls",
+    category: "CORE_STANDARD",
+    conditional: false,
+    additional_reference: false,
+    applicability_status: "APPLICABLE",
+    applicability_note:
+      "Ethiopian Information Network Security Administration baseline controls for critical banking infrastructure.",
+    selected_edition: "INSA Baseline 2025",
+    jurisdiction_scope: "Ethiopia — National Cyber",
+  },
+  {
+    id: 22,
+    code: "NIST-CSF",
+    name: "NIST Cybersecurity Framework",
+    purpose: "Cybersecurity governance, identification, protection, detection, response and recovery",
+    category: "CORE_STANDARD",
+    conditional: false,
+    additional_reference: false,
+    applicability_status: "APPLICABLE",
+    applicability_note:
+      "Structured cyber resilience alignment across SOC, VAPT, and incident response.",
+    selected_edition: "NIST CSF 2.0",
+    jurisdiction_scope: "Enterprise IT & Cyber",
+  },
+  {
+    id: 23,
+    code: "SWIFT-CSP",
+    name: "SWIFT CSP",
+    purpose: "SWIFT messaging environment security control assurance",
+    category: "CONDITIONAL_REGULATION",
+    conditional: true,
+    additional_reference: false,
+    applicability_status: "APPLICABLE",
+    applicability_note:
+      "Mandatory annual attestation for SWIFT Customer Security Programme controls.",
+    selected_edition: "CSCF v2025/2026",
+    jurisdiction_scope: "SWIFT Messaging Infrastructure",
+  },
+  {
+    id: 24,
+    code: "PCI-DSS",
+    name: "PCI DSS",
+    purpose: "Payment cardholder data security requirements",
+    category: "CONDITIONAL_REGULATION",
+    conditional: true,
+    additional_reference: false,
+    applicability_status: "ASSESSMENT_REQUIRED",
+    applicability_note:
+      "Applicable across card issuing, ATM switch, and cardholder data environments.",
+    selected_edition: "PCI DSS v4.0.1",
+    jurisdiction_scope: "Card & Switch Operations",
+  },
+  {
+    id: 25,
+    code: "COBIT",
+    name: "COBIT 2019",
+    purpose: "Enterprise IT governance, change assurance and service delivery processes",
+    category: "CORE_STANDARD",
+    conditional: false,
+    additional_reference: false,
+    applicability_status: "APPLICABLE",
+    applicability_note:
+      "Supports IT change management, CAB clearance, and segregation of duties.",
+    selected_edition: "COBIT 2019",
+    jurisdiction_scope: "IT Governance",
   },
 ];
 
@@ -895,6 +1022,45 @@ const RAW_CONTROLS_BY_DOMAIN: Record<string, RawControlDef[]> = {
       shariah: false,
       owner: "CISO",
     },
+    {
+      code: "ITG-02",
+      title: "Pre-Production System Security & Shariah Clearance",
+      objective:
+        "New applications and servers must pass hardening checks, VAPT, and Shariah logic verification prior to production cutover.",
+      type: "Preventive",
+      freq: "Per-Transaction",
+      evidence:
+        "Signed Security Clearance Certificate, VAPT closure pack, and linked SSB Fatwa ID.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "CISO",
+    },
+    {
+      code: "ITG-03",
+      title: "Network & DMZ Segmentation Enforcement",
+      objective:
+        "Public-facing services and external payment gateways must reside in an isolated DMZ, separated from internal IFB core databases.",
+      type: "Preventive",
+      freq: "Quarterly",
+      evidence:
+        "Firewall rule review logs, FortiGate/FortiWeb policy exports, and verified DMZ architecture diagram.",
+      crit: "CRITICAL",
+      shariah: false,
+      owner: "Head of Cybersecurity Operations",
+    },
+    {
+      code: "ITG-04",
+      title: "Core IFB Privileged Access (PAM) & SoD Control",
+      objective:
+        "Privileged access to core IFB databases and profit-distribution engines enforces hardware MFA, session recording, and Segregation of Duties.",
+      type: "Preventive",
+      freq: "Quarterly",
+      evidence:
+        "PAM session logs, quarterly access recertification records, and zero-SoD-conflict confirmation.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "IAM Operations",
+    },
   ],
   TPRM: [
     {
@@ -984,6 +1150,45 @@ const RAW_CONTROLS_BY_DOMAIN: Record<string, RawControlDef[]> = {
       crit: "HIGH",
       shariah: true,
       owner: "Chief Compliance Officer",
+    },
+    {
+      code: "TPR-01",
+      title: "Fintech & Payment Processor Onboarding Due Diligence",
+      objective:
+        "Third-party payment processors and fintech partners undergo cybersecurity, SLA, and Shariah compliance assessment before onboarding.",
+      type: "Preventive",
+      freq: "Per-Transaction",
+      evidence:
+        "Completed Vendor Risk Assessment, signed NDA/SLA, and Shariah compliance review sign-off.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Vendor Risk Manager",
+    },
+    {
+      code: "TPR-02",
+      title: "DMZ API Gateway mTLS, Certificate & Rate-Limit Controls",
+      objective:
+        "External APIs (EthSwitch, Telebirr, Safaricom) enforce mTLS/OAuth2, strong TLS encryption, rate limiting, and payload validation in the DMZ.",
+      type: "Preventive",
+      freq: "Continuous",
+      evidence:
+        "API gateway policy config, SSL/TLS OV/EV certificate expiry inventory, and WAF payload validation rules.",
+      crit: "CRITICAL",
+      shariah: false,
+      owner: "Head of Digital Banking",
+    },
+    {
+      code: "TPR-03",
+      title: "Continuous Vendor SLA, TLS & Shariah Monitoring",
+      objective:
+        "Vendor SLA breaches, expired security certificates, or non-Shariah revenue triggers are tracked and escalated automatically.",
+      type: "Detective",
+      freq: "Monthly",
+      evidence:
+        "Certificate expiry alerts, monthly vendor SLA breach logs, and annual vendor audit scorecard.",
+      crit: "HIGH",
+      shariah: true,
+      owner: "Vendor Risk Manager",
     },
   ],
   AIG: [
@@ -1255,6 +1460,19 @@ const RAW_CONTROLS_BY_DOMAIN: Record<string, RawControlDef[]> = {
       shariah: false,
       owner: "IAM Operations",
     },
+    {
+      code: "ITG-01",
+      title: "Change & CAB Clearance Governance",
+      objective:
+        "All core banking, IFB ledger, and DMZ infrastructure changes require risk scoring, security clearance, and CAB/ECAB approval before deployment.",
+      type: "Preventive",
+      freq: "Per-Transaction",
+      evidence:
+        "Approved RFC ticket ID, CAB minutes, security clearance sign-off, and PIR verification.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Head of IT Infrastructure",
+    },
   ],
   CONT: [
     {
@@ -1344,6 +1562,32 @@ const RAW_CONTROLS_BY_DOMAIN: Record<string, RawControlDef[]> = {
       crit: "HIGH",
       shariah: true,
       owner: "Chief GRC Officer",
+    },
+    {
+      code: "AUD-01",
+      title: "Dual IT/IS & Shariah Annual Audit Universe Planning",
+      objective:
+        "Annual audit plan covers both IT/Information Security controls and Shariah compliance across all IFB branches and digital channels.",
+      type: "Directive",
+      freq: "Annual",
+      evidence:
+        "Board Audit Committee & SSB approved Annual Audit Plan and risk-scored audit universe.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Chief Audit Executive",
+    },
+    {
+      code: "AUD-03",
+      title: "Unified Audit Gap & Regulatory CAPA Closure Gate",
+      objective:
+        "All NBE inspection findings, ISO non-conformities, and Shariah audit gaps are tracked with owner deadlines and independent evidence validation.",
+      type: "Corrective",
+      freq: "Monthly",
+      evidence:
+        "CAPA closure tickets, verified remediation artifacts, and independent CAE/Shariah Audit sign-off.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Chief Audit Executive",
     },
   ],
   REP: [
@@ -1631,8 +1875,99 @@ const RAW_CONTROLS_BY_DOMAIN: Record<string, RawControlDef[]> = {
       shariah: true,
       owner: "Head of Shariah Governance",
     },
+    {
+      code: "AUD-02",
+      title: "Automated Murabaha & Contract Sequencing Audit",
+      objective:
+        "Continuous audit rules flag core banking transactions where sale execution precedes bank asset ownership (Murabaha sequence breach).",
+      type: "Detective",
+      freq: "Continuous",
+      evidence:
+        "Core banking exception logs and timestamped purchase-ownership-sale contract audit trail.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Head of Shariah Audit",
+    },
+    {
+      code: "SNC-01",
+      title: "Mandatory SSB Fatwa Linkage Prior to IFB Activation",
+      objective:
+        "No IFB product, contract template, or core banking calculation formula can be activated without a linked SSB Fatwa approval.",
+      type: "Preventive",
+      freq: "Per-Transaction",
+      evidence:
+        "Digital SSB Fatwa ID linked directly to Core Banking Product Code and contract template version.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Head of Shariah Governance",
+    },
+    {
+      code: "SNC-02",
+      title: "Non-Permissible Income Isolation & Charity Purification",
+      objective:
+        "Non-permissible income (e.g., late payment penalties) is automatically isolated into a Charity Fund account and blocked from Bank P&L.",
+      type: "Corrective",
+      freq: "Quarterly",
+      evidence:
+        "GL Charity Account reconciliation report, non-permissible income schedule, and SSB disbursement receipts.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Financial Controller",
+    },
+    {
+      code: "SNC-03",
+      title: "PSIA Profit Distribution, PER & IRR Reserve Lock",
+      objective:
+        "Mudarabah/Wakalah profit-sharing ratios, PER, and IRR calculations are locked against unauthorized manual overrides.",
+      type: "Preventive",
+      freq: "Monthly",
+      evidence:
+        "Profit distribution calculation audit logs, DB integrity checksums, and Mudarabah/Wakalah weightage proofs.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Head of Islamic Finance Operations",
+    },
+    {
+      code: "IFB-01",
+      title: "Segregated IFB Books & Separate Ledger Accounting",
+      objective:
+        "Maintain complete accounting separation between IFB funds, ledgers, and conventional operations without commingling.",
+      type: "Preventive",
+      freq: "Monthly",
+      evidence:
+        "Chart-of-accounts segregation verification, daily IFB trial balance reconciliation, and NBE return proof.",
+      crit: "CRITICAL",
+      shariah: true,
+      owner: "Financial Controller",
+    },
+    {
+      code: "IFB-02",
+      title: "IFB Product Transaction & Accounting Assurance",
+      objective:
+        "Validate Ijarah asset possession, Mudarabah capital deployment, and Musharakah equity sharing against AAOIFI FAS & Shariah standards.",
+      type: "Detective",
+      freq: "Quarterly",
+      evidence:
+        "Sampled CBS contract execution files, AAOIFI accounting policy checklist, and Shariah compliance report.",
+      crit: "HIGH",
+      shariah: true,
+      owner: "Head of Shariah Governance",
+    },
   ],
 };
+
+export function defaultRiskWeightForCriticality(criticality: string | null | undefined): number {
+  switch (String(criticality || "MEDIUM").trim().toUpperCase()) {
+    case "CRITICAL":
+      return 9;
+    case "HIGH":
+      return 7;
+    case "LOW":
+      return 3;
+    default:
+      return 5;
+  }
+}
 
 export function buildCatalogControlsSeed(): CatalogControlSeed[] {
   const result: CatalogControlSeed[] = [];
@@ -1652,6 +1987,7 @@ export function buildCatalogControlsSeed(): CatalogControlSeed[] {
         review_frequency: item.freq,
         evidence_expectations: item.evidence,
         criticality: item.crit,
+        risk_weight: defaultRiskWeightForCriticality(item.crit),
         shariah_relevant: item.shariah,
         owner: item.owner,
         active: true,
@@ -1692,6 +2028,7 @@ export function buildInitialMappingsSeed(
   // Map ~84 controls (leaving ~20 controls intentionally unmapped or pending checker/independent review
   // so unmapped control identification & maker-checker workflow have rich live telemetry!)
   for (const ctrl of controls) {
+    if (!ctrl.control_code.startsWith("CTL-")) continue;
     const idxInDomain = Number(ctrl.control_code.slice(-2)) || 1;
     // Leave control #8 in most domains (plus #7 in AIG, CLD, ESG) unmapped to highlight unmapped detection
     if (idxInDomain === 8 && ctrl.domain_code !== "IFB") continue;
@@ -1807,6 +2144,222 @@ export function buildInitialMappingsSeed(
       rationale: "Supports conditional readiness assessment for sustainability financial disclosures.",
       status: "DRAFT",
       indStatus: "NOT_STARTED",
+    },
+    {
+      ctrlCode: "ITG-01",
+      fwCode: "NBE-IFB",
+      clause: "NBE Cyber Risk Mgmt Directive (Change & Release Mgmt)",
+      rationale: "Enforces formal RFC, security review, and CAB/ECAB approval on core banking and DMZ changes.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-01",
+      fwCode: "ISO-27001",
+      clause: "Annex A.8.32 · Change Management",
+      rationale: "Documents controlled testing, approval, and post-implementation review before production release.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-01",
+      fwCode: "IFSB",
+      clause: "IFSB-10 · IT Governance & Operational Risk",
+      rationale: "Safeguards IFB ledger and operational integrity during system updates.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-01",
+      fwCode: "COBIT",
+      clause: "BAI06 · Managed IT Changes",
+      rationale: "Aligns enterprise RFC categorization and CAB accountability.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-02",
+      fwCode: "NBE-IFB",
+      clause: "NBE Risk Management Guidelines (IT Systems)",
+      rationale: "Requires pre-production hardening, VAPT, and Shariah logic sign-off.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-02",
+      fwCode: "ISO-27001",
+      clause: "Annex A.8.25 & A.8.29 · Secure SDLC & Security Testing",
+      rationale: "Requires VAPT clearance certificates prior to cutover.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-02",
+      fwCode: "AAOIFI-GOV",
+      clause: "AAOIFI GS 1 (Rev. 2024) · Shariah Product & System Approval",
+      rationale: "Links Shariah Supervisory Board Fatwa approval to system activation.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-03",
+      fwCode: "NBE-IFB",
+      clause: "NBE Cyber Directive (Network Security & Segmentation)",
+      rationale: "Isolates external payment gateways in DMZ away from core IFB databases.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-03",
+      fwCode: "ISO-27001",
+      clause: "Annex A.8.20 & A.8.22 · Networks Security & Segregation",
+      rationale: "Enforces firewall segmentation and periodic DMZ rule review.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-04",
+      fwCode: "NBE-IFB",
+      clause: "NBE Cyber Directive (Identity & Access Control)",
+      rationale: "Enforces PAM MFA, session recording, and SoD on IFB core databases.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "ITG-04",
+      fwCode: "ISO-27001",
+      clause: "Annex A.5.15 & A.8.2 · Access Control & Privileged Rights",
+      rationale: "Restricts and monitors administrative privileges.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "TPR-01",
+      fwCode: "NBE-IFB",
+      clause: "NBE Outsourcing & Cyber Directives (Third-Party Risk)",
+      rationale: "Mandates pre-onboarding cyber, SLA, and Shariah due diligence for fintechs.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "TPR-01",
+      fwCode: "ISO-27001",
+      clause: "Annex A.5.19 · Information Security in Supplier Relationships",
+      rationale: "Establishes supplier risk assessment and NDA/SLA enforcement.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "TPR-02",
+      fwCode: "NBE-IFB",
+      clause: "NBE Cyber Directive (Cryptography & API Security)",
+      rationale: "Enforces mTLS/OAuth2, strong TLS, and rate limiting across payment APIs.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "TPR-02",
+      fwCode: "ISO-27001",
+      clause: "Annex A.8.24 & A.8.26 · Cryptography & Application Security",
+      rationale: "Controls external API cryptography and payload validation.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "TPR-03",
+      fwCode: "AAOIFI-GOV",
+      clause: "AAOIFI GS 11 / GS 3 · Continuous Shariah Review of Suppliers",
+      rationale: "Escalates supplier SLA breaks, cert expiry, and non-Shariah triggers.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "AUD-01",
+      fwCode: "NBE-IFB",
+      clause: "NBE Directive SBB/94/2025 · Internal & Shariah Audit Mandate",
+      rationale: "Covers both IT/IS security controls and Shariah compliance in the annual audit plan.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "AUD-01",
+      fwCode: "AAOIFI-GOV",
+      clause: "AAOIFI GS 11 · Internal Shariah Audit",
+      rationale: "Ensures independent risk-based Shariah audit universe and annual planning.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "AUD-01",
+      fwCode: "ISO-27001",
+      clause: "Clause 9.2 & A.5.35 · Internal Audit & Independent Review",
+      rationale: "Maintains annual ISMS audit independence and coverage.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "AUD-02",
+      fwCode: "AAOIFI-SHARIAH",
+      clause: "AAOIFI SS-8 & FAS-2 · Murabaha Transaction Sequencing",
+      rationale: "Continuously monitors CBS logs so bank asset ownership precedes client sale.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "AUD-03",
+      fwCode: "ISO-27001",
+      clause: "Clause 10.2 · Nonconformity and Corrective Action",
+      rationale: "Tracks NBE, ISO, and Shariah gaps with verified remediation evidence.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "SNC-01",
+      fwCode: "NBE-IFB",
+      clause: "NBE Directive SBB/94/2025 & Proc. 1360/2025 · Shariah Advisory Committee",
+      rationale: "Blocks IFB product or formula launch without a registered SSB Fatwa ID.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "SNC-01",
+      fwCode: "AAOIFI-GOV",
+      clause: "AAOIFI GS 1 (Rev. 2024) · SSB Rulings & Product Sign-Off",
+      rationale: "Links digital Fatwa references to core banking product definitions.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "SNC-02",
+      fwCode: "AAOIFI-SHARIAH",
+      clause: "AAOIFI SS-8 & GS 11 · Non-Permissible Income Purification",
+      rationale: "Isolates non-permissible income into a segregated Charity Fund account.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "SNC-03",
+      fwCode: "AAOIFI-ACC",
+      clause: "AAOIFI FAS-6 & IFSB-4 · PSIA Profit, PER & IRR Governance",
+      rationale: "Locks Mudarabah/Wakalah profit distribution formulas and reserve pools.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "IFB-01",
+      fwCode: "NBE-IFB",
+      clause: "NBE SBB/94/2025 · Segregation of IFB Accounting Records",
+      rationale: "Maintains completely separate IFB accounting ledgers and balance sheets.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
+    },
+    {
+      ctrlCode: "IFB-02",
+      fwCode: "AAOIFI-ACC",
+      clause: "AAOIFI Accounting & Shariah Transaction Standards",
+      rationale: "Provides continuous assurance across Murabaha, Ijarah, Mudarabah, and Wakalah.",
+      status: "APPROVED",
+      indStatus: "VERIFIED",
     },
   ];
 

@@ -65,6 +65,14 @@ public class GrcCatalogController {
                    coalesce(review_frequency, 'Quarterly') as review_frequency,
                    evidence_expectations,
                    coalesce(criticality, 'MEDIUM') as criticality,
+                   coalesce(risk_weight,
+                       case upper(coalesce(criticality, 'MEDIUM'))
+                           when 'CRITICAL' then 9
+                           when 'HIGH' then 7
+                           when 'LOW' then 3
+                           else 5
+                       end
+                   ) as risk_weight,
                    coalesce(shariah_relevant, false) as shariah_relevant,
                    description, owner,
                    coalesce(active, true) as active
@@ -83,6 +91,8 @@ public class GrcCatalogController {
                 domainCode = domainCodeByName.getOrDefault(domainName, "GEN");
             }
             c.put("domain_code", domainCode);
+            int riskWeight = normalizeRiskWeight(c.get("risk_weight"), Objects.toString(c.get("criticality"), "MEDIUM"));
+            c.put("risk_weight", riskWeight);
             controls.add(c);
         }
 
@@ -159,8 +169,15 @@ public class GrcCatalogController {
         List<Long> unmappedControlIds = new ArrayList<>();
         long ifbControlsCount = 0;
         long shariahRelevantCount = 0;
+        int totalRiskWeight = 0;
+        int approvedRiskWeight = 0;
         for (Map<String, Object> c : controls) {
             Long id = toLong(c.get("id"));
+            int weight = normalizeRiskWeight(c.get("risk_weight"), Objects.toString(c.get("criticality"), "MEDIUM"));
+            totalRiskWeight += weight;
+            if (id != null && approvedControlIds.contains(id)) {
+                approvedRiskWeight += weight;
+            }
             if (id != null && !mappedControlIds.contains(id)) {
                 unmappedControlIds.add(id);
             }
@@ -175,6 +192,12 @@ public class GrcCatalogController {
         int approvedCoveragePct = controls.isEmpty()
             ? 0
             : Math.round((approvedControlIds.size() * 100.0f) / controls.size());
+        double avgRiskWeight = controls.isEmpty()
+            ? 0.0
+            : Math.round((totalRiskWeight * 10.0) / controls.size()) / 10.0;
+        int weightedCoveragePct = totalRiskWeight == 0
+            ? 0
+            : Math.round((approvedRiskWeight * 100.0f) / totalRiskWeight);
 
         List<Map<String, Object>> domainSummaries = new ArrayList<>(domains.size());
         for (Map<String, Object> d : domains) {
@@ -184,15 +207,20 @@ public class GrcCatalogController {
             int approvedInDomain = 0;
             int unmappedInDomain = 0;
             int shariahInDomain = 0;
+            int domainTotalWeight = 0;
+            int domainApprovedWeight = 0;
 
             for (Map<String, Object> c : controls) {
                 String cCode = Objects.toString(c.get("domain_code"), "");
                 String cName = Objects.toString(c.get("domain"), "");
                 if (dCode.equals(cCode) || dName.equals(cName)) {
                     controlCount++;
+                    int weight = normalizeRiskWeight(c.get("risk_weight"), Objects.toString(c.get("criticality"), "MEDIUM"));
+                    domainTotalWeight += weight;
                     Long cid = toLong(c.get("id"));
                     if (cid != null && approvedControlIds.contains(cid)) {
                         approvedInDomain++;
+                        domainApprovedWeight += weight;
                     }
                     if (cid != null && !mappedControlIds.contains(cid)) {
                         unmappedInDomain++;
@@ -209,6 +237,10 @@ public class GrcCatalogController {
             summaryRow.put("unmapped_count", unmappedInDomain);
             summaryRow.put("shariah_relevant_count", shariahInDomain);
             summaryRow.put("coverage_pct", controlCount == 0 ? 0 : Math.round((approvedInDomain * 100.0f) / controlCount));
+            summaryRow.put("total_risk_weight", domainTotalWeight);
+            summaryRow.put("avg_risk_weight", controlCount == 0 ? 0.0 : Math.round((domainTotalWeight * 10.0) / controlCount) / 10.0);
+            summaryRow.put("approved_risk_weight", domainApprovedWeight);
+            summaryRow.put("weighted_coverage_pct", domainTotalWeight == 0 ? 0 : Math.round((domainApprovedWeight * 100.0f) / domainTotalWeight));
             domainSummaries.add(summaryRow);
         }
 
@@ -246,6 +278,42 @@ public class GrcCatalogController {
             frameworkSummaries.add(fwSummary);
         }
 
+        List<Map<String, Object>> controlLinks = jdbc.queryForList(
+            """
+            select id, control_id, control_code, target_type, target_id,
+                   target_ref, target_title, link_note, created_by, created_at
+            from control_traceability_link
+            order by created_at desc, id desc
+            """
+        );
+
+        List<Map<String, Object>> controlAuditLogs = jdbc.queryForList(
+            """
+            select id, control_id, control_code, control_title, event_type,
+                   field_label, old_value, new_value, changed_by, actor_role,
+                   reason, created_at
+            from control_audit_log
+            order by created_at desc, id desc
+            limit 200
+            """
+        );
+
+        Map<String, Object> traceabilityTargets = new LinkedHashMap<>();
+        traceabilityTargets.put(
+            "risks",
+            jdbc.queryForList("select id, risk_code as code, title, coalesce(status, 'OPEN') as status from risk order by risk_code asc")
+        );
+        traceabilityTargets.put(
+            "findings",
+            jdbc.queryForList("select id, finding_code as code, title, severity, coalesce(status, 'OPEN') as status from finding order by finding_code asc")
+        );
+        traceabilityTargets.put(
+            "evidence",
+            jdbc.queryForList("select id, ('EV-' || id) as code, filename as title, entity_type from evidence order by uploaded_at desc, id desc")
+        );
+
+        Integer totalAuditLogs = jdbc.queryForObject("select count(*) from control_audit_log", Integer.class);
+
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("domainCount", domains.size());
         summary.put("baselineControlsCount", controls.size());
@@ -262,6 +330,11 @@ public class GrcCatalogController {
         summary.put("independentReviewPendingCount", independentReviewPendingCount);
         summary.put("conditionalFrameworkCount", conditionalFrameworkCount);
         summary.put("ifbReferenceFrameworkCount", ifbReferenceFrameworkCount);
+        summary.put("totalRiskWeight", totalRiskWeight);
+        summary.put("avgRiskWeight", avgRiskWeight);
+        summary.put("weightedCoveragePct", weightedCoveragePct);
+        summary.put("traceabilityLinksCount", controlLinks.size());
+        summary.put("auditLogCount", totalAuditLogs == null ? controlAuditLogs.size() : totalAuditLogs);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("domains", domainSummaries);
@@ -269,6 +342,9 @@ public class GrcCatalogController {
         response.put("frameworks", frameworkSummaries);
         response.put("mappings", mappings);
         response.put("unmappedControlIds", unmappedControlIds);
+        response.put("controlLinks", controlLinks);
+        response.put("controlAuditLogs", controlAuditLogs);
+        response.put("traceabilityTargets", traceabilityTargets);
         response.put("summary", summary);
         response.put("governanceNotice", GOVERNANCE_NOTICE);
         return response;
@@ -576,6 +652,397 @@ public class GrcCatalogController {
         );
     }
 
+    @PreAuthorize("hasRole('GRC_ADMIN')")
+    @PatchMapping("/controls/bulk-weight")
+    @Transactional
+    public Map<String, Object> bulkUpdateControlRiskWeights(
+        @RequestBody Map<String, Object> body,
+        Authentication auth
+    ) {
+        Object rawIds = body.get("controlIds");
+        if (!(rawIds instanceof List<?> list) || list.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one control to update.");
+        }
+        Set<Long> idSet = new LinkedHashSet<>();
+        for (Object item : list) {
+            Long parsed = toLong(item);
+            if (parsed != null && parsed > 0 && idSet.size() < 200) {
+                idSet.add(parsed);
+            }
+        }
+        if (idSet.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select at least one valid control id.");
+        }
+
+        Object rawWeight = body.containsKey("riskWeight") ? body.get("riskWeight") : body.get("risk_weight");
+        Integer riskWeight = toExactInt(rawWeight);
+        if (riskWeight == null || riskWeight < 1 || riskWeight > 10) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "riskWeight must be an integer between 1 and 10.");
+        }
+
+        String actor = auth != null && StringUtils.hasText(auth.getName()) ? auth.getName() : "admin";
+        String reason = trimToNull(body.get("reason"));
+        if (reason == null) {
+            reason = "Bulk risk weight update";
+        }
+
+        List<Map<String, Object>> updated = new ArrayList<>();
+        for (Long cid : idSet) {
+            List<Map<String, Object>> found = jdbc.queryForList(
+                "select id, control_code, title, coalesce(criticality, 'MEDIUM') as criticality, risk_weight from control where id = ? and coalesce(active, true) = true",
+                cid
+            );
+            if (found.isEmpty()) continue;
+            Map<String, Object> ctrl = found.get(0);
+            int prevWeight = normalizeRiskWeight(ctrl.get("risk_weight"), Objects.toString(ctrl.get("criticality"), "MEDIUM"));
+            if (prevWeight == riskWeight) continue;
+
+            jdbc.update("update control set risk_weight = ? where id = ?", riskWeight, cid);
+            insertControlAuditLog(
+                cid,
+                Objects.toString(ctrl.get("control_code"), ""),
+                Objects.toString(ctrl.get("title"), ""),
+                "BULK_WEIGHT_UPDATE",
+                "Risk Weight",
+                prevWeight + " / 10",
+                riskWeight + " / 10",
+                actor,
+                "GRC_ADMIN",
+                reason
+            );
+            updated.add(Map.of(
+                "id", cid,
+                "control_code", Objects.toString(ctrl.get("control_code"), ""),
+                "risk_weight", riskWeight
+            ));
+        }
+
+        return Map.of(
+            "updatedCount", updated.size(),
+            "riskWeight", riskWeight,
+            "updated", updated
+        );
+    }
+
+    @PreAuthorize("hasRole('GRC_ADMIN')")
+    @PatchMapping("/controls/{id}")
+    @Transactional
+    public Map<String, Object> updateControl(
+        @PathVariable long id,
+        @RequestBody Map<String, Object> body,
+        Authentication auth
+    ) {
+        List<Map<String, Object>> found = jdbc.queryForList(
+            """
+            select id, control_code, domain_code, domain, title, control_objective,
+                   coalesce(control_type, 'Preventive') as control_type,
+                   coalesce(review_frequency, 'Quarterly') as review_frequency,
+                   evidence_expectations,
+                   coalesce(criticality, 'MEDIUM') as criticality,
+                   risk_weight,
+                   coalesce(shariah_relevant, false) as shariah_relevant,
+                   description, owner, coalesce(active, true) as active
+            from control
+            where id = ? and coalesce(active, true) = true
+            """,
+            id
+        );
+        if (found.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Control not found");
+        }
+        Map<String, Object> current = found.get(0);
+        String actor = auth != null && StringUtils.hasText(auth.getName()) ? auth.getName() : "admin";
+        String reason = trimToNull(body.get("reason"));
+        String ctrlCode = Objects.toString(current.get("control_code"), "");
+
+        int nextWeight = normalizeRiskWeight(current.get("risk_weight"), Objects.toString(current.get("criticality"), "MEDIUM"));
+        String nextTitle = Objects.toString(current.get("title"), "");
+        String nextOwner = Objects.toString(current.get("owner"), "Unassigned");
+        String nextCrit = Objects.toString(current.get("criticality"), "MEDIUM");
+        String nextType = Objects.toString(current.get("control_type"), "Preventive");
+        String nextFreq = Objects.toString(current.get("review_frequency"), "Quarterly");
+        String nextObj = Objects.toString(current.get("control_objective"), Objects.toString(current.get("description"), ""));
+        String nextEv = Objects.toString(current.get("evidence_expectations"), "");
+        boolean nextShariah = Boolean.TRUE.equals(current.get("shariah_relevant"));
+
+        if (body.containsKey("riskWeight") || body.containsKey("risk_weight")) {
+            Object rawWeight = body.containsKey("riskWeight") ? body.get("riskWeight") : body.get("risk_weight");
+            Integer parsed = toExactInt(rawWeight);
+            if (parsed == null || parsed < 1 || parsed > 10) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "riskWeight must be an integer between 1 and 10.");
+            }
+            if (parsed != nextWeight) {
+                insertControlAuditLog(id, ctrlCode, nextTitle, "WEIGHT_UPDATE", "Risk Weight", nextWeight + " / 10", parsed + " / 10", actor, "GRC_ADMIN", reason);
+                nextWeight = parsed;
+            }
+        }
+        if (body.containsKey("title")) {
+            String t = trimToNull(body.get("title"));
+            if (t == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Control title cannot be empty.");
+            }
+            if (!t.equals(nextTitle)) {
+                insertControlAuditLog(id, ctrlCode, t, "DETAILS_UPDATE", "Title", nextTitle, t, actor, "GRC_ADMIN", reason);
+                nextTitle = t;
+            }
+        }
+        if (body.containsKey("owner")) {
+            String o = trimToNull(body.get("owner"));
+            String resolvedOwner = o == null ? "Unassigned" : o;
+            if (!resolvedOwner.equals(nextOwner)) {
+                insertControlAuditLog(id, ctrlCode, nextTitle, "DETAILS_UPDATE", "Owner", nextOwner, resolvedOwner, actor, "GRC_ADMIN", reason);
+                nextOwner = resolvedOwner;
+            }
+        }
+        if (body.containsKey("criticality")) {
+            String c = trimToNull(body.get("criticality"));
+            if (c != null) {
+                c = c.toUpperCase(Locale.ROOT);
+                if (!Set.of("CRITICAL", "HIGH", "MEDIUM", "LOW").contains(c)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid criticality level.");
+                }
+                if (!c.equals(nextCrit)) {
+                    insertControlAuditLog(id, ctrlCode, nextTitle, "DETAILS_UPDATE", "Criticality", nextCrit, c, actor, "GRC_ADMIN", reason);
+                    nextCrit = c;
+                }
+            }
+        }
+        if (body.containsKey("controlType") || body.containsKey("control_type")) {
+            String t = trimToNull(body.containsKey("controlType") ? body.get("controlType") : body.get("control_type"));
+            if (t != null) {
+                if (!Set.of("Preventive", "Detective", "Corrective", "Directive").contains(t)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid control type.");
+                }
+                if (!t.equals(nextType)) {
+                    insertControlAuditLog(id, ctrlCode, nextTitle, "DETAILS_UPDATE", "Control Type", nextType, t, actor, "GRC_ADMIN", reason);
+                    nextType = t;
+                }
+            }
+        }
+        if (body.containsKey("reviewFrequency") || body.containsKey("review_frequency")) {
+            String f = trimToNull(body.containsKey("reviewFrequency") ? body.get("reviewFrequency") : body.get("review_frequency"));
+            if (f != null) {
+                if (!Set.of("Continuous", "Per-Transaction", "Monthly", "Quarterly", "Semi-Annual", "Annual").contains(f)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid review frequency.");
+                }
+                if (!f.equals(nextFreq)) {
+                    insertControlAuditLog(id, ctrlCode, nextTitle, "DETAILS_UPDATE", "Review Frequency", nextFreq, f, actor, "GRC_ADMIN", reason);
+                    nextFreq = f;
+                }
+            }
+        }
+        if (body.containsKey("controlObjective") || body.containsKey("control_objective")) {
+            String obj = trimToNull(body.containsKey("controlObjective") ? body.get("controlObjective") : body.get("control_objective"));
+            if (obj != null && !obj.equals(nextObj)) {
+                insertControlAuditLog(id, ctrlCode, nextTitle, "DETAILS_UPDATE", "Control Objective", truncate140(nextObj), truncate140(obj), actor, "GRC_ADMIN", reason);
+                nextObj = obj;
+            }
+        }
+        if (body.containsKey("evidenceExpectations") || body.containsKey("evidence_expectations")) {
+            String ev = trimToNull(body.containsKey("evidenceExpectations") ? body.get("evidenceExpectations") : body.get("evidence_expectations"));
+            if (ev != null && !ev.equals(nextEv)) {
+                insertControlAuditLog(id, ctrlCode, nextTitle, "DETAILS_UPDATE", "Evidence Expectations", truncate140(nextEv), truncate140(ev), actor, "GRC_ADMIN", reason);
+                nextEv = ev;
+            }
+        }
+        if (body.containsKey("shariahRelevant") || body.containsKey("shariah_relevant")) {
+            Object rawShariah = body.containsKey("shariahRelevant") ? body.get("shariahRelevant") : body.get("shariah_relevant");
+            boolean sh = toBoolean(rawShariah);
+            if (sh != nextShariah) {
+                insertControlAuditLog(
+                    id, ctrlCode, nextTitle, "DETAILS_UPDATE", "Shariah Relevance",
+                    nextShariah ? "Required" : "Standard", sh ? "Required" : "Standard",
+                    actor, "GRC_ADMIN", reason
+                );
+                nextShariah = sh;
+            }
+        }
+
+        jdbc.update(
+            """
+            update control
+            set title = ?,
+                owner = ?,
+                criticality = ?,
+                risk_weight = ?,
+                control_type = ?,
+                review_frequency = ?,
+                control_objective = ?,
+                description = ?,
+                evidence_expectations = ?,
+                shariah_relevant = ?
+            where id = ?
+            """,
+            nextTitle, nextOwner, nextCrit, nextWeight, nextType, nextFreq, nextObj, nextObj, nextEv, nextShariah, id
+        );
+
+        return jdbc.queryForMap(
+            """
+            select id, control_code, domain_code, domain, title,
+                   control_objective,
+                   coalesce(control_type, 'Preventive') as control_type,
+                   coalesce(review_frequency, 'Quarterly') as review_frequency,
+                   evidence_expectations,
+                   coalesce(criticality, 'MEDIUM') as criticality,
+                   risk_weight,
+                   coalesce(shariah_relevant, false) as shariah_relevant,
+                   description, owner,
+                   coalesce(active, true) as active
+            from control
+            where id = ?
+            """,
+            id
+        );
+    }
+
+    @PreAuthorize("hasRole('GRC_ADMIN')")
+    @PostMapping("/links")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Transactional
+    public Map<String, Object> createControlLink(
+        @RequestBody Map<String, Object> body,
+        Authentication auth
+    ) {
+        Long controlId = toLong(body.get("controlId"));
+        String targetType = trimToEmpty(body.get("targetType")).toUpperCase(Locale.ROOT);
+        Long targetId = toLong(body.get("targetId"));
+        String linkNote = trimToNull(body.get("linkNote"));
+        if (controlId == null || controlId <= 0 || targetId == null || targetId <= 0
+            || !Set.of("RISK", "FINDING", "EVIDENCE").contains(targetType)) {
+            throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "controlId, targetType (RISK | FINDING | EVIDENCE), and targetId are required."
+            );
+        }
+
+        List<Map<String, Object>> ctrls = jdbc.queryForList(
+            "select id, control_code, title from control where id = ? and coalesce(active, true) = true",
+            controlId
+        );
+        if (ctrls.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Control not found");
+        }
+        String controlCode = Objects.toString(ctrls.get(0).get("control_code"), "");
+        String controlTitle = Objects.toString(ctrls.get(0).get("title"), "");
+
+        String targetRef;
+        String targetTitle;
+        if ("RISK".equals(targetType)) {
+            List<Map<String, Object>> rows = jdbc.queryForList("select risk_code, title from risk where id = ?", targetId);
+            if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Risk not found");
+            targetRef = Objects.toString(rows.get(0).get("risk_code"), "");
+            targetTitle = Objects.toString(rows.get(0).get("title"), "");
+        } else if ("FINDING".equals(targetType)) {
+            List<Map<String, Object>> rows = jdbc.queryForList("select finding_code, title from finding where id = ?", targetId);
+            if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Finding not found");
+            targetRef = Objects.toString(rows.get(0).get("finding_code"), "");
+            targetTitle = Objects.toString(rows.get(0).get("title"), "");
+        } else {
+            List<Map<String, Object>> rows = jdbc.queryForList("select filename from evidence where id = ?", targetId);
+            if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Evidence not found");
+            targetRef = "EV-" + targetId;
+            targetTitle = Objects.toString(rows.get(0).get("filename"), "");
+        }
+
+        Integer dup = jdbc.queryForObject(
+            "select count(*) from control_traceability_link where control_id = ? and target_type = ? and target_id = ?",
+            Integer.class,
+            controlId,
+            targetType,
+            targetId
+        );
+        if (dup != null && dup > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Traceability link already exists.");
+        }
+
+        String actor = auth != null && StringUtils.hasText(auth.getName()) ? auth.getName() : "admin";
+        Long linkId = jdbc.queryForObject(
+            """
+            insert into control_traceability_link (
+                control_id, control_code, target_type, target_id, target_ref, target_title, link_note, created_by
+            ) values (?,?,?,?,?,?,?,?)
+            returning id
+            """,
+            Long.class,
+            controlId, controlCode, targetType, targetId, targetRef, targetTitle, linkNote, actor
+        );
+
+        insertControlAuditLog(
+            controlId, controlCode, controlTitle, "LINK_ADDED",
+            "Traceability (" + targetType + ")", null, targetRef + " — " + targetTitle,
+            actor, "GRC_ADMIN", linkNote
+        );
+
+        Map<String, Object> link = jdbc.queryForMap(
+            "select * from control_traceability_link where id = ?",
+            linkId
+        );
+        return Map.of("link", link);
+    }
+
+    @PreAuthorize("hasRole('GRC_ADMIN')")
+    @DeleteMapping("/links/{id}")
+    @Transactional
+    public Map<String, Object> deleteControlLink(@PathVariable long id, Authentication auth) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+            "select * from control_traceability_link where id = ?",
+            id
+        );
+        if (rows.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Traceability link not found");
+        }
+        Map<String, Object> removed = rows.get(0);
+        jdbc.update("delete from control_traceability_link where id = ?", id);
+
+        Long ctrlId = toLong(removed.get("control_id"));
+        String ctrlCode = Objects.toString(removed.get("control_code"), "");
+        String targetType = Objects.toString(removed.get("target_type"), "");
+        String targetRef = Objects.toString(removed.get("target_ref"), "");
+        String targetTitle = Objects.toString(removed.get("target_title"), "");
+        String actor = auth != null && StringUtils.hasText(auth.getName()) ? auth.getName() : "admin";
+
+        List<Map<String, Object>> ctrlRow = jdbc.queryForList("select title from control where id = ?", ctrlId);
+        String ctrlTitle = ctrlRow.isEmpty() ? ctrlCode : Objects.toString(ctrlRow.get(0).get("title"), ctrlCode);
+
+        if (ctrlId != null) {
+            insertControlAuditLog(
+                ctrlId, ctrlCode, ctrlTitle, "LINK_REMOVED",
+                "Traceability (" + targetType + ")", targetRef + " — " + targetTitle, "Unlinked",
+                actor, "GRC_ADMIN", null
+            );
+        }
+        return Map.of("removed", removed);
+    }
+
+    private void insertControlAuditLog(
+        long controlId,
+        String controlCode,
+        String controlTitle,
+        String eventType,
+        String fieldLabel,
+        String oldValue,
+        String newValue,
+        String changedBy,
+        String actorRole,
+        String reason
+    ) {
+        jdbc.update(
+            """
+            insert into control_audit_log (
+                control_id, control_code, control_title, event_type, field_label,
+                old_value, new_value, changed_by, actor_role, reason
+            ) values (?,?,?,?,?,?,?,?,?,?)
+            """,
+            controlId, controlCode, controlTitle, eventType, fieldLabel,
+            oldValue, newValue, changedBy, actorRole, reason
+        );
+    }
+
+    private static String truncate140(String value) {
+        if (value == null) return "";
+        return value.length() <= 140 ? value : value.substring(0, 140);
+    }
+
     private Map<String, Object> fetchMappingById(long id) {
         return jdbc.queryForMap(
             """
@@ -607,6 +1074,36 @@ public class GrcCatalogController {
             """,
             id
         );
+    }
+
+    private static int normalizeRiskWeight(Object raw, String criticality) {
+        Integer parsed = toExactInt(raw);
+        if (parsed != null && parsed >= 1 && parsed <= 10) {
+            return parsed;
+        }
+        String c = criticality == null ? "MEDIUM" : criticality.trim().toUpperCase(Locale.ROOT);
+        return switch (c) {
+            case "CRITICAL" -> 9;
+            case "HIGH" -> 7;
+            case "LOW" -> 3;
+            default -> 5;
+        };
+    }
+
+    private static Integer toExactInt(Object val) {
+        if (val == null) return null;
+        if (val instanceof Number n) {
+            double d = n.doubleValue();
+            if (!Double.isFinite(d) || Math.rint(d) != d) return null;
+            return (int) d;
+        }
+        try {
+            String s = val.toString().trim();
+            if (s.isEmpty()) return null;
+            return Integer.valueOf(s);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private static Long toLong(Object val) {

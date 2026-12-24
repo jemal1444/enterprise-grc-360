@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   AlertTriangle,
@@ -17,6 +18,7 @@ import {
   Filter,
   History,
   Info,
+  Link2,
   Pencil,
   Plus,
   Printer,
@@ -45,6 +47,7 @@ import {
 } from "recharts";
 import RiskMatrixReportModal from "@/components/RiskMatrixReportModal";
 import { normalizeArrayPayload } from "@/lib/api-normalize";
+import { refreshClientSession } from "@/lib/client-session";
 import {
   exportRiskAuditLogCsv,
   exportRiskMatrixExcel,
@@ -79,6 +82,16 @@ export interface EnterpriseRiskItem {
   remediation_owner?: string | null;
   remediation_target_date?: string | null;
   remediation_milestones?: RiskMilestone[];
+  linkedControlsCount?: number;
+  linkedControlWeightTotal?: number;
+  linkedControls?: Array<{
+    control_id: number;
+    control_code: string;
+    title: string;
+    criticality: string;
+    risk_weight: number;
+    note?: string | null;
+  }>;
   created_at: string;
 }
 
@@ -489,9 +502,17 @@ export default function EnterpriseRiskMatrix({
     if (!token) return;
     setAuditLoading(true);
     try {
-      const res = await fetch(`${apiBase}/risks/audit-log`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const fetchLogs = (bearer: string) =>
+        fetch(`${apiBase}/risks/audit-log`, {
+          headers: { Authorization: `Bearer ${bearer}` },
+        });
+      let res = await fetchLogs(token);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          res = await fetchLogs(refreshed.accessToken);
+        }
+      }
       if (res.ok) {
         const raw = await res.json().catch(() => []);
         setAuditLogs(normalizeArrayPayload<RiskAuditLogEntry>(raw));
@@ -508,9 +529,17 @@ export default function EnterpriseRiskMatrix({
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`${apiBase}/risks`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const fetchRisks = (bearer: string) =>
+        fetch(`${apiBase}/risks`, {
+          headers: { Authorization: `Bearer ${bearer}` },
+        });
+      let res = await fetchRisks(token);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          res = await fetchRisks(refreshed.accessToken);
+        }
+      }
       if (!res.ok) throw new Error("Unable to load enterprise risk register");
       const raw = await res.json().catch(() => []);
       setRisks(normalizeArrayPayload<EnterpriseRiskItem>(raw));
@@ -1962,6 +1991,23 @@ export default function EnterpriseRiskMatrix({
                             <span>
                               Milestones: <b>{completedMs}/{milestones.length}</b>
                             </span>
+                            {(r.linkedControlsCount ?? 0) > 0 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                    color: "#0f766e",
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  <Link2 size={11} />
+                                  {r.linkedControlsCount} ctrl{r.linkedControlsCount === 1 ? "" : "s"} (Wt {r.linkedControlWeightTotal ?? 0})
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
                         <span className={`rm-sev-tag ${activeCoords.band.toLowerCase()} tabular-nums`}>
@@ -2480,6 +2526,45 @@ export default function EnterpriseRiskMatrix({
                 <button
                   type="button"
                   className="mini-btn"
+                  title={`Submit ${detailRisk.risk_code} for Maker/Checker approval`}
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(`${apiBase}/approvals`, {
+                        method: "POST",
+                        headers: {
+                          "Content-Type": "application/json",
+                          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                        },
+                        body: JSON.stringify({
+                          entityType: "RISK",
+                          entityId: detailRisk.id,
+                          entityCode: detailRisk.risk_code,
+                          entityTitle: detailRisk.title,
+                          actionSummary: `Review residual rating & status (${detailRisk.status})`,
+                          proposedChange: `Proposed sign-off for ${detailRisk.risk_code} residual L${detailRisk.residual_likelihood ?? 3}×I${detailRisk.residual_impact ?? 3}`,
+                          proposedPayload: {
+                            status: detailRisk.status === "OPEN" ? "MITIGATED" : detailRisk.status,
+                            residualLikelihood: detailRisk.residual_likelihood ?? 3,
+                            residualImpact: detailRisk.residual_impact ?? 3,
+                          },
+                          dueDate: detailRisk.remediation_target_date || null,
+                        }),
+                      });
+                      if (res.ok) {
+                        onNotify(`Queued ${detailRisk.risk_code} in Maker/Checker Approvals Inbox.`);
+                      } else {
+                        onNotify("Unable to submit approval request.");
+                      }
+                    } catch {
+                      onNotify("Network error submitting approval request.");
+                    }
+                  }}
+                >
+                  <ShieldCheck size={12} /> Request Approval
+                </button>
+                <button
+                  type="button"
+                  className="mini-btn"
                   onClick={() => jumpToRiskAuditHistory(detailRisk.id)}
                 >
                   <History size={12} /> View Audit Trail
@@ -2538,6 +2623,92 @@ export default function EnterpriseRiskMatrix({
                           </span>
                         </div>
                       </div>
+                    </div>
+
+                    <div
+                      className="rm-detail-box"
+                      style={{
+                        borderColor: "#cbd5e1",
+                        background: "#f8fafc",
+                        display: "grid",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+                        <div>
+                          <small style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#0f766e", fontWeight: 800 }}>
+                            <Link2 size={12} /> LINKED BASELINE CONTROLS &amp; MITIGATING WEIGHT
+                          </small>
+                          <div className="muted tabular-nums" style={{ fontSize: 11, marginTop: 2 }}>
+                            <b>{detailRisk.linkedControlsCount ?? 0}</b> linked control{(detailRisk.linkedControlsCount ?? 0) === 1 ? "" : "s"} · Aggregated control weight:{" "}
+                            <b style={{ color: "#182e4b" }}>{detailRisk.linkedControlWeightTotal ?? 0}</b>
+                          </div>
+                        </div>
+                        <Link
+                          href="/grc-catalog"
+                          className="secondary"
+                          style={{ textDecoration: "none", fontSize: 11, padding: "4px 10px", display: "inline-flex", alignItems: "center", gap: 5 }}
+                        >
+                          Manage Links in Catalog <ArrowRight size={12} />
+                        </Link>
+                      </div>
+
+                      {detailRisk.linkedControls && detailRisk.linkedControls.length > 0 ? (
+                        <div style={{ display: "grid", gap: 6 }}>
+                          {detailRisk.linkedControls.map((ctrl) => (
+                            <div
+                              key={ctrl.control_id}
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "space-between",
+                                gap: 10,
+                                padding: "7px 10px",
+                                borderRadius: 7,
+                                background: "#fff",
+                                border: "1px solid #e2e8f0",
+                              }}
+                            >
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                                  <span className="mono-cell" style={{ fontWeight: 700, fontSize: 11, color: "#182e4b" }}>
+                                    {ctrl.control_code}
+                                  </span>
+                                  <b style={{ fontSize: 12, color: "#0f172a" }}>{ctrl.title}</b>
+                                </div>
+                                {ctrl.note && (
+                                  <div className="muted" style={{ fontSize: 10.5, marginTop: 2 }}>
+                                    {ctrl.note}
+                                  </div>
+                                )}
+                              </div>
+                              <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                                <span className={`rm-sev-tag ${String(ctrl.criticality || "MEDIUM").toLowerCase()}`}>
+                                  {ctrl.criticality}
+                                </span>
+                                <span
+                                  className="tabular-nums"
+                                  style={{
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    color: "#0f766e",
+                                    background: "#f0fdfa",
+                                    border: "1px solid #99f6e4",
+                                    borderRadius: 5,
+                                    padding: "2px 7px",
+                                  }}
+                                >
+                                  Wt {ctrl.risk_weight}/10
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="muted" style={{ fontSize: 11 }}>
+                          No baseline controls are linked to this risk yet. Link controls in the IFB GRC Catalog to track mitigating control weights.
+                        </div>
+                      )}
                     </div>
 
                     <form className="rm-detail-rem-form" onSubmit={handleSaveRemediationOverview}>

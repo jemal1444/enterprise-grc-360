@@ -1,12 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticate, getStore, nextId, requireRoles } from "@/lib/grc-store";
+import { defaultRiskWeightForCriticality } from "@/lib/ifb-catalog-seed";
+
+function normalizeRiskWeight(raw: unknown, criticality: string | null | undefined): number {
+  const n = Number(raw);
+  if (typeof raw === "number" && Number.isInteger(n) && n >= 1 && n <= 10) {
+    return n;
+  }
+  if (typeof raw === "string" && raw.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= 10) {
+    return n;
+  }
+  return defaultRiskWeightForCriticality(criticality);
+}
 
 export async function GET(req: NextRequest) {
   const auth = authenticate(req);
   if (auth instanceof NextResponse) return auth;
 
   const store = getStore();
-  const activeControls = store.controls.filter((c) => c.active);
+  const activeControls = store.controls
+    .filter((c) => c.active)
+    .map((c) => ({
+      ...c,
+      risk_weight: normalizeRiskWeight(c.risk_weight, c.criticality),
+    }));
   const mappings = store.frameworkMappings;
 
   const mappedControlIds = new Set(mappings.map((m) => m.control_id));
@@ -24,11 +41,32 @@ export async function GET(req: NextRequest) {
     ? Math.round((approvedControlIds.size / activeControls.length) * 100)
     : 0;
 
+  const totalRiskWeight = activeControls.reduce((sum, c) => sum + c.risk_weight, 0);
+  const approvedRiskWeight = activeControls
+    .filter((c) => approvedControlIds.has(c.id))
+    .reduce((sum, c) => sum + c.risk_weight, 0);
+  const avgRiskWeight = activeControls.length
+    ? Math.round((totalRiskWeight / activeControls.length) * 10) / 10
+    : 0;
+  const weightedCoveragePct = totalRiskWeight
+    ? Math.round((approvedRiskWeight / totalRiskWeight) * 100)
+    : 0;
+
   const domainSummaries = store.controlDomains.map((d) => {
     const domainCtrls = activeControls.filter((c) => c.domain_code === d.code || c.domain === d.name);
     const approvedInDomain = domainCtrls.filter((c) => approvedControlIds.has(c.id)).length;
     const unmappedInDomain = domainCtrls.filter((c) => !mappedControlIds.has(c.id)).length;
     const shariahInDomain = domainCtrls.filter((c) => c.shariah_relevant).length;
+    const domainTotalWeight = domainCtrls.reduce((sum, c) => sum + c.risk_weight, 0);
+    const domainApprovedWeight = domainCtrls
+      .filter((c) => approvedControlIds.has(c.id))
+      .reduce((sum, c) => sum + c.risk_weight, 0);
+    const domainAvgWeight = domainCtrls.length
+      ? Math.round((domainTotalWeight / domainCtrls.length) * 10) / 10
+      : 0;
+    const domainWeightedCoveragePct = domainTotalWeight
+      ? Math.round((domainApprovedWeight / domainTotalWeight) * 100)
+      : 0;
     return {
       ...d,
       control_count: domainCtrls.length,
@@ -36,6 +74,10 @@ export async function GET(req: NextRequest) {
       unmapped_count: unmappedInDomain,
       shariah_relevant_count: shariahInDomain,
       coverage_pct: domainCtrls.length ? Math.round((approvedInDomain / domainCtrls.length) * 100) : 0,
+      total_risk_weight: domainTotalWeight,
+      avg_risk_weight: domainAvgWeight,
+      approved_risk_weight: domainApprovedWeight,
+      weighted_coverage_pct: domainWeightedCoveragePct,
     };
   });
 
@@ -49,12 +91,39 @@ export async function GET(req: NextRequest) {
     };
   });
 
+  const controlLinks = store.controlLinks || [];
+  const controlAuditLogs = (store.controlAuditLogs || []).slice(0, 200);
+  const traceabilityTargets = {
+    risks: store.risks.map((r) => ({
+      id: r.id,
+      code: r.risk_code,
+      title: r.title,
+      status: r.status,
+    })),
+    findings: store.findings.map((f) => ({
+      id: f.id,
+      code: f.finding_code,
+      title: f.title,
+      severity: f.severity,
+      status: f.status,
+    })),
+    evidence: store.evidence.map((e) => ({
+      id: e.id,
+      code: `EV-${e.id}`,
+      title: e.original_filename,
+      entity_type: e.entity_type,
+    })),
+  };
+
   return NextResponse.json({
     domains: domainSummaries,
     controls: activeControls,
     frameworks: frameworkSummaries,
     mappings,
     unmappedControlIds: unmappedControls.map((c) => c.id),
+    controlLinks,
+    controlAuditLogs,
+    traceabilityTargets,
     summary: {
       domainCount: store.controlDomains.length,
       baselineControlsCount: activeControls.length,
@@ -73,6 +142,11 @@ export async function GET(req: NextRequest) {
       ).length,
       conditionalFrameworkCount: store.grcFrameworks.filter((f) => f.conditional).length,
       ifbReferenceFrameworkCount: store.grcFrameworks.filter((f) => f.additional_reference).length,
+      totalRiskWeight,
+      avgRiskWeight,
+      weightedCoveragePct,
+      traceabilityLinksCount: controlLinks.length,
+      auditLogCount: store.controlAuditLogs.length,
     },
     governanceNotice:
       "A framework mapping is not automatically proof of compliance. Actual compliance requires control assessment and verified supporting evidence.",

@@ -28,6 +28,7 @@ import {
   exportAiIntroObjectivesPdf,
   type AiAuditReportExportContext,
 } from "@/lib/ai-audit-export";
+import { refreshClientSession } from "@/lib/client-session";
 
 const MODAL_EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -196,14 +197,52 @@ export default function AuditReportModal({
     setLoading(true);
     setError("");
     try {
-      const res = await fetch(`${apiBase}/audit/reports/summary`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const fetchSummary = (bearer: string) =>
+        fetch(`${apiBase}/audit/reports/summary`, {
+          headers: { Authorization: `Bearer ${bearer}` },
+        });
+      let res = await fetchSummary(token);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          res = await fetchSummary(refreshed.accessToken);
+        }
+      }
       if (!res.ok) {
         throw new Error("Could not load audit summary report data.");
       }
-      const data = (await res.json()) as AuditReportPayload;
-      setReport(data);
+      const raw = (await res.json()) as Partial<AuditReportPayload> | null;
+      const completedChecklists = Array.isArray(raw?.completedChecklists)
+        ? raw.completedChecklists.map((c) => ({
+            ...c,
+            items: Array.isArray(c.items) ? c.items : [],
+          }))
+        : [];
+      const findings = Array.isArray(raw?.findings) ? raw.findings : [];
+      const followUps = Array.isArray(raw?.followUps) ? raw.followUps : [];
+      const metrics = raw?.metrics ?? {
+        completedChecklists: completedChecklists.length,
+        itemsTested: 0,
+        itemsPassed: 0,
+        itemsFailed: 0,
+        passRate: 0,
+        totalFindings: findings.length,
+        openFindings: findings.filter(
+          (f) => !["CLOSED", "VERIFIED"].includes((f.status || "OPEN").toUpperCase())
+        ).length,
+        highOrCriticalFindings: findings.filter((f) =>
+          ["CRITICAL", "HIGH"].includes((f.severity || "").toUpperCase())
+        ).length,
+      };
+      setReport({
+        generatedAt: raw?.generatedAt || new Date().toISOString(),
+        generatedBy: raw?.generatedBy || "Internal Audit",
+        organization: raw?.organization || "Hijra Bank · GRC Workspace",
+        metrics,
+        completedChecklists,
+        findings,
+        followUps,
+      });
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -239,8 +278,8 @@ export default function AuditReportModal({
       if (selectedEngagementCode && f.engagementCode !== selectedEngagementCode) {
         return false;
       }
-      const st = f.status.toUpperCase();
-      const sev = f.severity.toUpperCase();
+      const st = (f.status || "OPEN").toUpperCase();
+      const sev = (f.severity || "MEDIUM").toUpperCase();
       if (findingStatusFilter === "OPEN" && ["CLOSED", "VERIFIED"].includes(st)) {
         return false;
       }
@@ -258,11 +297,11 @@ export default function AuditReportModal({
   }, [report, selectedEngagementCode, findingStatusFilter, findingSeverityFilter]);
 
   const scopedMetrics = useMemo(() => {
-    const tested = filteredChecklists.reduce((s, c) => s + c.testedCount, 0);
-    const passed = filteredChecklists.reduce((s, c) => s + c.passCount, 0);
-    const failed = filteredChecklists.reduce((s, c) => s + c.failCount, 0);
+    const tested = filteredChecklists.reduce((s, c) => s + (c.testedCount ?? 0), 0);
+    const passed = filteredChecklists.reduce((s, c) => s + (c.passCount ?? 0), 0);
+    const failed = filteredChecklists.reduce((s, c) => s + (c.failCount ?? 0), 0);
     const openCount = filteredFindings.filter(
-      (f) => !["CLOSED", "VERIFIED"].includes(f.status.toUpperCase())
+      (f) => !["CLOSED", "VERIFIED"].includes((f.status || "OPEN").toUpperCase())
     ).length;
     return {
       completedChecklists: filteredChecklists.length,

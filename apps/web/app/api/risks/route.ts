@@ -8,10 +8,44 @@ import {
   requireRoles,
 } from "@/lib/grc-store";
 
+function defaultControlWeight(criticality: string | null | undefined, riskWeight: number | undefined): number {
+  if (typeof riskWeight === "number" && Number.isInteger(riskWeight) && riskWeight >= 1 && riskWeight <= 10) {
+    return riskWeight;
+  }
+  const c = String(criticality || "MEDIUM").toUpperCase();
+  return c === "CRITICAL" ? 9 : c === "HIGH" ? 7 : c === "LOW" ? 3 : 5;
+}
+
 export async function GET(req: NextRequest) {
   const auth = authenticate(req);
   if (auth instanceof NextResponse) return auth;
-  return NextResponse.json(getStore().risks);
+  const store = getStore();
+  const controlsById = new Map(store.controls.map((c) => [c.id, c]));
+  const enriched = store.risks.map((risk) => {
+    const linked = (store.controlLinks || [])
+      .filter((l) => l.target_type === "RISK" && l.target_id === risk.id)
+      .map((l) => {
+        const ctrl = controlsById.get(l.control_id);
+        if (!ctrl) return null;
+        return {
+          control_id: ctrl.id,
+          control_code: ctrl.control_code,
+          title: ctrl.title,
+          criticality: ctrl.criticality || "MEDIUM",
+          risk_weight: defaultControlWeight(ctrl.criticality, ctrl.risk_weight),
+          note: l.link_note,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+    const weightTotal = linked.reduce((sum, c) => sum + c.risk_weight, 0);
+    return {
+      ...risk,
+      linkedControls: linked,
+      linkedControlsCount: linked.length,
+      linkedControlWeightTotal: weightTotal,
+    };
+  });
+  return NextResponse.json(enriched);
 }
 
 export async function POST(req: NextRequest) {

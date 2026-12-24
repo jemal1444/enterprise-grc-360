@@ -164,7 +164,45 @@ export interface ControlRecord {
   description: string | null;
   owner: string | null;
   criticality: string;
+  risk_weight?: number;
   active: boolean;
+}
+
+export type ControlLinkTargetType = "RISK" | "FINDING" | "EVIDENCE";
+
+export interface ControlLinkRecord {
+  id: number;
+  control_id: number;
+  control_code: string;
+  target_type: ControlLinkTargetType;
+  target_id: number;
+  target_ref: string;
+  target_title: string;
+  link_note: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export type ControlAuditEventType =
+  | "WEIGHT_UPDATE"
+  | "BULK_WEIGHT_UPDATE"
+  | "DETAILS_UPDATE"
+  | "LINK_ADDED"
+  | "LINK_REMOVED";
+
+export interface ControlAuditLogRecord {
+  id: number;
+  control_id: number;
+  control_code: string;
+  control_title: string;
+  event_type: ControlAuditEventType;
+  field_label: string;
+  old_value: string | null;
+  new_value: string;
+  changed_by: string;
+  actor_role?: GrcRole;
+  reason: string | null;
+  created_at: string;
 }
 
 export interface FindingRecord {
@@ -310,9 +348,16 @@ export interface ObligationRecord {
   reference_code: string | null;
   title: string;
   source: string | null;
+  framework_code: string | null;
+  jurisdiction: string | null;
   effective_date: string | null;
+  due_date: string | null;
   owner: string | null;
   status: string;
+  compliance_status: string;
+  linked_control_code: string | null;
+  assessment_notes: string | null;
+  updated_at: string;
 }
 
 export interface VendorRecord {
@@ -323,6 +368,221 @@ export interface VendorRecord {
   criticality: string | null;
   owner: string | null;
   status: string;
+  api_integration: string | null;
+  shariah_compliant: boolean;
+  tls_cert_expiry: string | null;
+  sla_status: string;
+  last_assessment_date: string | null;
+  next_review_date: string | null;
+  risk_score: number;
+  exit_plan_status: string;
+  assessment_notes: string | null;
+  updated_at: string;
+}
+
+export interface PolicyRecord {
+  id: number;
+  policy_code: string;
+  title: string;
+  version: string;
+  owner: string | null;
+  status: string;
+  effective_date: string | null;
+  review_date: string | null;
+  category: string;
+  shariah_reviewed: boolean;
+  acknowledgement_pct: number;
+  summary: string | null;
+  updated_at: string;
+}
+
+export interface ShariahRulingRecord {
+  id: number;
+  ruling_code: string;
+  title: string;
+  product_code: string | null;
+  contract_type: string;
+  ssb_scholar_chair: string;
+  aaoifi_ref: string | null;
+  nbe_ref: string | null;
+  effective_date: string | null;
+  status: string;
+  ruling_summary: string | null;
+  updated_at: string;
+}
+
+export interface IfbProductRecord {
+  id: number;
+  product_code: string;
+  name: string;
+  contract_type: string;
+  ruling_code: string | null;
+  cbs_ledger_code: string | null;
+  profit_sharing_ratio: string | null;
+  per_irr_reserve_policy: string | null;
+  security_cleared: boolean;
+  status: string;
+  owner: string | null;
+  updated_at: string;
+}
+
+export interface PurificationLedgerRecord {
+  id: number;
+  entry_code: string;
+  source_type: string;
+  product_code: string | null;
+  amount_etb: number;
+  currency: string;
+  charity_account: string;
+  disbursement_status: string;
+  ssb_approval_ref: string | null;
+  recorded_date: string | null;
+  notes: string | null;
+  updated_at: string;
+}
+
+export interface GovernanceResolutionRecord {
+  id: number;
+  resolution_code: string;
+  committee_name: string;
+  meeting_date: string | null;
+  title: string;
+  owner: string;
+  due_date: string | null;
+  status: string;
+  decision_summary: string | null;
+  updated_at: string;
+}
+
+export interface ChangeRequestRecord {
+  id: number;
+  rfc_code: string;
+  title: string;
+  change_type: string;
+  system_tier: string;
+  risk_score: number;
+  security_clearance: string;
+  shariah_impact_required: boolean;
+  shariah_clearance: string;
+  cab_status: string;
+  owner: string | null;
+  target_date: string | null;
+  rollback_plan: string | null;
+  pir_notes: string | null;
+  updated_at: string;
+}
+
+export interface IncidentRecord {
+  id: number;
+  incident_code: string;
+  title: string;
+  category: string;
+  severity: string;
+  occurred_at: string;
+  reported_by: string | null;
+  owner: string | null;
+  status: string;
+  root_cause: string | null;
+  financial_impact: number;
+  non_permissible_amount: number;
+  charity_ledger_ref: string | null;
+  capa_action: string | null;
+  due_date: string | null;
+  updated_at: string;
+}
+
+export interface IndicatorRecord {
+  id: number;
+  code: string;
+  name: string;
+  indicator_type: string;
+  domain: string;
+  threshold: number;
+  current_value: number;
+  target_value: number;
+  direction: "LOWER_IS_BETTER" | "HIGHER_IS_BETTER";
+  unit: string | null;
+  owner: string | null;
+  status: string;
+  breach_status: "GREEN" | "AMBER" | "RED";
+  escalation_note: string | null;
+  last_measured_at: string;
+}
+
+export interface PrivacyProcessingRecord {
+  id: number;
+  activity_name: string;
+  purpose: string | null;
+  data_categories: string | null;
+  lawful_basis: string | null;
+  owner: string | null;
+  retention_period: string | null;
+  risk_level: string;
+  classification: string;
+  cross_border_transfer: boolean;
+  dpia_status: string;
+  status: string;
+  last_reviewed_at: string | null;
+}
+
+export interface ProgramInitiativeRecord {
+  id: number;
+  code: string;
+  title: string;
+  release_phase: string;
+  domain: string;
+  owner: string | null;
+  start_date: string | null;
+  target_date: string | null;
+  status: string;
+  progress: number;
+  budget_status: string;
+  milestones_notes: string | null;
+  updated_at: string;
+}
+
+export interface InfraControlRecord {
+  id: number;
+  domain_id: number;
+  domain_code: string;
+  control_ref: string;
+  title: string;
+  pillar: string;
+  criticality: string;
+  guidance: string | null;
+}
+
+export interface InfraAssessmentRecord {
+  id: number;
+  name: string;
+  assessor: string | null;
+  assessment_date: string;
+  status: string;
+}
+
+export interface InfraResponseRecord {
+  id: number;
+  assessment_id: number;
+  control_id: number;
+  answer: "YES" | "NO" | "PARTIAL" | "NA" | "UNANSWERED";
+  evidence_note: string | null;
+  gap: string | null;
+  recommendation: string | null;
+  owner: string | null;
+  target_date: string | null;
+  status: string;
+}
+
+export interface WorkspaceConfigRecord {
+  id: number;
+  organization_name: string;
+  ifb_operating_model: string;
+  default_review_cadence: string;
+  risk_appetite_threshold: number;
+  overdue_escalation_days: number;
+  enforce_shariah_launch_gate: boolean;
+  updated_by: string;
+  updated_at: string;
 }
 
 export interface EvidenceRecord {
@@ -397,6 +657,30 @@ export interface AiGovernanceStoreState {
   updatedBy: string;
 }
 
+export type ApprovalEntityType = "CONTROL" | "RISK" | "POLICY" | "MAPPING";
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface ApprovalRequestRecord {
+  id: number;
+  entity_type: ApprovalEntityType;
+  entity_id: number;
+  entity_code: string;
+  entity_title: string;
+  action_summary: string;
+  proposed_change: string;
+  proposed_payload?: Record<string, unknown> | null;
+  synced_to_source?: boolean;
+  maker_username: string;
+  maker_role: string;
+  checker_username: string | null;
+  checker_role: string | null;
+  checker_comment: string | null;
+  status: ApprovalStatus;
+  due_date: string | null;
+  created_at: string;
+  decided_at: string | null;
+}
+
 interface GrcStore {
   nextId: number;
   users: UserAccountRecord[];
@@ -414,6 +698,9 @@ interface GrcStore {
   riskAuditLogs: RiskAuditLogRecord[];
   controlDomains: ControlDomainRecord[];
   controls: ControlRecord[];
+  controlLinks: ControlLinkRecord[];
+  controlAuditLogs: ControlAuditLogRecord[];
+  approvalRequests: ApprovalRequestRecord[];
   grcFrameworks: GrcFrameworkRecord[];
   frameworkMappings: FrameworkControlMappingRecord[];
   findings: FindingRecord[];
@@ -429,6 +716,20 @@ interface GrcStore {
   nbeFollowUps: NbeFollowUpRecord[];
   obligations: ObligationRecord[];
   vendors: VendorRecord[];
+  policies: PolicyRecord[];
+  shariahRulings: ShariahRulingRecord[];
+  ifbProducts: IfbProductRecord[];
+  purificationLedger: PurificationLedgerRecord[];
+  governanceResolutions: GovernanceResolutionRecord[];
+  changeRequests: ChangeRequestRecord[];
+  incidents: IncidentRecord[];
+  indicators: IndicatorRecord[];
+  privacyProcessing: PrivacyProcessingRecord[];
+  programInitiatives: ProgramInitiativeRecord[];
+  infraControls: InfraControlRecord[];
+  infraAssessments: InfraAssessmentRecord[];
+  infraResponses: InfraResponseRecord[];
+  workspaceConfig: WorkspaceConfigRecord;
   evidence: EvidenceRecord[];
   aiGovernanceState: AiGovernanceStoreState;
 }
@@ -623,42 +924,42 @@ function createInitialStore(): GrcStore {
         code: "NETWORK",
         name: "Data Network",
         description: "Routers, switches, LAN, WAN/MPLS, wireless, voice and load balancing",
-        control_count: 0,
+        control_count: 3,
       },
       {
         id: 2,
         code: "DR",
         name: "IT Disaster Recovery",
         description: "DR/NDR sites, replication, failover, call trees and recovery procedures",
-        control_count: 0,
+        control_count: 2,
       },
       {
         id: 3,
         code: "FACILITIES",
         name: "Data Centre Facilities",
         description: "Facility design, power, cooling, fire protection, IBMS and physical security",
-        control_count: 0,
+        control_count: 2,
       },
       {
         id: 4,
         code: "OPERATIONS",
         name: "Technology Operations",
         description: "Data centre operations, runbooks, change, incident and service reliability",
-        control_count: 0,
+        control_count: 2,
       },
       {
         id: 5,
         code: "STORAGE",
         name: "Storage & Backup",
         description: "Storage arrays, SAN, backup platforms, capacity and storage recovery",
-        control_count: 0,
+        control_count: 2,
       },
       {
         id: 6,
         code: "VIRTUALIZATION",
         name: "Virtualization",
         description: "Hypervisor configuration, capacity, connectivity, resilience and tooling",
-        control_count: 0,
+        control_count: 2,
       },
     ],
     checklistTemplates: [
@@ -1099,6 +1400,9 @@ function createInitialStore(): GrcStore {
     ],
     controlDomains: CONTROL_DOMAINS_SEED.map((d) => ({ ...d })),
     controls: seededControls,
+    controlLinks: [],
+    controlAuditLogs: [],
+    approvalRequests: [],
     grcFrameworks: seededFrameworks,
     frameworkMappings: seededMappings,
     findings: [
@@ -1548,25 +1852,778 @@ function createInitialStore(): GrcStore {
     obligations: [
       {
         id: 1,
-        reference_code: "NBE-RISK-01",
-        title: "Annual IT Risk & Business Continuity Review",
-        source: "Banking Supervision Directive",
-        effective_date: "2026-01-01",
-        owner: "Compliance Officer",
+        reference_code: "NBE-SBB-94-2025",
+        title: "Interest-Free Banking Licensing, Shariah Committee & Audit Independence",
+        source: "NBE Directive SBB/94/2025",
+        framework_code: "NBE-IFB",
+        jurisdiction: "Ethiopia — NBE",
+        effective_date: "2025-07-01",
+        due_date: "2026-12-31",
+        owner: "Head of Shariah Governance",
         status: "COMPLIANT",
+        compliance_status: "COMPLIANT",
+        linked_control_code: "SNC-01",
+        assessment_notes: "SSB charter, independent Shariah Audit, and Shariah Compliance function active.",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        reference_code: "NBE-PROC-1360",
+        title: "Banking Business Proclamation — IFB Governance & Central Shariah Board Readiness",
+        source: "Proclamation No. 1360/2025",
+        framework_code: "NBE-IFB",
+        jurisdiction: "Ethiopia — NBE",
+        effective_date: "2025-03-01",
+        due_date: "2026-12-31",
+        owner: "Chief Compliance Officer",
+        status: "COMPLIANT",
+        compliance_status: "COMPLIANT",
+        linked_control_code: "IFB-01",
+        assessment_notes: "Segregated IFB ledger accounting and governance disclosures aligned.",
+        updated_at: now,
+      },
+      {
+        id: 3,
+        reference_code: "NBE-CYB-2024",
+        title: "NBE Cyber Risk Management Directive — Change, DMZ & PAM Controls",
+        source: "NBE Cyber Risk Mgmt Directive",
+        framework_code: "NBE-IFB",
+        jurisdiction: "Ethiopia — NBE",
+        effective_date: "2024-09-01",
+        due_date: "2026-12-28",
+        owner: "CISO",
+        status: "PARTIALLY_COMPLIANT",
+        compliance_status: "PARTIALLY_COMPLIANT",
+        linked_control_code: "ITG-03",
+        assessment_notes: "DMZ isolation active; quarterly PAM session review evidence refresh in progress.",
+        updated_at: now,
+      },
+      {
+        id: 4,
+        reference_code: "AAOIFI-GS1-2024",
+        title: "AAOIFI GS 1 (Revised 2024) — SSB Appointment, Composition & Fatwa Lifecycle",
+        source: "AAOIFI Governance Standards",
+        framework_code: "AAOIFI-GOV",
+        jurisdiction: "IFB Global Standard",
+        effective_date: "2026-01-01",
+        due_date: "2026-12-31",
+        owner: "Head of Shariah Governance",
+        status: "COMPLIANT",
+        compliance_status: "COMPLIANT",
+        linked_control_code: "SNC-01",
+        assessment_notes: "Effective Jan 1, 2026; integrated into digital Fatwa register.",
+        updated_at: now,
+      },
+      {
+        id: 5,
+        reference_code: "AAOIFI-GS11",
+        title: "AAOIFI GS 11 — Internal Shariah Audit (Superseding GS 3)",
+        source: "AAOIFI Governance Standards",
+        framework_code: "AAOIFI-GOV",
+        jurisdiction: "IFB Global Standard",
+        effective_date: "2025-01-01",
+        due_date: "2026-12-31",
+        owner: "Chief Audit Executive",
+        status: "COMPLIANT",
+        compliance_status: "COMPLIANT",
+        linked_control_code: "AUD-01",
+        assessment_notes: "Dual IT & Shariah annual audit plan updated to GS 11 taxonomy.",
+        updated_at: now,
+      },
+      {
+        id: 6,
+        reference_code: "ISO-27001-ISMS",
+        title: "ISO/IEC 27001:2022 Annex A Control Baseline & ISMS Internal Audit",
+        source: "ISO/IEC 27001:2022",
+        framework_code: "ISO-27001",
+        jurisdiction: "Enterprise-wide",
+        effective_date: "2025-01-01",
+        due_date: "2027-01-31",
+        owner: "CISO",
+        status: "PARTIALLY_COMPLIANT",
+        compliance_status: "PARTIALLY_COMPLIANT",
+        linked_control_code: "ITG-02",
+        assessment_notes: "Annex A.8.25/A.8.32 active; AI IS Audit remediation actions tracked to closure.",
+        updated_at: now,
       },
     ],
     vendors: [
       {
         id: 1,
-        vendor_code: "VND-001",
-        name: "National Payment Switch Provider",
-        service_category: "Payment Infrastructure",
+        vendor_code: "VND-ETH-01",
+        name: "EthSwitch National Payment Switch",
+        service_category: "Payment Switch & Clearing",
         criticality: "CRITICAL",
+        owner: "Head of Digital Banking",
+        status: "ACTIVE",
+        api_integration: "EthSwitch ISO-8583 / REST mTLS",
+        shariah_compliant: true,
+        tls_cert_expiry: "2027-06-30",
+        sla_status: "MEETING_SLA",
+        last_assessment_date: "2026-10-15",
+        next_review_date: "2027-04-15",
+        risk_score: 8,
+        exit_plan_status: "TESTED",
+        assessment_notes: "mTLS certificates valid; 99.97% availability verified.",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        vendor_code: "VND-TEL-02",
+        name: "Telebirr Payment Gateway",
+        service_category: "Mobile Money & Wallet API",
+        criticality: "CRITICAL",
+        owner: "Head of Digital Banking",
+        status: "ACTIVE",
+        api_integration: "Telebirr Merchant API Gateway (DMZ)",
+        shariah_compliant: true,
+        tls_cert_expiry: "2027-02-14",
+        sla_status: "MEETING_SLA",
+        last_assessment_date: "2026-09-20",
+        next_review_date: "2027-03-20",
+        risk_score: 9,
+        exit_plan_status: "DOCUMENTED",
+        assessment_notes: "Certificate renewal scheduled 45 days prior to expiry; no interest-bearing wallet float.",
+        updated_at: now,
+      },
+      {
+        id: 3,
+        vendor_code: "VND-SAF-03",
+        name: "Safaricom Ethiopia M-Pesa Integration",
+        service_category: "Mobile Wallet & API Rail",
+        criticality: "HIGH",
         owner: "Vendor Risk Manager",
         status: "ACTIVE",
+        api_integration: "M-Pesa Daraja API (OAuth2 + mTLS)",
+        shariah_compliant: true,
+        tls_cert_expiry: "2027-01-20",
+        sla_status: "WATCHLIST",
+        last_assessment_date: "2026-08-10",
+        next_review_date: "2027-01-10",
+        risk_score: 14,
+        exit_plan_status: "DOCUMENTED",
+        assessment_notes: "TLS cert expiry approaching in January; renewal ticket issued under TPR-03.",
+        updated_at: now,
+      },
+      {
+        id: 4,
+        vendor_code: "VND-CBS-04",
+        name: "Path Solutions iMAL Core IFB Platform",
+        service_category: "Islamic Core Banking System",
+        criticality: "CRITICAL",
+        owner: "CIO",
+        status: "ACTIVE",
+        api_integration: "Internal Core Banking Bus (Segregated Tier)",
+        shariah_compliant: true,
+        tls_cert_expiry: "2027-09-01",
+        sla_status: "MEETING_SLA",
+        last_assessment_date: "2026-11-05",
+        next_review_date: "2027-05-05",
+        risk_score: 6,
+        exit_plan_status: "TESTED",
+        assessment_notes: "AAOIFI-compliant Murabaha, Mudarabah, Ijarah & PER/IRR profit distribution engine.",
+        updated_at: now,
       },
     ],
+    policies: [
+      {
+        id: 1,
+        policy_code: "POL-SH-01",
+        title: "Shariah Governance & Supervisory Board Charter Policy",
+        version: "v3.1",
+        owner: "Head of Shariah Governance",
+        status: "ACTIVE",
+        effective_date: "2026-01-15",
+        review_date: "2027-01-15",
+        category: "Shariah Governance",
+        shariah_reviewed: true,
+        acknowledgement_pct: 98,
+        summary: "Defines SSB independence, Fatwa issuance lifecycle, and pre-launch Shariah gate per NBE SBB/94/2025 & AAOIFI GS 1.",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        policy_code: "POL-SEC-01",
+        title: "Information Security & Acceptable AI Use Policy",
+        version: "v2.4",
+        owner: "CISO",
+        status: "ACTIVE",
+        effective_date: "2026-03-01",
+        review_date: "2027-03-01",
+        category: "Information Security",
+        shariah_reviewed: true,
+        acknowledgement_pct: 94,
+        summary: "Enforces ISO/IEC 27001:2022 controls, DMZ isolation, PAM MFA, and permitted/prohibited AI usage guidelines.",
+        updated_at: now,
+      },
+      {
+        id: 3,
+        policy_code: "POL-CHG-02",
+        title: "IT Change Management & CAB Security Clearance Policy",
+        version: "v2.0",
+        owner: "Head of IT Infrastructure",
+        status: "ACTIVE",
+        effective_date: "2026-04-10",
+        review_date: "2027-04-10",
+        category: "IT Change & Operations",
+        shariah_reviewed: true,
+        acknowledgement_pct: 96,
+        summary: "Mandates security risk scoring, VAPT check, and SSB sign-off for IFB formula or core ledger changes.",
+        updated_at: now,
+      },
+      {
+        id: 4,
+        policy_code: "POL-TPRM-03",
+        title: "Third-Party, Fintech API & Outsourcing Risk Policy",
+        version: "v1.8",
+        owner: "Vendor Risk Manager",
+        status: "IN_REVIEW",
+        effective_date: "2026-06-01",
+        review_date: "2026-12-31",
+        category: "Third-Party Risk",
+        shariah_reviewed: true,
+        acknowledgement_pct: 89,
+        summary: "Updated for continuous TLS certificate monitoring, exit plans, and Shariah non-permissible revenue screening.",
+        updated_at: now,
+      },
+    ],
+    shariahRulings: [
+      {
+        id: 1,
+        ruling_code: "FTW-2026-01",
+        title: "Murabaha Vehicle & Equipment Asset Sequencing Approval",
+        product_code: "IFB-MRB-01",
+        contract_type: "Murabaha",
+        ssb_scholar_chair: "Sheikh Dr. Abdurahman Ali (SSB Chair)",
+        aaoifi_ref: "AAOIFI SS-8 / FAS-2",
+        nbe_ref: "NBE SBB/94/2025 Art. 7",
+        effective_date: "2026-01-10",
+        status: "FATWA_ISSUED",
+        ruling_summary: "Bank must obtain verified legal possession and constructive risk prior to executing the client Murabaha sale contract.",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        ruling_code: "FTW-2026-02",
+        title: "Mudarabah Investment Account Weightage, PER & IRR Governance",
+        product_code: "IFB-MDR-01",
+        contract_type: "Mudarabah",
+        ssb_scholar_chair: "Sheikh Dr. Abdurahman Ali (SSB Chair)",
+        aaoifi_ref: "AAOIFI FAS-6 / IFSB-4",
+        nbe_ref: "NBE IFB Profit Distribution Guidelines",
+        effective_date: "2026-02-01",
+        status: "FATWA_ISSUED",
+        ruling_summary: "Locks Mudarabah profit-sharing weights and restricts PER/IRR reserve adjustments to dual Finance + SSB sign-off.",
+        updated_at: now,
+      },
+      {
+        id: 3,
+        ruling_code: "FTW-2026-03",
+        title: "Digital Wakalah Merchant Liquidity Facility",
+        product_code: "IFB-WKL-01",
+        contract_type: "Wakalah",
+        ssb_scholar_chair: "Sheikh Dr. Abdurahman Ali (SSB Chair)",
+        aaoifi_ref: "AAOIFI SS-23",
+        nbe_ref: "NBE SBB/94/2025",
+        effective_date: "2026-05-15",
+        status: "FATWA_ISSUED",
+        ruling_summary: "Permits digital Wakalah agency fee structure via Telebirr/EthSwitch rails with strict segregation from conventional float.",
+        updated_at: now,
+      },
+      {
+        id: 4,
+        ruling_code: "FTW-2026-04",
+        title: "Ijarah Muntahia Bittamleek Commercial Asset Lease",
+        product_code: "IFB-IJR-01",
+        contract_type: "Ijarah",
+        ssb_scholar_chair: "Sheikh Dr. Abdurahman Ali (SSB Chair)",
+        aaoifi_ref: "AAOIFI SS-9",
+        nbe_ref: "NBE SBB/94/2025",
+        effective_date: "2026-06-01",
+        status: "PENDING_SSB",
+        ruling_summary: "Independent transfer-of-ownership undertaking agreement under final SSB scholar verification.",
+        updated_at: now,
+      },
+    ],
+    ifbProducts: [
+      {
+        id: 1,
+        product_code: "IFB-MRB-01",
+        name: "Murabaha Trade & Asset Financing",
+        contract_type: "Murabaha",
+        ruling_code: "FTW-2026-01",
+        cbs_ledger_code: "GL-IFB-2100",
+        profit_sharing_ratio: "Fixed Cost-Plus Markup",
+        per_irr_reserve_policy: "N/A (Fixed Markup Contract)",
+        security_cleared: true,
+        status: "ACTIVE",
+        owner: "Head of Islamic Financing",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        product_code: "IFB-MDR-01",
+        name: "Mudarabah Unrestricted Investment Account (PSIA)",
+        contract_type: "Mudarabah",
+        ruling_code: "FTW-2026-02",
+        cbs_ledger_code: "GL-IFB-3100",
+        profit_sharing_ratio: "70% IAH / 30% Mudarib",
+        per_irr_reserve_policy: "PER Cap 1.5% / IRR Cap 1.0%",
+        security_cleared: true,
+        status: "ACTIVE",
+        owner: "Head of IFB Treasury",
+        updated_at: now,
+      },
+      {
+        id: 3,
+        product_code: "IFB-WKL-01",
+        name: "Wakalah Digital SME Settlement",
+        contract_type: "Wakalah",
+        ruling_code: "FTW-2026-03",
+        cbs_ledger_code: "GL-IFB-2400",
+        profit_sharing_ratio: "Fixed Agency Fee + Incentive",
+        per_irr_reserve_policy: "N/A (Agency Mandate)",
+        security_cleared: true,
+        status: "ACTIVE",
+        owner: "Head of Digital Banking",
+        updated_at: now,
+      },
+      {
+        id: 4,
+        product_code: "IFB-IJR-01",
+        name: "Ijarah Fleet & Equipment Lease-to-Own",
+        contract_type: "Ijarah",
+        ruling_code: "FTW-2026-04",
+        cbs_ledger_code: "GL-IFB-2200",
+        profit_sharing_ratio: "Rental Schedule Indexed",
+        per_irr_reserve_policy: "Takaful Asset Insurance Required",
+        security_cleared: false,
+        status: "PENDING_APPROVAL",
+        owner: "Head of Islamic Financing",
+        updated_at: now,
+      },
+    ],
+    purificationLedger: [
+      {
+        id: 1,
+        entry_code: "PUR-2026-Q3",
+        source_type: "Murabaha Late Payment Penalty Isolation",
+        product_code: "IFB-MRB-01",
+        amount_etb: 148500,
+        currency: "ETB",
+        charity_account: "GL-CHARITY-9901 (Segregated)",
+        disbursement_status: "DISBURSED",
+        ssb_approval_ref: "SSB-RES-2026-14",
+        recorded_date: "2026-10-12",
+        notes: "Disbursed to SSB-approved community medical & education waqf; zero impact on Bank P&L.",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        entry_code: "PUR-2026-Q4",
+        source_type: "Correspondent Fee & Incidental Non-Permissible Income",
+        product_code: "IFB-WKL-01",
+        amount_etb: 62350,
+        currency: "ETB",
+        charity_account: "GL-CHARITY-9901 (Segregated)",
+        disbursement_status: "ISOLATED",
+        ssb_approval_ref: "Pending Q4 SSB Sign-Off",
+        recorded_date: "2026-12-10",
+        notes: "Automatically isolated from GL operating revenue pending Q4 SSB disbursement resolution.",
+        updated_at: now,
+      },
+    ],
+    governanceResolutions: [
+      {
+        id: 1,
+        resolution_code: "RES-BOD-2026-09",
+        committee_name: "Board Risk & IT Committee",
+        meeting_date: "2026-11-18",
+        title: "Approve 2027 Cybersecurity & DMZ Hardening Capital Allocation",
+        owner: "CISO",
+        due_date: "2026-12-30",
+        status: "IN_PROGRESS",
+        decision_summary: "Mandated hardware MFA rollout for 100% of IFB database PAM sessions and automated TLS cert expiry alerts.",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        resolution_code: "RES-SSB-2026-15",
+        committee_name: "Shariah Supervisory Board (SSB)",
+        meeting_date: "2026-12-02",
+        title: "Enforce Automated CBS Sequence Lock on Murabaha Purchase Orders",
+        owner: "CIO",
+        due_date: "2026-12-28",
+        status: "IN_PROGRESS",
+        decision_summary: "Core banking workflow updated so invoice sale cannot trigger prior to recorded bank ownership timestamp.",
+        updated_at: now,
+      },
+      {
+        id: 3,
+        resolution_code: "RES-AUD-2026-11",
+        committee_name: "Audit Committee",
+        meeting_date: "2026-11-25",
+        title: "Ratify Combined IT Security & Shariah Audit Plan (Q1-Q4 2027)",
+        owner: "Chief Audit Executive",
+        due_date: "2026-12-20",
+        status: "COMPLETED",
+        decision_summary: "Approved unified audit universe covering core banking, EthSwitch/Telebirr APIs, and AI governance.",
+        updated_at: now,
+      },
+    ],
+    changeRequests: [
+      {
+        id: 1,
+        rfc_code: "RFC-2026-104",
+        title: "Enforce Mandatory Asset-Ownership Timestamp Validation in Murabaha Module",
+        change_type: "NORMAL",
+        system_tier: "IFB Core Banking Ledger",
+        risk_score: 14,
+        security_clearance: "CLEARED",
+        shariah_impact_required: true,
+        shariah_clearance: "CLEARED",
+        cab_status: "APPROVED",
+        owner: "Core Banking Lead",
+        target_date: "2026-12-26",
+        rollback_plan: "Feature flag revert to v4.2 validation hook with snapshot restore.",
+        pir_notes: "Scheduled for post-deployment Shariah Audit sampling.",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        rfc_code: "RFC-2026-108",
+        title: "Rotate DMZ API Gateway mTLS Root Bundle for Telebirr & EthSwitch",
+        change_type: "STANDARD",
+        system_tier: "DMZ & API Gateway",
+        risk_score: 9,
+        security_clearance: "CLEARED",
+        shariah_impact_required: false,
+        shariah_clearance: "NOT_REQUIRED",
+        cab_status: "DEPLOYED",
+        owner: "Head of Digital Banking",
+        target_date: "2026-12-15",
+        rollback_plan: "Instant certificate chain rollback on active-passive FortiWeb pair.",
+        pir_notes: "PIR completed with 0 dropped payment transactions.",
+        updated_at: now,
+      },
+      {
+        id: 3,
+        rfc_code: "RFC-2026-112",
+        title: "Upgrade PSIA Mudarabah Monthly Weightage Batch Engine (v2.1)",
+        change_type: "NORMAL",
+        system_tier: "Profit Distribution Engine",
+        risk_score: 16,
+        security_clearance: "PENDING",
+        shariah_impact_required: true,
+        shariah_clearance: "PENDING",
+        cab_status: "CAB_REVIEW",
+        owner: "Head of Islamic Finance Operations",
+        target_date: "2027-01-05",
+        rollback_plan: "Restore pre-batch database checkpoint and revert calculation package.",
+        pir_notes: "Awaiting VAPT clearance under ITG-02 and SSB formula attestation under SNC-01.",
+        updated_at: now,
+      },
+    ],
+    incidents: [
+      {
+        id: 1,
+        incident_code: "INC-SNCR-2026-04",
+        title: "Murabaha Asset Invoice Timestamp Skew on 3 Branch Deals",
+        category: "SHARIAH_SNCR",
+        severity: "HIGH",
+        occurred_at: daysAgoIso(9),
+        reported_by: "Shariah Audit Bot",
+        owner: "Islamic Financing Operations",
+        status: "IN_PROGRESS",
+        root_cause: "Branch officer uploaded supplier invoice prior to central procurement possession confirmation.",
+        financial_impact: 0,
+        non_permissible_amount: 18400,
+        charity_ledger_ref: "GL-CHARITY-9901",
+        capa_action: "Isolated ETB 18,400 profit into charity purification ledger and deployed RFC-2026-104 hard block.",
+        due_date: "2026-12-28",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        incident_code: "INC-CYB-2026-11",
+        title: "Unauthorized API Burst Attempt Blocked on Telebirr DMZ Endpoint",
+        category: "CYBER",
+        severity: "MEDIUM",
+        occurred_at: daysAgoIso(4),
+        reported_by: "FortiSIEM SOC",
+        owner: "SOC Lead",
+        status: "MITIGATED",
+        root_cause: "External misconfigured partner retry loop exceeded rate threshold.",
+        financial_impact: 0,
+        non_permissible_amount: 0,
+        charity_ledger_ref: null,
+        capa_action: "WAF rate-limit rule tightened and partner notified under TPR-02.",
+        due_date: "2026-12-22",
+        updated_at: now,
+      },
+    ],
+    indicators: [
+      {
+        id: 1,
+        code: "KRI-CYB-01",
+        name: "Critical CVEs Open Beyond 14-Day Patch SLA",
+        indicator_type: "KRI",
+        domain: "Cyber & Resilience",
+        threshold: 2,
+        current_value: 1,
+        target_value: 0,
+        direction: "LOWER_IS_BETTER",
+        unit: "CVEs",
+        owner: "Head of Cybersecurity Operations",
+        status: "ACTIVE",
+        breach_status: "AMBER",
+        escalation_note: "1 critical CVE scheduled for maintenance window patching within 72 hours.",
+        last_measured_at: now,
+      },
+      {
+        id: 2,
+        code: "KRI-SNC-01",
+        name: "Murabaha Contract Sequence Exception Rate",
+        indicator_type: "KRI",
+        domain: "Shariah Compliance",
+        threshold: 0,
+        current_value: 0.2,
+        target_value: 0,
+        direction: "LOWER_IS_BETTER",
+        unit: "%",
+        owner: "Head of Shariah Governance",
+        status: "ACTIVE",
+        breach_status: "RED",
+        escalation_note: "Triggered by INC-SNCR-2026-04; hard CBS timestamp lock deploying under RFC-2026-104.",
+        last_measured_at: now,
+      },
+      {
+        id: 3,
+        code: "KPI-TPRM-01",
+        name: "Critical Third-Party APIs with Valid OV/EV TLS & mTLS",
+        indicator_type: "KPI",
+        domain: "Third-Party Risk",
+        threshold: 95,
+        current_value: 100,
+        target_value: 100,
+        direction: "HIGHER_IS_BETTER",
+        unit: "%",
+        owner: "Head of Digital Banking",
+        status: "ACTIVE",
+        breach_status: "GREEN",
+        escalation_note: "All active EthSwitch, Telebirr, and M-Pesa endpoints verified.",
+        last_measured_at: now,
+      },
+      {
+        id: 4,
+        code: "KPI-AUD-01",
+        name: "Audit & NBE High-Risk CAPA On-Time Closure Rate",
+        indicator_type: "KPI",
+        domain: "Internal Audit",
+        threshold: 85,
+        current_value: 88,
+        target_value: 95,
+        direction: "HIGHER_IS_BETTER",
+        unit: "%",
+        owner: "Chief Audit Executive",
+        status: "ACTIVE",
+        breach_status: "GREEN",
+        escalation_note: "Tracked monthly to Audit Committee and Board Risk Committee.",
+        last_measured_at: now,
+      },
+    ],
+    privacyProcessing: [
+      {
+        id: 1,
+        activity_name: "IFB Customer KYC & Biometric Onboarding",
+        purpose: "Statutory AML/KYC verification and customer due diligence for Murabaha & Mudarabah accounts",
+        data_categories: "Full Name, National ID/Fayda, Biometrics, Source of Funds",
+        lawful_basis: "Legal Obligation (NBE / FIU)",
+        owner: "Data Protection Officer",
+        retention_period: "10 Years Post-Closure",
+        risk_level: "HIGH",
+        classification: "RESTRICTED",
+        cross_border_transfer: false,
+        dpia_status: "COMPLETED",
+        status: "ACTIVE",
+        last_reviewed_at: "2026-12-01",
+      },
+      {
+        id: 2,
+        activity_name: "Digital Wallet & EthSwitch Payment Clearing",
+        purpose: "Real-time payment routing and settlement via EthSwitch, Telebirr, and Safaricom APIs",
+        data_categories: "Account Reference, MSISDN, Transaction Amount, Timestamp",
+        lawful_basis: "Contractual Performance",
+        owner: "Head of Digital Banking",
+        retention_period: "7 Years",
+        risk_level: "HIGH",
+        classification: "CONFIDENTIAL",
+        cross_border_transfer: false,
+        dpia_status: "COMPLETED",
+        status: "ACTIVE",
+        last_reviewed_at: "2026-12-05",
+      },
+      {
+        id: 3,
+        activity_name: "AI Credit & Fraud Anomaly Scoring Telemetry",
+        purpose: "Automated fraud detection and credit risk triage with human-in-the-loop review",
+        data_categories: "Anonymized Behavioral Signals, Transaction Velocity",
+        lawful_basis: "Legitimate Interest & Governance",
+        owner: "Chief Risk Officer",
+        retention_period: "3 Years (Masked)",
+        risk_level: "MEDIUM",
+        classification: "CONFIDENTIAL",
+        cross_border_transfer: false,
+        dpia_status: "IN_REVIEW",
+        status: "ACTIVE",
+        last_reviewed_at: "2026-12-10",
+      },
+    ],
+    programInitiatives: [
+      {
+        id: 1,
+        code: "GRC-R1",
+        title: "R1: Core GRC Platform, RBAC, Master Control Library & ERM",
+        release_phase: "R1",
+        domain: "Core Governance & Risk",
+        owner: "Chief GRC Officer",
+        start_date: "2026-01-15",
+        target_date: "2026-05-30",
+        status: "COMPLETED",
+        progress: 100,
+        budget_status: "ON_TRACK",
+        milestones_notes: "119 master controls, 25 regulatory frameworks, and enterprise risk audit log live.",
+        updated_at: now,
+      },
+      {
+        id: 2,
+        code: "GRC-R2",
+        title: "R2: Shariah Governance, IFB Product Contracts & SSB Workflows",
+        release_phase: "R2",
+        domain: "Islamic Finance (IFB)",
+        owner: "Head of Shariah Governance",
+        start_date: "2026-05-01",
+        target_date: "2026-09-30",
+        status: "COMPLETED",
+        progress: 100,
+        budget_status: "ON_TRACK",
+        milestones_notes: "SSB Fatwa linkage, IFB product register, and charity purification ledger operational.",
+        updated_at: now,
+      },
+      {
+        id: 3,
+        code: "GRC-R3",
+        title: "R3: IT/Cyber GRC, ISO 27001:2022, CAB Clearance & VAPT",
+        release_phase: "R3",
+        domain: "Cyber & IT Assurance",
+        owner: "CISO",
+        start_date: "2026-08-01",
+        target_date: "2026-12-31",
+        status: "IN_PROGRESS",
+        progress: 85,
+        budget_status: "ON_TRACK",
+        milestones_notes: "CAB clearance register and DMZ/PAM telemetry live; final AI IS Audit actions closing.",
+        updated_at: now,
+      },
+      {
+        id: 4,
+        code: "GRC-R4",
+        title: "R4: Internal Audit, NBE CAPA, TPRM & Operational Resilience",
+        release_phase: "R4",
+        domain: "Audit & TPRM",
+        owner: "Chief Audit Executive",
+        start_date: "2026-10-01",
+        target_date: "2027-02-28",
+        status: "IN_PROGRESS",
+        progress: 78,
+        budget_status: "ON_TRACK",
+        milestones_notes: "Working papers, NBE exam requests, and continuous vendor monitoring active.",
+        updated_at: now,
+      },
+      {
+        id: 5,
+        code: "GRC-R5",
+        title: "R5: Continuous Control Monitoring & CBS Exception Hooks",
+        release_phase: "R5",
+        domain: "Automation & AI",
+        owner: "CIO",
+        start_date: "2027-01-15",
+        target_date: "2027-05-31",
+        status: "PLANNED",
+        progress: 25,
+        budget_status: "ON_TRACK",
+        milestones_notes: "Automated Path Solutions iMAL Murabaha sequence exception connector scoped.",
+        updated_at: now,
+      },
+      {
+        id: 6,
+        code: "GRC-R6",
+        title: "R6: Board Analytics, Scheduled Regulatory Exports & Hardening",
+        release_phase: "R6",
+        domain: "Executive Assurance",
+        owner: "Enterprise GRC Manager",
+        start_date: "2027-04-01",
+        target_date: "2027-07-31",
+        status: "PLANNED",
+        progress: 15,
+        budget_status: "ON_TRACK",
+        milestones_notes: "Automated Board & SSB quarterly PDF/Excel reporting pack generation.",
+        updated_at: now,
+      },
+    ],
+    infraControls: [
+      { id: 1, domain_id: 1, domain_code: "NETWORK", control_ref: "INF-NET-01", title: "Isolated DMZ Segmentation Between Public APIs and IFB Core DB", pillar: "AVAILABILITY", criticality: "CRITICAL", guidance: "Verify firewall ACLs block direct external routing to internal IFB ledger tiers." },
+      { id: 2, domain_id: 1, domain_code: "NETWORK", control_ref: "INF-NET-02", title: "Redundant Core Switch & WAN/MPLS Failover Links", pillar: "RELIABILITY", criticality: "CRITICAL", guidance: "Confirm dual-carrier BGP/MPLS paths pass quarterly failover drill." },
+      { id: 3, domain_id: 1, domain_code: "NETWORK", control_ref: "INF-NET-03", title: "NetFlow & IDS/IPS Inspection on East-West Data Center Traffic", pillar: "OBSERVABILITY", criticality: "HIGH", guidance: "Ensure SIEM ingests north-south and east-west firewall deny logs continuously." },
+      { id: 4, domain_id: 2, domain_code: "DR", control_ref: "INF-DR-01", title: "Active-Passive Core Banking & IFB Ledger Replication (RPO <= 15m)", pillar: "RELIABILITY", criticality: "CRITICAL", guidance: "Validate synchronous/near-sync database log shipping lag remains below RPO." },
+      { id: 5, domain_id: 2, domain_code: "DR", control_ref: "INF-DR-02", title: "Semi-Annual Live DR Failover & Call Tree Attestation", pillar: "AVAILABILITY", criticality: "CRITICAL", guidance: "Confirm production workloads cut over to NDR within 2-hour RTO." },
+      { id: 6, domain_id: 3, domain_code: "FACILITIES", control_ref: "INF-FAC-01", title: "Dual N+1 UPS, ATS & Diesel Generator Power Autonomy (>= 72 hrs)", pillar: "AVAILABILITY", criticality: "CRITICAL", guidance: "Verify automated transfer switch load test logs and fuel reserve minimums." },
+      { id: 7, domain_id: 3, domain_code: "FACILITIES", control_ref: "INF-FAC-02", title: "Biometric Dual-Factor Server Room Access & Environmental IBMS", pillar: "OBSERVABILITY", criticality: "HIGH", guidance: "Review badge access logs and FM-200 fire suppression inspection records." },
+      { id: 8, domain_id: 4, domain_code: "OPERATIONS", control_ref: "INF-OPS-01", title: "CAB Pre-Production Change Approval & Rollback Verification", pillar: "RELIABILITY", criticality: "CRITICAL", guidance: "Confirm 100% of production changes carry CAB/ECAB ticket and verified rollback plan." },
+      { id: 9, domain_id: 4, domain_code: "OPERATIONS", control_ref: "INF-OPS-02", title: "24/7 NOC/SOC Escalation Runbooks & Batch SLA Monitoring", pillar: "PERFORMANCE", criticality: "HIGH", guidance: "Verify EOD IFB profit distribution batch completion alerts and SLA metrics." },
+      { id: 10, domain_id: 5, domain_code: "STORAGE", control_ref: "INF-STR-01", title: "Immutable Air-Gapped Encrypted Backups for IFB Financial Ledgers", pillar: "RELIABILITY", criticality: "CRITICAL", guidance: "Test immutable backup lock policy and quarterly restore integrity checksums." },
+      { id: 11, domain_id: 5, domain_code: "STORAGE", control_ref: "INF-STR-02", title: "SAN Storage Multipath & Capacity Headroom Threshold (> 25% free)", pillar: "SCALABILITY", criticality: "HIGH", guidance: "Confirm automated alerts fire before pool utilization crosses 75%." },
+      { id: 12, domain_id: 6, domain_code: "VIRTUALIZATION", control_ref: "INF-VRT-01", title: "Hypervisor Hardening, Microsegmentation & Patch Compliance", pillar: "RELIABILITY", criticality: "CRITICAL", guidance: "Verify ESXi/KVM management plane isolation and monthly security patch currency." },
+      { id: 13, domain_id: 6, domain_code: "VIRTUALIZATION", control_ref: "INF-VRT-02", title: "N+1 Cluster HA Admission Control & Live Migration Readiness", pillar: "SCALABILITY", criticality: "HIGH", guidance: "Validate compute failover capacity holds under single-host outage simulation." },
+    ],
+    infraAssessments: [
+      {
+        id: 1,
+        name: "Q4 2026 Core Banking & IFB Infrastructure Readiness Assessment",
+        assessor: "Head of IT Infrastructure",
+        assessment_date: "2026-12-01",
+        status: "IN_PROGRESS",
+      },
+    ],
+    infraResponses: Array.from({ length: 13 }, (_, idx) => {
+      const cid = idx + 1;
+      const isGap = cid === 3 || cid === 5;
+      return {
+        id: cid,
+        assessment_id: 1,
+        control_id: cid,
+        answer: isGap ? "NO" : "YES",
+        evidence_note: isGap
+          ? "Pending automated SIEM connector & Q4 NDR drill sign-off."
+          : "Verified against Q4 operational evidence and telemetry.",
+        gap: isGap ? "Action required prior to annual attestation." : null,
+        recommendation: isGap ? "Complete verification and upload signed artifact." : null,
+        owner: "Head of IT Infrastructure",
+        target_date: "2026-12-30",
+        status: isGap ? "OPEN" : "VERIFIED",
+      };
+    }),
+    workspaceConfig: {
+      id: 1,
+      organization_name: "Hijra Bank · IFB Enterprise GRC 360",
+      ifb_operating_model: "FULL_FLEDGED_IFB",
+      default_review_cadence: "Quarterly",
+      risk_appetite_threshold: 12,
+      overdue_escalation_days: 7,
+      enforce_shariah_launch_gate: true,
+      updated_by: "admin",
+      updated_at: now,
+    },
     evidence: [],
     riskAuditLogs: [
       {
@@ -1692,9 +2749,267 @@ function createInitialStore(): GrcStore {
 
 const globalForStore = globalThis as unknown as { __grcStore?: GrcStore };
 
+function seedDefaultControlLinks(store: GrcStore): ControlLinkRecord[] {
+  const byCode = (code: string) =>
+    store.controls.find((c) => c.control_code.toUpperCase() === code.toUpperCase());
+  const riskByCode = (code: string) =>
+    store.risks.find((r) => r.risk_code.toUpperCase() === code.toUpperCase());
+  const findByCode = (code: string) =>
+    store.findings.find((f) => f.finding_code.toUpperCase() === code.toUpperCase());
+
+  const links: ControlLinkRecord[] = [];
+  let seq = 8100;
+  const pushLink = (
+    ctrlCode: string,
+    targetType: ControlLinkTargetType,
+    target: { id: number; ref: string; title: string } | undefined,
+    note: string,
+    daysAgo: number
+  ) => {
+    const ctrl = byCode(ctrlCode);
+    if (!ctrl || !target) return;
+    links.push({
+      id: seq++,
+      control_id: ctrl.id,
+      control_code: ctrl.control_code,
+      target_type: targetType,
+      target_id: target.id,
+      target_ref: target.ref,
+      target_title: target.title,
+      link_note: note,
+      created_by: "admin",
+      created_at: daysAgoIso(daysAgo),
+    });
+  };
+
+  const r1 = riskByCode("RSK-001");
+  const r2 = riskByCode("RSK-002");
+  const r3 = riskByCode("RSK-003");
+  const r4 = riskByCode("RSK-004");
+  const f1 = findByCode("FND-2026-01");
+  const f2 = findByCode("FND-2026-02");
+  const f3 = findByCode("FND-2026-03");
+  const aiFinding = store.findings.find((f) => f.finding_code.startsWith("AI-")) || findByCode("FND-2026-04");
+
+  pushLink(
+    "CTL-CYB-01",
+    "RISK",
+    r1 ? { id: r1.id, ref: r1.risk_code, title: r1.title } : undefined,
+    "Primary preventive control mitigating unauthorized privileged access.",
+    18
+  );
+  pushLink(
+    "CTL-CYB-01",
+    "FINDING",
+    f1 ? { id: f1.id, ref: f1.finding_code, title: f1.title } : undefined,
+    "Remediation evidence tied to dormant service account audit finding.",
+    14
+  );
+  pushLink(
+    "CTL-CYB-02",
+    "RISK",
+    r2 ? { id: r2.id, ref: r2.risk_code, title: r2.title } : undefined,
+    "Detects anomalous lateral movement and ransomware indicators.",
+    12
+  );
+  pushLink(
+    "CTL-TPRM-01",
+    "RISK",
+    r3 ? { id: r3.id, ref: r3.risk_code, title: r3.title } : undefined,
+    "Governs critical vendor & cloud concentration exposure.",
+    11
+  );
+  pushLink(
+    "CTL-CMP-01",
+    "RISK",
+    r4 ? { id: r4.id, ref: r4.risk_code, title: r4.title } : undefined,
+    "Maps NBE & regulatory obligations to control ownership.",
+    9
+  );
+  pushLink(
+    "CTL-IC-01",
+    "FINDING",
+    f2 ? { id: f2.id, ref: f2.finding_code, title: f2.title } : undefined,
+    "Segregation of duties and maker/checker review verification.",
+    7
+  );
+  pushLink(
+    "CTL-IFB-01",
+    "FINDING",
+    f3 ? { id: f3.id, ref: f3.finding_code, title: f3.title } : undefined,
+    "Shariah Board oversight & contract compliance checkpoint.",
+    5
+  );
+  pushLink(
+    "CTL-AIG-01",
+    "FINDING",
+    aiFinding
+      ? { id: aiFinding.id, ref: aiFinding.finding_code, title: aiFinding.title }
+      : undefined,
+    "Addresses AI governance oversight gap from IS readiness audit.",
+    3
+  );
+
+  return links;
+}
+
+function seedDefaultControlAuditLogs(store: GrcStore): ControlAuditLogRecord[] {
+  const logs: ControlAuditLogRecord[] = [];
+  let seq = 8500;
+  const pick = (code: string) =>
+    store.controls.find((c) => c.control_code.toUpperCase() === code.toUpperCase()) ||
+    store.controls[0];
+
+  const c1 = pick("CTL-CYB-01");
+  const c2 = pick("CTL-IFB-01");
+  const c3 = pick("CTL-AIG-01");
+  if (c1) {
+    logs.push({
+      id: seq++,
+      control_id: c1.id,
+      control_code: c1.control_code,
+      control_title: c1.title,
+      event_type: "WEIGHT_UPDATE",
+      field_label: "Risk Weight",
+      old_value: "7 / 10",
+      new_value: `${c1.risk_weight ?? 9} / 10`,
+      changed_by: "admin",
+      actor_role: "GRC_ADMIN",
+      reason: "Elevated following Q4 privileged access threat review.",
+      created_at: daysAgoIso(6),
+    });
+  }
+  if (c2) {
+    logs.push({
+      id: seq++,
+      control_id: c2.id,
+      control_code: c2.control_code,
+      control_title: c2.title,
+      event_type: "DETAILS_UPDATE",
+      field_label: "Review Frequency",
+      old_value: "Semi-Annual",
+      new_value: c2.review_frequency || "Quarterly",
+      changed_by: "admin",
+      actor_role: "GRC_ADMIN",
+      reason: "Aligned cadence with IFB Shariah Committee quarterly meetings.",
+      created_at: daysAgoIso(4),
+    });
+  }
+  if (c3) {
+    logs.push({
+      id: seq++,
+      control_id: c3.id,
+      control_code: c3.control_code,
+      control_title: c3.title,
+      event_type: "LINK_ADDED",
+      field_label: "Traceability Link",
+      old_value: null,
+      new_value: "Linked AI Readiness Audit finding to baseline control",
+      changed_by: "admin",
+      actor_role: "GRC_ADMIN",
+      reason: "Cross-module assurance traceability baseline established.",
+      created_at: daysAgoIso(2),
+    });
+  }
+  return logs;
+}
+
+function seedDefaultApprovalRequests(store: GrcStore): ApprovalRequestRecord[] {
+  const reqs: ApprovalRequestRecord[] = [];
+  const risk = store.risks[0];
+  if (risk) {
+    reqs.push({
+      id: 9501,
+      entity_type: "RISK",
+      entity_id: risk.id,
+      entity_code: risk.risk_code,
+      entity_title: risk.title,
+      action_summary: "Residual score re-rating after MFA rollout",
+      proposed_change: "Update residual likelihood from 4 to 2 pending Q4 IAM testing sign-off",
+      maker_username: "risk.officer",
+      maker_role: "GRC_ADMIN",
+      checker_username: null,
+      checker_role: null,
+      checker_comment: null,
+      status: "PENDING",
+      due_date: "2026-12-20",
+      created_at: daysAgoIso(5),
+      decided_at: null,
+    });
+  }
+  const ctrl = store.controls.find((c) => c.domain_code === "IFB") || store.controls[0];
+  if (ctrl) {
+    reqs.push({
+      id: 9502,
+      entity_type: "CONTROL",
+      entity_id: ctrl.id,
+      entity_code: ctrl.control_code,
+      entity_title: ctrl.title,
+      action_summary: "Increase control risk weight to 9/10",
+      proposed_change: "Elevate risk_weight to 9 for annual Shariah & NBE examination readiness",
+      maker_username: "grc.maker",
+      maker_role: "GRC_ADMIN",
+      checker_username: null,
+      checker_role: null,
+      checker_comment: null,
+      status: "PENDING",
+      due_date: "2026-12-28",
+      created_at: daysAgoIso(2),
+      decided_at: null,
+    });
+  }
+  const pol = store.policies?.[0];
+  if (pol) {
+    reqs.push({
+      id: 9503,
+      entity_type: "POLICY",
+      entity_id: pol.id,
+      entity_code: `POL-${pol.id}`,
+      entity_title: pol.title,
+      action_summary: "Annual policy renewal and AUP alignment",
+      proposed_change: "Approve refreshed v2.4 policy clause covering public AI tool restrictions",
+      maker_username: "policy.owner",
+      maker_role: "INTERNAL_AUDITOR",
+      checker_username: null,
+      checker_role: null,
+      checker_comment: null,
+      status: "PENDING",
+      due_date: "2026-12-25",
+      created_at: daysAgoIso(3),
+      decided_at: null,
+    });
+  }
+  const pendingMapping = store.frameworkMappings.find((m) => m.mapping_status === "PENDING_APPROVAL") || store.frameworkMappings[0];
+  if (pendingMapping) {
+    reqs.push({
+      id: 9504,
+      entity_type: "MAPPING",
+      entity_id: pendingMapping.id,
+      entity_code: `${pendingMapping.control_code} → ${pendingMapping.framework_code}`,
+      entity_title: pendingMapping.control_title,
+      action_summary: "Approve framework clause mapping",
+      proposed_change: `Map to clause ${pendingMapping.clause_reference || "Core Standard"} for audit coverage`,
+      maker_username: pendingMapping.maker_username || "compliance.lead",
+      maker_role: "GRC_ADMIN",
+      checker_username: null,
+      checker_role: null,
+      checker_comment: null,
+      status: "PENDING",
+      due_date: "2026-12-18",
+      created_at: daysAgoIso(6),
+      decided_at: null,
+    });
+  }
+  return reqs;
+}
+
 export function getStore(): GrcStore {
   if (!globalForStore.__grcStore) {
-    globalForStore.__grcStore = createInitialStore();
+    const initialized = createInitialStore();
+    initialized.controlLinks = seedDefaultControlLinks(initialized);
+    initialized.controlAuditLogs = seedDefaultControlAuditLogs(initialized);
+    initialized.approvalRequests = seedDefaultApprovalRequests(initialized);
+    globalForStore.__grcStore = initialized;
   } else {
     const s = globalForStore.__grcStore;
     if (!s.users) {
@@ -1706,13 +3021,54 @@ export function getStore(): GrcStore {
     if (!s.aiGovernanceState) {
       s.aiGovernanceState = createInitialStore().aiGovernanceState;
     }
-    if (!s.controlDomains || s.controlDomains.length < 13 || !s.grcFrameworks || s.controls.length < 104) {
+    if (!s.controlDomains || s.controlDomains.length < 13 || !s.grcFrameworks || s.grcFrameworks.length < 25 || s.controls.length < 119) {
       const fresh = createInitialStore();
       s.controlDomains = fresh.controlDomains;
       s.controls = fresh.controls;
       s.grcFrameworks = fresh.grcFrameworks;
       s.frameworkMappings = fresh.frameworkMappings;
       if (s.nextId < 6000) s.nextId = 6000;
+    }
+    for (const ctrl of s.controls) {
+      if (
+        typeof ctrl.risk_weight !== "number" ||
+        !Number.isInteger(ctrl.risk_weight) ||
+        ctrl.risk_weight < 1 ||
+        ctrl.risk_weight > 10
+      ) {
+        const crit = String(ctrl.criticality || "MEDIUM").toUpperCase();
+        ctrl.risk_weight =
+          crit === "CRITICAL" ? 9 : crit === "HIGH" ? 7 : crit === "LOW" ? 3 : 5;
+      }
+    }
+    if (!s.controlLinks || s.controlLinks.length === 0) {
+      s.controlLinks = seedDefaultControlLinks(s);
+    }
+    if (!s.controlAuditLogs || s.controlAuditLogs.length === 0) {
+      s.controlAuditLogs = seedDefaultControlAuditLogs(s);
+    }
+    if (!s.approvalRequests || s.approvalRequests.length === 0) {
+      s.approvalRequests = seedDefaultApprovalRequests(s);
+    }
+    if (!s.policies || !s.shariahRulings || !s.changeRequests || !s.infraControls || !s.workspaceConfig) {
+      const fresh = createInitialStore();
+      s.obligations = fresh.obligations;
+      s.vendors = fresh.vendors;
+      s.policies = fresh.policies;
+      s.shariahRulings = fresh.shariahRulings;
+      s.ifbProducts = fresh.ifbProducts;
+      s.purificationLedger = fresh.purificationLedger;
+      s.governanceResolutions = fresh.governanceResolutions;
+      s.changeRequests = fresh.changeRequests;
+      s.incidents = fresh.incidents;
+      s.indicators = fresh.indicators;
+      s.privacyProcessing = fresh.privacyProcessing;
+      s.programInitiatives = fresh.programInitiatives;
+      s.infraDomains = fresh.infraDomains;
+      s.infraControls = fresh.infraControls;
+      s.infraAssessments = fresh.infraAssessments;
+      s.infraResponses = fresh.infraResponses;
+      s.workspaceConfig = fresh.workspaceConfig;
     }
     if (!s.engagements.some((e) => e.audit_code === AI_IS_AUDIT_DOSSIER.assessmentCode)) {
       const fresh = createInitialStore();
@@ -2455,4 +3811,23 @@ export function parseSpreadsheetRows(filename: string, buffer: Buffer): string[]
     }
   }
   return rows;
+}
+
+export function computeBreachStatus(
+  currentValue: number,
+  threshold: number,
+  direction: string | null | undefined
+): "GREEN" | "AMBER" | "RED" {
+  const dir = (direction || "LOWER_IS_BETTER").toUpperCase();
+  if (dir === "HIGHER_IS_BETTER") {
+    if (currentValue < threshold * 0.9) return "RED";
+    if (currentValue < threshold) return "AMBER";
+    return "GREEN";
+  }
+  if (threshold <= 0) {
+    return currentValue > 0 ? "RED" : "GREEN";
+  }
+  if (currentValue > threshold) return "RED";
+  if (currentValue >= threshold * 0.5) return "AMBER";
+  return "GREEN";
 }

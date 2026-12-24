@@ -288,6 +288,46 @@ export async function GET(req: NextRequest) {
     .sort((a, b) => (prioWeight[b.priority.toUpperCase()] || 0) - (prioWeight[a.priority.toUpperCase()] || 0))
     .slice(0, 5);
 
+  const controlWeight = (crit: string | null | undefined, rw: number | undefined): number => {
+    if (typeof rw === "number" && Number.isInteger(rw) && rw >= 1 && rw <= 10) return rw;
+    const c = String(crit || "MEDIUM").toUpperCase();
+    return c === "CRITICAL" ? 9 : c === "HIGH" ? 7 : c === "LOW" ? 3 : 5;
+  };
+  const totalRiskWeight = activeControls.reduce(
+    (sum, c) => sum + controlWeight(c.criticality, c.risk_weight),
+    0
+  );
+  const approvedRiskWeight = activeControls
+    .filter((c) => approvedControlIds.has(c.id))
+    .reduce((sum, c) => sum + controlWeight(c.criticality, c.risk_weight), 0);
+  const avgRiskWeight = activeControls.length
+    ? Math.round((totalRiskWeight / activeControls.length) * 10) / 10
+    : 0;
+  const weightedCoveragePct = totalRiskWeight
+    ? Math.round((approvedRiskWeight / totalRiskWeight) * 100)
+    : 0;
+  const highWeightCriticalCount = activeControls.filter(
+    (c) =>
+      String(c.criticality || "").toUpperCase() === "CRITICAL" &&
+      controlWeight(c.criticality, c.risk_weight) >= 8
+  ).length;
+  const domainRiskScores = store.controlDomains.map((d) => {
+    const ctrls = activeControls.filter((c) => c.domain_code === d.code || c.domain === d.name);
+    const totalW = ctrls.reduce((sum, c) => sum + controlWeight(c.criticality, c.risk_weight), 0);
+    const approvedW = ctrls
+      .filter((c) => approvedControlIds.has(c.id))
+      .reduce((sum, c) => sum + controlWeight(c.criticality, c.risk_weight), 0);
+    return {
+      code: d.code,
+      name: d.name,
+      controlCount: ctrls.length,
+      totalRiskWeight: totalW,
+      avgRiskWeight: ctrls.length ? Math.round((totalW / ctrls.length) * 10) / 10 : 0,
+      approvedRiskWeight: approvedW,
+      weightedCoveragePct: totalW ? Math.round((approvedW / totalW) * 100) : 0,
+    };
+  });
+
   return NextResponse.json({
     workItems: items.length,
     open: openItems,
@@ -326,7 +366,13 @@ export async function GET(req: NextRequest) {
         ? Math.round((approvedControlIds.size / activeControls.length) * 100)
         : 0,
       unmappedControls: unmappedControlsCount,
+      totalRiskWeight,
+      avgRiskWeight,
+      weightedCoveragePct,
+      highWeightCriticalCount,
+      traceabilityLinksCount: (store.controlLinks || []).length,
     },
+    domainRiskScores,
     filterOptions: {
       years: ["2026", "2025", "ALL"],
       categories: ["ALL", "Cybersecurity", "Compliance", "Operational", "Financial", "Third Party"],

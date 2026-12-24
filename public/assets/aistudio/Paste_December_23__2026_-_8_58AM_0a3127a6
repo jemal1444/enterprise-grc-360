@@ -1,0 +1,1571 @@
+
+for ifb banking what features of enterprise grc 360 system comprises---To unify NBE directives, AAOIFI/IFSB standards, and ISO/IEC 27001:2022 inside your Enterprise GRC 360 platform, you can use a "Test Once, Comply Many" control architecture. Instead of maintaining duplicate checklists, each internal control links to multiple regulatory mandates and technical evidence sources.
+Below is the unified control mapping matrix across your four priority areas, followed by the technical schema logic for your GRC engine.
+
+1. IT/Cybersecurity GRC & CAB Clearance
+
+Focus: Change governance, DMZ isolation, privileged access, and pre-production security sign-off.
+
+Control ID & Domain	Internal GRC Control Requirement	NBE Mandate (Cybersecurity / IFB)	AAOIFI / IFSB Standard	ISO 27001:2022 Control	Automated / System Evidence
+ITG-01
+Change & CAB Clearance	All core banking, IFB ledger, and DMZ infrastructure changes require risk scoring, security clearance, and CAB/ECAB approval before deployment.	NBE Cyber Risk Mgmt Directive (Change & Release Mgmt)	IFSB-10 (IT Governance & Operational Risk)	A.8.32 Change management	Approved RFC ticket ID, CAB minutes, PIR sign-off
+ITG-02
+System Security Clearance	New applications and servers must pass hardening checks, VAPT, and Shariah logic verification prior to production cutover.	NBE Risk Management Guidelines (IT Systems)	AAOIFI GS-1 (Shariah Governance & Product Approval)	A.8.25 Secure development lifecycle
+A.8.29 Security testing	Signed Security Clearance Certificate & SSB Fatwa ID
+ITG-03
+Network & DMZ Segmentation	Public-facing services and external payment gateways must reside in an isolated DMZ, separated from internal IFB core databases.	NBE Cyber Directive (Network Security & Segmentation)	IFSB-17 (Core Principles – Operational Risk)	A.8.20 Networks security
+A.8.22 Segregation of networks	Firewall rule review logs, DMZ architecture diagram
+ITG-04
+Privileged Access & SoD	Privileged access (PAM) to core IFB databases and profit-distribution engines enforces MFA, session recording, and Segregation of Duties.	NBE Cyber Directive (Identity & Access Control)	AAOIFI GS-2 (Internal Controls & SoD)	A.5.15 Access control
+A.8.2 Privileged access rights	PAM session logs, quarterly access recertification records
+
+1. IT/Cybersecurity GRC & CAB ClearanceExport to Sheets
+
+2. Third-Party Vendor & API Risk (TPRM)
+
+Focus: Fintech/payment gateway onboarding, API security, and Shariah compliance of outsourced services.
+
+Control ID & Domain	Internal GRC Control Requirement	NBE Mandate (Cybersecurity / IFB)	AAOIFI / IFSB Standard	ISO 27001:2022 Control	Automated / System Evidence
+TPR-01
+Vendor Due Diligence	Third-party payment processors and fintech partners undergo cybersecurity, SLA, and Shariah compliance assessment before onboarding.	NBE Outsourcing & Cyber Directives (Third-Party Risk)	IFSB-10 (Outsourcing & Shariah Compliance)	A.5.19 Information security in supplier relationships	Completed Vendor Risk Assessment, signed NDA/SLA
+TPR-02
+API Gateway & Encryption	External APIs enforce mTLS/OAuth2, strong TLS encryption (OV/EV certs), rate limiting, and payload validation in the DMZ.	NBE Cyber Directive (Cryptography & API Security)	IFSB-17 (Payment & Delivery Channel Security)	A.8.24 Use of cryptography
+A.8.26 Application security requirements	API gateway policy config, SSL/TLS certificate inventory
+TPR-03
+Continuous Vendor Monitoring	Vendor SLA breaches, expired security certificates, or non-Shariah revenue triggers are tracked and escalated automatically.	NBE Cyber Directive (Third-Party Monitoring)	AAOIFI GS-3 (Internal Shariah Review)	A.5.22 Monitoring, review and change mgmt of supplier services	Certificate expiry alerts, annual vendor audit scorecard
+
+2. Third-Party Vendor & API Risk (TPRM)Export to Sheets
+
+3. Internal & Shariah Audit Management
+
+Focus: Risk-based audit execution, automated ledger checks, and CAPA tracking.
+
+Control ID & Domain	Internal GRC Control Requirement	NBE Mandate (Cybersecurity / IFB)	AAOIFI / IFSB Standard	ISO 27001:2022 Control	Automated / System Evidence
+AUD-01
+Dual Audit Universe & Planning	Annual audit plan covers both IT/Information Security controls and Shariah compliance across all IFB branches and digital channels.	NBE IFB Directive (Internal Audit & Shariah Audit)	AAOIFI GS-3 (Internal Shariah Review)
+GS-11 (Internal Shariah Audit)	A.5.35 Independent review of information security
+Clause 9.2 Internal audit	Board & SSB approved Annual Audit Plan
+AUD-02
+Automated Contract Sequencing Audit	Continuous audit rules flag core banking transactions where sale execution precedes bank asset ownership (e.g., Murabaha sequence breach).	NBE IFB Directive (Product Execution Compliance)	AAOIFI FAS-2 / SS-8 (Murabaha Transaction Sequencing)	A.8.15 Logging
+A.8.16 Monitoring activities	Core banking exception logs, timestamped contract audit trail
+AUD-03
+Audit Gap & CAPA Closure	All NBE inspection findings, ISO non-conformities, and Shariah audit gaps are tracked with owner deadlines and evidence validation.	NBE Examination & Supervisory Follow-up Requirements	AAOIFI GS-11 (Remediation of Shariah Findings)	Clause 10.2 Nonconformity and corrective action	CAPA closure tickets, verified remediation artifacts
+
+3. Internal & Shariah Audit ManagementExport to Sheets
+
+4. Shariah Non-Compliance Risk (SNCR) & SSB Workflows
+
+Focus: Fatwa lifecycle, tainted income purification, and PSIA reserve governance.
+
+Control ID & Domain	Internal GRC Control Requirement	NBE Mandate (Cybersecurity / IFB)	AAOIFI / IFSB Standard	ISO 27001:2022 Control	Automated / System Evidence
+SNC-01
+SSB Product & System Sign-Off	No IFB product, contract template, or core banking calculation formula can be activated without a linked SSB Fatwa approval.	NBE IFB Directive (Shariah Advisory Committee Governance)	AAOIFI GS-1 (Shariah Supervisory Board Appointment & Rulings)	A.5.31 Legal, statutory, regulatory and contractual requirements	Digital Fatwa ID linked to Core Banking Product Code
+SNC-02
+Purification & Charity Ledger	Non-permissible income (e.g., late payment penalties) is automatically isolated into a Charity Fund account and blocked from bank P&L.	NBE IFB Directive (Segregation of Funds & Non-Permissible Income)	AAOIFI SS-8 / GS-11 (Treatment of Non-Permissible Income)	A.8.12 Data leakage / integrity controls (Ledger Integrity)	GL Charity Account reconciliation report, disbursement receipts
+SNC-03
+PSIA Profit & Reserve Governance	Mudarabah/Wakalah profit-sharing ratios, PER, and IRR calculations are locked against unauthorized manual overrides.	NBE IFB Directive (Profit Distribution & Investment Accounts)	AAOIFI FAS-6 / IFSB-4 (Equity of Investment Account Holders)	A.8.3 Information access restriction
+A.8.15 Logging	Profit distribution calculation logs, DB integrity checksums
+
+4. Shariah Non-Compliance Risk (SNCR) & SSB WorkflowsExport to Sheets
+
+How to Structure This in Your GRC 360 Database
+
+To avoid duplicating controls when NBE or ISO updates a standard, implement a many-to-many relational mapping in your GRC module:
+1. master_controls Table: Stores your internal bank controls (ITG-01, TPR-01, AUD-01, SNC-01), control owners, testing frequency, and automated API hooks (e.g., pulling ticket status from your CAB or VAPT modules).
+2. regulatory_frameworks & framework_clauses Tables: Stores individual clauses from NBE Directives, AAOIFI/IFSB, and ISO 27001:2022.
+3. control_framework_mapping Table: Links control_id to multiple clause_id records. When an auditor or NBE examiner asks for evidence on a directive, the system queries all linked master_controls and pulls the latest CAB approvals, VAPT scans, or SSB Fatwas automatically.
+Enterprise GRC 360 for Islamic Finance Banking (IFB)
+Comprehensive enterprise features, modules, architecture, governance and regulatory intelligence framework
+
+An Enterprise GRC 360 system for an Interest-Free Banking (IFB) institution should be more than a conventional Governance, Risk and Compliance platform. It should integrate regulatory compliance, enterprise risk management, information security, Shariah governance, internal audit, operational resilience, digital banking risk, and automated control assurance into a single institutional platform.
+
+The recommended platform is:
+
+IFB Enterprise GRC 360
+Unified Governance • Risk • Compliance • Shariah • Audit • Resilience
+
+Regulatory Intelligence
+
+Enterprise Risk
+
+IT & Cyber GRC
+
+Shariah Governance
+
+Internal Audit
+
+Third-Party Risk
+
+Compliance Assurance
+
+Board Oversight
+
+Unified Control Library • Evidence Repository • Workflow Engine • AI Risk Intelligence
+
+Core Platform Foundation
+
+PostgreSQL • Java 21 Spring Boot • Next.js TypeScript • Flyway • RBAC • MFA • API Integration • Audit Trail
+
+1. Complete Enterprise GRC 360 module catalog
+The platform should comprise the following major functional modules.
+
+Recommended functional scope: 24 core modules across governance, risk, compliance, Islamic finance, technology and assurance.
+
+DOMAIN A — ENTERPRISE GOVERNANCE & RISK
+
+1. Enterprise Risk Management (ERM)
+
+Enterprise risk register covering strategic, financial, operational, compliance, Shariah, technology and reputational risks.
+
+Risk identification, inherent risk, residual risk and target risk.
+
+Likelihood × impact scoring with configurable risk matrix.
+
+Risk appetite, tolerance, limits and Key Risk Indicators (KRIs).
+
+Risk owners, mitigation plans, deadlines and accountable executives.
+
+Risk aggregation by branch, department, product, business unit and bank-wide.
+
+Risk heatmaps and risk trend analysis.
+
+Emerging risk intelligence and scenario analysis.
+
+Risk acceptance workflow with delegated authority.
+
+Board Risk Committee risk reports.
+
+2. Corporate Governance & Board Management
+
+Board of Directors governance dashboard.
+
+Board Risk & IT Committee management.
+
+Audit Committee governance.
+
+Executive management oversight.
+
+Shariah Supervisory Board (SSB) governance.
+
+Committee charter management.
+
+Board and committee meeting schedules.
+
+Meeting agenda and decision tracking.
+
+Resolution register and implementation monitoring.
+
+Board-approved policies, risk appetite and strategic plans.
+
+Conflict-of-interest declarations.
+
+Governance effectiveness assessment.
+
+Board-level reporting and executive accountability.
+
+3. Regulatory Intelligence & Compliance Management
+
+NBE directives and circular register.
+
+Applicable laws, proclamations and regulatory requirements.
+
+AAOIFI governance, Shariah, accounting and auditing standards.
+
+IFSB prudential and risk governance standards.
+
+ISO/IEC 27001:2022 control framework.
+
+INSA, SWIFT CSP, PCI DSS and other applicable frameworks.
+
+Regulatory obligation inventory.
+
+Applicability assessment for IFB banks and IFB windows.
+
+Regulatory change monitoring.
+
+New directive impact analysis.
+
+Regulatory compliance assessment.
+
+Regulatory submission calendar.
+
+Compliance evidence collection.
+
+Compliance gap identification and remediation.
+
+Regulatory examination preparation.
+
+Regulatory correspondence tracking.
+
+Compliance status reporting.
+
+4. Integrated Control Management (ICM)
+
+Test Once, Comply Many
+Centralized master control library.
+
+Unified control identifiers.
+
+Control objective, description and implementation requirements.
+
+Preventive, detective and corrective control classification.
+
+Manual, automated and hybrid control classification.
+
+Control owner and control operator.
+
+Control frequency and testing methodology.
+
+Multiple framework mappings for each control.
+
+Control effectiveness assessment.
+
+Design effectiveness and operating effectiveness.
+
+Control maturity scoring.
+
+Automated control evidence collection.
+
+Control deficiency tracking.
+
+Control dependency and inheritance mapping.
+
+Control certification and periodic attestation.
+
+5. Policy & Procedure Lifecycle Management
+
+Policy inventory.
+
+Policy drafting and review workflows.
+
+Maker-checker approval.
+
+Board and management approval.
+
+Version control and change history.
+
+Policy owner assignment.
+
+Policy review and expiry reminders.
+
+Employee policy acknowledgment.
+
+Procedure and SOP management.
+
+Policy-to-control mapping.
+
+Policy-to-regulation mapping.
+
+Policy exception and waiver management.
+
+Policy compliance assessment.
+
+DOMAIN B — ISLAMIC FINANCE & SHARIAH GOVERNANCE
+
+6. Shariah Governance & SSB Management
+
+Shariah Supervisory Board member register.
+
+SSB charter and governance framework.
+
+Shariah scholar appointment and qualification records.
+
+SSB meeting agenda, minutes and resolutions.
+
+Fatwa and Shariah ruling repository.
+
+Shariah approval lifecycle.
+
+Shariah compliance function oversight.
+
+Shariah audit independence management.
+
+Shariah governance reporting.
+
+Shariah compliance certification.
+
+Shariah ruling applicability by product, service and contract.
+
+Shariah ruling implementation tracking.
+
+Shariah issue escalation and resolution.
+
+7. Shariah Compliance & Non-Compliance Risk (SNCR)
+
+Shariah risk register.
+
+Shariah non-compliance incident reporting.
+
+Shariah exception and breach management.
+
+Product and transaction compliance assessment.
+
+Non-permissible income identification and classification.
+
+Purification and charity fund monitoring.
+
+Charity fund reconciliation and disbursement evidence.
+
+Shariah non-compliance exposure assessment.
+
+Root-cause analysis.
+
+Remediation plans and closure verification.
+
+SSB escalation workflows.
+
+Shariah non-compliance risk indicators.
+
+Shariah compliance dashboard.
+
+8. IFB Product & Contract Governance
+
+Islamic product approval lifecycle.
+
+Product Shariah approval and Fatwa linkage.
+
+Product risk assessment.
+
+Product design and approval workflows.
+
+Contract template management.
+
+Product launch security and compliance clearance.
+
+Product change and amendment approval.
+
+Product lifecycle and retirement management.
+
+Product-specific control library.
+
+Product terms and conditions versioning.
+
+Product compliance monitoring.
+
+Product governance register.
+
+9. Islamic Finance Transaction & Accounting Assurance
+
+Murabaha contract sequencing compliance checks.
+
+Asset ownership and possession evidence monitoring.
+
+Purchase, sale and settlement sequence validation.
+
+Ijarah asset and lease compliance monitoring.
+
+Mudarabah and Musharakah governance controls.
+
+Wakalah investment mandate monitoring.
+
+IFB product accounting assurance.
+
+Separate IFB books and account segregation.
+
+Profit allocation and distribution assurance.
+
+Investment account holder rights monitoring.
+
+Charity and non-permissible income reconciliation.
+
+IFB transaction exception management.
+
+Automated CBS exception reporting.
+
+Shariah audit evidence generation.
+
+10. Islamic Finance Financial Reporting & Fiduciary Governance
+
+AAOIFI accounting standard applicability register.
+
+IFB financial statement compliance.
+
+Investment account holder governance.
+
+Profit-sharing ratio governance.
+
+Profit Equalization Reserve (PER) oversight, where applicable.
+
+Investment Risk Reserve (IRR) oversight, where applicable.
+
+Fiduciary risk assessment.
+
+Islamic finance accounting policy management.
+
+Financial reporting control assessment.
+
+Shariah-related financial disclosures.
+
+DOMAIN C — INFORMATION SECURITY, IT & DIGITAL BANKING GRC
+
+11. IT Governance & Information Security GRC
+
+ISO/IEC 27001:2022 ISMS management.
+
+Information security control library.
+
+Cybersecurity risk register.
+
+Security policies, standards and SOPs.
+
+Information security maturity assessment.
+
+Security control self-assessment (CSA).
+
+Security compliance dashboard.
+
+Security control testing.
+
+Asset ownership and classification.
+
+IS security exception management.
+
+Security assurance reporting.
+
+Security risk acceptance and approval.
+
+12. IT Change Management & CAB Clearance
+
+RFC/change request lifecycle.
+
+Change categorization: Standard, Normal, Emergency.
+
+Automated change risk scoring.
+
+CAB and ECAB workflows.
+
+IS Security pre-production clearance.
+
+Shariah approval requirement identification.
+
+Change impact assessment.
+
+Development, testing and production separation assurance.
+
+Change calendar.
+
+Implementation and rollback plans.
+
+Change execution tracking.
+
+Post-Implementation Review (PIR).
+
+Failed change and incident linkage.
+
+Change compliance metrics.
+
+13. Cybersecurity Risk & SOC Assurance
+
+Cyber risk register.
+
+Security incident governance.
+
+SIEM integration and alert evidence ingestion.
+
+Threat intelligence management.
+
+Vulnerability management governance.
+
+VAPT assessment management.
+
+Penetration test findings and remediation.
+
+Security baseline compliance.
+
+Endpoint security assurance.
+
+Firewall and network security compliance.
+
+DMZ architecture assessment.
+
+IDS/IPS control assurance.
+
+WAF security posture monitoring.
+
+SOC KPI and SLA monitoring.
+
+Cyber incident postmortem and CAPA.
+
+Cyber resilience reporting.
+
+14. Identity, Access & Privileged Access Governance
+
+Identity governance and access lifecycle.
+
+User access request and approval.
+
+Role-based access control (RBAC).
+
+Segregation of Duties (SoD) matrix.
+
+Access certification and recertification.
+
+Privileged access management governance.
+
+MFA compliance monitoring.
+
+Dormant and orphaned account tracking.
+
+Joiner, Mover, Leaver controls.
+
+Core banking privileged access reviews.
+
+Access exception management.
+
+IAM and PAM evidence integration.
+
+Access risk analytics.
+
+15. Digital Banking & API Risk Governance
+
+Mobile banking and internet banking risk assessment.
+
+USSD banking risk governance.
+
+Digital wallet and payment service compliance.
+
+API security control assessment.
+
+API gateway security requirements.
+
+CBS integration risk assessment.
+
+EthSwitch, Telebirr, Safaricom and other payment integration risk management.
+
+Third-party API onboarding clearance.
+
+Digital product security certification.
+
+Authentication and transaction authorization assurance.
+
+Digital fraud control assessment.
+
+Customer data protection compliance.
+
+Digital channel operational resilience.
+
+Digital banking SLA and availability monitoring.
+
+API incident and exception tracking.
+
+16. IT Infrastructure, Data Center & Business Continuity GRC
+
+Data center control assessment.
+
+Server, database and network asset risk assessment.
+
+IT infrastructure compliance.
+
+Configuration baseline governance.
+
+Patch management compliance.
+
+Backup and recovery assurance.
+
+Disaster Recovery (DR) readiness.
+
+Business Continuity Plan (BCP) management.
+
+Business Impact Analysis (BIA).
+
+Recovery Time Objective (RTO) and Recovery Point Objective (RPO) tracking.
+
+DR testing evidence.
+
+Resilience testing and action tracking.
+
+Critical service availability risk.
+
+Infrastructure exception management.
+
+DOMAIN D — AUDIT, THIRD-PARTY RISK & OPERATIONAL ASSURANCE
+
+17. Internal Audit Management (Three Lines of Assurance)
+
+Annual risk-based audit planning.
+
+Audit universe management.
+
+Audit engagement planning and execution.
+
+Audit workpapers and evidence.
+
+IT audit management.
+
+Operational audit management.
+
+Shariah audit management.
+
+Branch and digital channel audit.
+
+Audit findings and recommendations.
+
+Audit rating and severity classification.
+
+Audit report drafting and approval.
+
+Audit committee reporting.
+
+Follow-up audit management.
+
+Auditor independence and conflict checks.
+
+18. CAPA & Regulatory Finding Management
+
+Corrective and Preventive Action (CAPA).
+
+NBE inspection findings.
+
+Internal audit findings.
+
+External audit findings.
+
+Shariah audit findings.
+
+ISO audit non-conformities.
+
+Security assessment findings.
+
+Root cause analysis.
+
+Remediation task assignment.
+
+Evidence validation.
+
+Risk-based due date calculation.
+
+Overdue escalation.
+
+Closure approval.
+
+Repeat finding detection.
+
+CAPA effectiveness review.
+
+19. Third-Party & Outsourcing Risk Management (TPRM)
+
+Vendor and fintech partner inventory.
+
+Outsourcing register.
+
+Vendor onboarding risk assessment.
+
+Cybersecurity and Shariah due diligence.
+
+Vendor financial and operational risk.
+
+Vendor criticality classification.
+
+SLA and contractual compliance.
+
+Vendor data protection assessment.
+
+API and integration risk assessment.
+
+Cloud and external service provider assessment.
+
+Vendor security certification tracking.
+
+Continuous vendor risk monitoring.
+
+Vendor audit and review scheduling.
+
+Outsourcing approval workflows.
+
+Exit strategy and contingency planning.
+
+Third-party risk scorecards.
+
+20. Operational Risk & Incident Management
+
+Operational risk event register.
+
+Loss event management.
+
+Near-miss reporting.
+
+Fraud and process failure risk.
+
+Business process risk assessment.
+
+Root cause analysis.
+
+Key Risk Indicators (KRIs).
+
+Risk and Control Self-Assessment (RCSA).
+
+Risk event financial impact.
+
+Incident-to-risk linkage.
+
+Risk mitigation action plans.
+
+Operational risk trends.
+
+Branch operational risk monitoring.
+
+Risk reporting and escalation.
+
+DOMAIN E — INTELLIGENCE, PEOPLE & ENTERPRISE ENABLEMENT
+
+21. AI-Powered GRC Intelligence
+
+AI-assisted risk assessment.
+
+Regulatory text classification and obligation extraction.
+
+Regulatory change impact analysis.
+
+AI control mapping recommendations.
+
+Evidence completeness assessment.
+
+Audit finding classification.
+
+Root cause pattern analysis.
+
+Risk trend prediction.
+
+Emerging risk identification.
+
+Intelligent control gap detection.
+
+Automated report generation.
+
+GRC knowledge assistant.
+
+Natural language search across policies, risks, controls and evidence.
+
+AI recommendation explainability.
+
+Human review and approval for AI-generated findings.
+
+AI governance, model risk and data quality controls.
+
+22. Data Governance & Privacy Management
+
+Data asset inventory.
+
+Data owner and custodian assignment.
+
+Data classification.
+
+Data lifecycle management.
+
+Data privacy risk assessment.
+
+Customer data protection controls.
+
+Data access governance.
+
+Data retention and disposal policies.
+
+Data sharing and transfer assessment.
+
+Data quality controls.
+
+Data lineage and traceability.
+
+Data breach governance.
+
+Privacy impact assessments.
+
+Regulatory data reporting assurance.
+
+23. Training, Competency & Compliance Awareness
+
+Mandatory compliance training.
+
+Shariah awareness training.
+
+Information security awareness.
+
+AML/CFT awareness coordination.
+
+Role-based training requirements.
+
+Staff certification tracking.
+
+Training completion dashboards.
+
+Policy acknowledgment tracking.
+
+Competency assessment.
+
+Compliance training effectiveness.
+
+Employee compliance attestations.
+
+Awareness campaign management.
+
+24. Board, Executive & Enterprise Reporting
+
+Board GRC dashboard.
+
+Board Risk Committee dashboard.
+
+Audit Committee dashboard.
+
+SSB governance dashboard.
+
+CEO executive risk dashboard.
+
+Chief Risk Officer dashboard.
+
+Chief Information Security Officer dashboard.
+
+Regulatory compliance dashboard.
+
+Shariah compliance dashboard.
+
+Enterprise risk heatmap.
+
+Control effectiveness dashboard.
+
+Audit findings dashboard.
+
+CAPA closure dashboard.
+
+Vendor risk dashboard.
+
+Cybersecurity risk dashboard.
+
+IFB operational compliance dashboard.
+
+Regulatory reporting exports.
+
+Scheduled PDF, Excel and management reports.
+
+2. Unified regulatory and standards framework
+The platform should maintain a versioned framework register. The applicable requirements depend on the bank's IFB operating model, regulatory adoption and scope.
+
+Framework
+
+GRC coverage
+
+National Bank of Ethiopia (NBE)
+
+Licensing, IFB governance, risk management, cyber, outsourcing, reporting, supervision
+
+AAOIFI Governance Standards
+
+Shariah governance, SSB, Shariah compliance and audit
+
+AAOIFI Shariah Standards
+
+Product, contract and transaction compliance
+
+AAOIFI Accounting Standards
+
+IFB accounting, financial reporting, investment accounts
+
+IFSB Standards
+
+Prudential risk, governance, capital, operational and fiduciary risk
+
+ISO/IEC 27001:2022
+
+Information security management system and Annex A controls
+
+NIST Cybersecurity Framework
+
+Cybersecurity governance, identification, protection, detection, response and recovery
+
+INSA requirements
+
+Applicable national cybersecurity and critical infrastructure requirements
+
+SWIFT CSP
+
+SWIFT environment security control assurance
+
+PCI DSS
+
+Applicable payment card data security requirements
+
+COSO ERM
+
+Enterprise risk management
+
+COBIT
+
+IT governance and management processes
+
+Important regulatory consideration: NBE's licensing directive SBB/94/2025 includes additional IFB requirements for Shariah committee, Shariah audit and Shariah compliance functions. NBE SBB/94/2025. NBE's Banking Business Proclamation No. 1360/2025 also addresses IFB-specific Shariah governance and a central Shariah board. Banking Business Proclamation.
+
+AAOIFI GS 1 (Revised 2024) became effective on January 1, 2026, and AAOIFI GS 11 supersedes GS 3 for internal Shariah audit. The framework library should reflect standard status and effective dates rather than maintaining outdated references. AAOIFI GS 1 Revised 2024 · AAOIFI GS 11.
+
+ISO/IEC 27001:2022 is the applicable reference edition for the ISMS framework. ISO official standard.
+
+3. Unified control mapping architecture
+Core GRC Engine
+Your proposed Test Once, Comply Many architecture should be the foundation of Enterprise GRC 360.
+
+NBE Directives &Proclamations
+AAOIFI Standards
+IFSB Standards
+ISO 27001 / NIST / COBIT
+Internal Bank Policies
+Regulatory Obligation Register
+Unified Master Control Library
+Control Framework Mapping
+Control Owner Assignment
+Risk & Control Self Assessment
+Automated Evidence Collection
+Control Effectiveness Testing
+Compliance Gap Detection
+CAPA & Remediation Workflow
+Independent Validation
+Board / Risk Committee
+Internal Audit
+NBE Regulatory Reporting
+Shariah Supervisory Board
+Example unified control matrix
+Control ID
+
+Internal control
+
+Framework mappings
+
+Evidence
+
+ITG-01
+
+Change management and CAB clearance
+
+NBE applicable requirements, ISO A.8.32, COBIT
+
+RFC, CAB approval, PIR
+
+ITG-02
+
+Secure system development and testing
+
+ISO A.8.25, A.8.29
+
+VAPT, security clearance
+
+ITG-03
+
+Network and DMZ segmentation
+
+ISO A.8.20, A.8.22
+
+Firewall rules, architecture
+
+ITG-04
+
+Privileged access and SoD
+
+ISO A.5.3, A.8.2
+
+PAM logs, access reviews
+
+TPR-01
+
+Third-party risk assessment
+
+ISO A.5.19, A.5.21, applicable NBE requirements
+
+Vendor assessment
+
+SNC-01
+
+Product Shariah approval
+
+Applicable NBE IFB requirements, AAOIFI GS 1
+
+SSB resolution/Fatwa
+
+SNC-02
+
+Shariah non-compliance and purification governance
+
+Applicable Shariah standards and bank policies
+
+Reconciliation, approvals
+
+AUD-01
+
+Independent audit management
+
+AAOIFI GS 11, applicable audit requirements
+
+Audit plan and workpapers
+
+AUD-02
+
+Corrective action management
+
+ISO 10.2, applicable NBE findings requirements
+
+CAPA and closure evidence
+
+IFB-01
+
+Separate IFB accounting records
+
+Applicable NBE IFB requirements
+
+Ledger reconciliation
+
+IFB-02
+
+IFB product transaction assurance
+
+Applicable AAOIFI Shariah and accounting standards
+
+CBS transaction evidence
+
+The mapping should be validated by the bank's Regulatory Compliance, Risk, IS Security, Internal Audit and Shariah functions. It should not automatically treat every AAOIFI or IFSB provision as a binding Ethiopian regulatory requirement.
+
+4. Enterprise GRC 360 database design
+The platform should implement a normalized relational architecture using PostgreSQL.
+
+REGULATORY_FRAMEWORKS
+FRAMEWORK_VERSIONS
+FRAMEWORK_CLAUSES
+MASTER_CONTROLS
+CONTROL_FRAMEWORK_MAPPING
+CONTROL_ASSESSMENTS
+CONTROL_EVIDENCE
+CONTROL_TESTS
+RISKS
+RISK_CONTROL_MAPPING
+AUDIT_ENGAGEMENTS
+AUDIT_FINDINGS
+CAPA_ACTIONS
+SHARIAH_RULINGS
+SHARIAH_PRODUCT_MAPPING
+IFB_PRODUCTS
+VENDORS
+VENDOR_RISK_ASSESSMENTS
+VENDOR_CONTRACTS
+CHANGE_REQUESTS
+CHANGE_APPROVALS
+CHANGE_EVIDENCE
+CONTROL_OWNERSHIP
+ORGANIZATIONAL_UNITS
+has
+contains
+maps
+links
+assessed
+supported
+tested
+mitigated
+addresses
+generates
+remediated
+applies
+governed
+assessed
+contracts
+approved
+supported
+assigned
+owns
+Core database tables
+Table
+
+Purpose
+
+regulatory_frameworks
+
+NBE, AAOIFI, IFSB, ISO, INSA, etc.
+
+framework_versions
+
+Version, publication date, effective date, status
+
+framework_clauses
+
+Individual regulatory obligations and standards clauses
+
+master_controls
+
+Bank's internal unified controls
+
+control_framework_mapping
+
+Many-to-many control-to-framework mapping
+
+control_owners
+
+Assigned control owners and accountable roles
+
+control_assessments
+
+CSA, RCSA and compliance assessment results
+
+control_tests
+
+Testing methodology, results, frequency
+
+control_evidence
+
+Evidence metadata, integrity hashes, storage references
+
+risks
+
+Enterprise risk register
+
+risk_control_mapping
+
+Risk-to-control mapping
+
+audit_engagements
+
+Audit planning and execution
+
+audit_findings
+
+Audit findings and ratings
+
+capa_actions
+
+Corrective and preventive actions
+
+shariah_rulings
+
+Fatwa, SSB rulings and approval metadata
+
+ifb_products
+
+Islamic banking products and contracts
+
+shariah_product_mapping
+
+Product-to-Shariah ruling mapping
+
+vendors
+
+Third-party and outsourcing register
+
+vendor_risk_assessments
+
+Vendor assessment records
+
+change_requests
+
+Enterprise RFC and CAB clearance
+
+change_approvals
+
+Maker-checker, CAB and ECAB decisions
+
+workflow_instances
+
+Configurable approval workflows
+
+workflow_tasks
+
+Assigned approvals, actions and deadlines
+
+notifications
+
+Alerts and escalation messages
+
+audit_logs
+
+Immutable application audit trail
+
+organizational_units
+
+Branches, divisions, departments and units
+
+5. Enterprise workflow engine
+The platform should support configurable approval workflows.
+
+Create Assessment / Request
+Assign Owner
+Initial Risk Assessment
+Maker Submission
+Checker Review
+Approved?
+Return for Correction
+Executive / CommitteeApproval
+Implementation
+Evidence Submission
+Independent Validation
+Effective?
+CAPA Remediation
+Closure Approval
+Dashboard & Reporting
+No
+Yes
+No
+Yes
+Approval workflows should be configurable for:
+
+Board and committee resolutions.
+
+Risk acceptance.
+
+Regulatory compliance assessments.
+
+Shariah product approvals.
+
+Change management and CAB clearance.
+
+Vendor onboarding and outsourcing.
+
+Audit report approval.
+
+CAPA closure.
+
+Policy lifecycle.
+
+Control testing and evidence validation.
+
+6. Enterprise GRC 360 integration capabilities
+The system should not operate in isolation. It should integrate with the bank's technology and governance systems.
+
+Integration
+
+GRC function
+
+Core Banking System (CBS)
+
+IFB transaction compliance evidence, ledger controls
+
+Active Directory / LDAP
+
+User identity, organizational hierarchy
+
+IAM / PAM
+
+Access certification and privileged access evidence
+
+FortiSIEM / SIEM
+
+Cyber incident and security control evidence
+
+FortiGate / FortiWeb
+
+Firewall, DMZ and WAF control assurance
+
+Vulnerability Management
+
+Vulnerability findings and remediation
+
+IT Change Management
+
+CAB approval and change evidence
+
+IT Service Management
+
+Incidents, problems, service requests
+
+Digital Banking / API Gateway
+
+API and digital channel risk assurance
+
+SWIFT CSP
+
+SWIFT security compliance evidence
+
+PostgreSQL / Oracle / MS SQL
+
+Database control assessment
+
+HRMS
+
+Staff lifecycle, training, accountability
+
+Document Management
+
+Policies, audit workpapers and evidence
+
+Email / SMS
+
+Alerts and escalation
+
+Business Intelligence
+
+Board and executive reporting
+
+7. AI-powered banking GRC intelligence
+Advanced AI Layer
+The AI component should support human decision-making, not replace regulatory accountability or the SSB's authority.
+
+Recommended capabilities:
+
+AI regulatory obligation extraction.
+
+AI-assisted framework mapping.
+
+Regulatory change impact analysis.
+
+Intelligent compliance gap analysis.
+
+Risk trend and emerging risk analytics.
+
+Predictive risk scoring with explainability.
+
+AI-assisted audit planning.
+
+Audit finding clustering.
+
+CAPA root cause pattern analysis.
+
+Automated evidence quality assessment.
+
+AI-generated executive risk reports.
+
+Shariah compliance knowledge assistant grounded in approved standards and rulings.
+
+AI governance and model risk management.
+
+Data classification and sensitive information protection.
+
+AI recommendation review and approval.
+
+8. Role-based access and organizational governance
+The GRC 360 system should implement a granular RBAC model with segregation of duties.
+
+Role
+
+Core access
+
+Board of Directors
+
+Board-level risk and governance reports
+
+Board Risk & IT Committee
+
+Risk, IT and cybersecurity oversight
+
+Audit Committee
+
+Audit findings, remediation, audit reports
+
+CEO
+
+Enterprise executive dashboard
+
+Chief Risk Officer
+
+Enterprise risk management
+
+Regulatory Compliance
+
+Regulatory obligation register and compliance
+
+CISO / IS Security
+
+Cyber GRC, security controls and assessments
+
+Internal Audit
+
+Independent audit and findings
+
+Shariah Supervisory Board
+
+Shariah rulings, approvals and reports
+
+Shariah Compliance
+
+Shariah compliance assessments
+
+Shariah Audit
+
+Independent Shariah audit workpapers
+
+IT Infrastructure
+
+Infrastructure controls and evidence
+
+Digital Banking
+
+Digital channel and API risk
+
+Vendor Management
+
+TPRM and outsourcing
+
+Control Owners
+
+Assigned controls, assessments and CAPA
+
+Branch Managers
+
+Branch risk and compliance
+
+System Administrators
+
+Technical administration without unrestricted access to approval functions
+
+A critical governance requirement is to preserve the independence of Internal Audit and Shariah Audit. Administrative permissions should not permit alteration of audit evidence or approved findings without controlled revision and traceable authorization.
+
+9. Enterprise GRC 360 dashboard design
+Enterprise Risk Dashboard
+
+Risk heatmaps, appetite breaches, risk trends and top enterprise exposures.
+
+Regulatory Dashboard
+
+NBE obligations, compliance gaps, regulatory deadlines and submissions.
+
+Cyber GRC Dashboard
+
+Security control effectiveness, vulnerabilities, risk acceptance and CAPA.
+
+Shariah Dashboard
+
+SSB approvals, Shariah incidents, product compliance and audit findings.
+
+Audit Dashboard
+
+Audit plan completion, finding severity, overdue remediation and closure.
+
+Third-Party Dashboard
+
+Vendor criticality, risk scorecards, SLA breaches and review status.
+
+10. Recommended technical architecture
+For a production enterprise implementation:
+
+Board / Executives / Risk /Audit / Compliance / Shariah /IT
+Next.js 16 + TypeScript WebApplication
+Java 21 Spring Boot REST API
+Local Authentication / MFA /RBAC
+Workflow & Approval Engine
+GRC Domain Services
+AI Intelligence Services
+Integration Services
+PostgreSQL
+Evidence Repository
+Audit Trail
+Core Banking
+SIEM / SOC
+IAM / PAM
+Change / IncidentManagement
+Third-Party Systems
+Reporting / PDF / Excel
+Recommended stack:
+
+Component
+
+Technology
+
+Frontend
+
+Next.js 16, TypeScript
+
+UI
+
+Tailwind CSS, modern accessible component library
+
+Backend
+
+Java 21, Spring Boot
+
+Database
+
+PostgreSQL
+
+Database migration
+
+Flyway
+
+Authentication
+
+Local authentication, MFA, RBAC
+
+API
+
+REST APIs, OpenAPI
+
+Evidence
+
+Controlled document repository
+
+Workflow
+
+Configurable workflow engine
+
+AI
+
+Enterprise AI service with controlled data access
+
+Reporting
+
+PDF, Excel, dashboards
+
+Deployment
+
+On-premises native installation
+
+Operating systems
+
+Windows Server and Linux
+
+Security
+
+TLS, encryption, secure secrets, audit trails
+
+Testing
+
+Unit, integration, API, security and workflow tests
+
+11. Recommended implementation roadmap
+Release
+
+Scope
+
+R1
+
+Core GRC platform, RBAC, master control library, framework mapping, ERM, regulatory compliance
+
+R2
+
+Shariah governance, IFB product compliance, Shariah risk and SSB workflows
+
+R3
+
+IT/Cyber GRC, ISO 27001, CAB, vulnerability, security assessments
+
+R4
+
+Internal Audit, CAPA, TPRM, operational risk and evidence management
+
+R5
+
+AI intelligence, automated integrations, continuous control monitoring
+
+R6
+
+Board analytics, regulatory reporting, enterprise-wide assurance, production hardening
+
+Each release should include database migrations, source code, automated tests, security validation, deployment scripts, configuration templates, user documentation and upgrade/rollback procedures.
+
+Final recommendation
+For an Ethiopian IFB bank, Enterprise GRC 360 should establish a unified governance and assurance model with these key principles:
+
+One master control library mapped to multiple frameworks.
+
+One integrated enterprise risk register across business, technology, Shariah and operational risks.
+
+Independent Shariah governance and audit workflows.
+
+Automated evidence collection from CBS, IT, cybersecurity and business systems.
+
+Risk-based compliance and audit management.
+
+Board-level visibility and executive accountability.
+
+Continuous compliance monitoring rather than periodic checklist-only assessments.
+
+AI-assisted intelligence with human approval.
+
+Full traceability from regulatory obligation → control → risk → evidence → assessment → finding → remediation → closure.
+
+The most important architectural decision is to keep regulatory obligations, internal controls, risks, assessments, evidence, audit findings and remediation actions as separate but linked entities. That structure enables the bank to change or extend its regulatory framework without duplicating its control library.
+
+Regulatory source references: NBE SBB/94/2025 · Banking Business Proclamation No. 1360/2025 · AAOIFI GS 1 Revised 2024 · AAOIFI GS 11 · ISO/IEC 27001:2022.
+
+
+
+
+

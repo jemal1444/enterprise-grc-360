@@ -8,31 +8,50 @@ import {
   Check,
   CheckCircle2,
   ClipboardCheck,
+  Download,
   FileWarning,
   Filter,
   GitMerge,
+  History,
   Landmark,
   Layers,
   Link2,
+  PencilLine,
   Plus,
+  Printer,
   RefreshCw,
   RotateCcw,
   Scale,
   Search,
   ShieldCheck,
+  Trash2,
   X,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
-import type {
-  ControlDomainRecord,
-  ControlFrequency,
-  ControlType,
-  CriticalityLevel,
-  FrameworkApplicabilityStatus,
-  FrameworkControlMappingRecord,
-  GrcFrameworkRecord,
-  IndependentReviewStatus,
+import {
+  defaultRiskWeightForCriticality,
+  type ControlDomainRecord,
+  type ControlFrequency,
+  type ControlType,
+  type CriticalityLevel,
+  type FrameworkApplicabilityStatus,
+  type FrameworkControlMappingRecord,
+  type GrcFrameworkRecord,
+  type IndependentReviewStatus,
 } from "@/lib/ifb-catalog-seed";
+import type {
+  ControlAuditLogRecord,
+  ControlLinkRecord,
+  ControlLinkTargetType,
+} from "@/lib/grc-store";
+import { normalizeGrcCatalogPayload } from "@/lib/api-normalize";
+import { refreshClientSession } from "@/lib/client-session";
+import {
+  CatalogBoardReportModal,
+  DomainRiskScoreChart,
+  downloadCsvFile,
+  type DomainScoreChartRow,
+} from "@/components/IfbCatalogChartsAndReport";
 
 export interface CatalogControlItem {
   id: number;
@@ -45,6 +64,7 @@ export interface CatalogControlItem {
   review_frequency?: ControlFrequency;
   evidence_expectations?: string;
   criticality: string;
+  risk_weight?: number;
   shariah_relevant?: boolean;
   description: string | null;
   owner: string | null;
@@ -57,6 +77,10 @@ export interface DomainSummary extends ControlDomainRecord {
   unmapped_count: number;
   shariah_relevant_count: number;
   coverage_pct: number;
+  total_risk_weight?: number;
+  avg_risk_weight?: number;
+  approved_risk_weight?: number;
+  weighted_coverage_pct?: number;
 }
 
 export interface FrameworkSummary extends GrcFrameworkRecord {
@@ -81,6 +105,17 @@ export interface CatalogSummary {
   independentReviewPendingCount: number;
   conditionalFrameworkCount: number;
   ifbReferenceFrameworkCount: number;
+  totalRiskWeight?: number;
+  avgRiskWeight?: number;
+  weightedCoveragePct?: number;
+  traceabilityLinksCount?: number;
+  auditLogCount?: number;
+}
+
+interface TraceabilityTargets {
+  risks: Array<{ id: number; code: string; title: string; status: string }>;
+  findings: Array<{ id: number; code: string; title: string; severity: string; status: string }>;
+  evidence: Array<{ id: number; code: string; title: string; entity_type: string }>;
 }
 
 interface CatalogPayload {
@@ -89,15 +124,80 @@ interface CatalogPayload {
   frameworks: FrameworkSummary[];
   mappings: FrameworkControlMappingRecord[];
   unmappedControlIds: number[];
+  controlLinks?: ControlLinkRecord[];
+  controlAuditLogs?: ControlAuditLogRecord[];
+  traceabilityTargets?: TraceabilityTargets;
   summary: CatalogSummary;
   governanceNotice: string;
 }
 
-type CatalogTab = "controls" | "frameworks" | "domains" | "mappings" | "coverage";
+function getControlRiskWeight(ctrl: Pick<CatalogControlItem, "risk_weight" | "criticality">): number {
+  const n = Number(ctrl.risk_weight);
+  if (Number.isInteger(n) && n >= 1 && n <= 10) return n;
+  return defaultRiskWeightForCriticality(ctrl.criticality);
+}
+
+function riskWeightBandClass(weight: number): string {
+  if (weight >= 8) return "cat-weight-high";
+  if (weight >= 6) return "cat-weight-elevated";
+  if (weight >= 4) return "cat-weight-moderate";
+  return "cat-weight-low";
+}
+
+const FRAMEWORK_QUICK_GROUPS: Array<{
+  key: string;
+  label: string;
+  match: (code: string, name: string) => boolean;
+}> = [
+  {
+    key: "GROUP:AAOIFI",
+    label: "AAOIFI (All Standards)",
+    match: (code, name) =>
+      code.toUpperCase().startsWith("AAOIFI") || name.toUpperCase().includes("AAOIFI"),
+  },
+  {
+    key: "GROUP:NBE",
+    label: "NBE (Directives & IFB)",
+    match: (code, name) =>
+      code.toUpperCase().includes("NBE") || name.toUpperCase().includes("NBE"),
+  },
+  {
+    key: "GROUP:ISO-27001",
+    label: "ISO 27001 (ISMS)",
+    match: (code, name) =>
+      code.toUpperCase().includes("ISO-27001") || name.toUpperCase().includes("27001"),
+  },
+  {
+    key: "GROUP:ISO-42001",
+    label: "ISO 42001 (AI Management)",
+    match: (code, name) =>
+      code.toUpperCase().includes("ISO-42001") || name.toUpperCase().includes("42001"),
+  },
+  {
+    key: "GROUP:IFSB",
+    label: "IFSB (Prudential)",
+    match: (code, name) =>
+      code.toUpperCase().includes("IFSB") || name.toUpperCase().includes("IFSB"),
+  },
+];
+
+type CatalogTab = "controls" | "frameworks" | "domains" | "mappings" | "coverage" | "audit";
 type MappingCoverageFilter = "ALL" | "UNMAPPED" | "UNAPPROVED" | "APPROVED";
 type DirectCoverageFilter = "ALL" | "UNMAPPED" | "PENDING_OR_DRAFT" | "APPROVED" | "VERIFIED";
 
 const CATALOG_EASE = [0.16, 1, 0.3, 1] as const;
+const HIGH_RISK_WEIGHT_THRESHOLD = 8;
+
+const RISK_WEIGHT_FILTER_GROUPS: Array<{
+  key: string;
+  label: string;
+  match: (weight: number) => boolean;
+}> = [
+  { key: "BAND:8-10", label: "High Severity (8–10)", match: (w) => w >= HIGH_RISK_WEIGHT_THRESHOLD },
+  { key: "BAND:6-10", label: "Elevated (6–10)", match: (w) => w >= 6 },
+  { key: "BAND:4-5", label: "Moderate (4–5)", match: (w) => w >= 4 && w <= 5 },
+  { key: "BAND:1-3", label: "Low (1–3)", match: (w) => w <= 3 },
+];
 
 interface IfbGrcCatalogProps {
   apiBase: string;
@@ -121,11 +221,14 @@ export default function IfbGrcCatalog({
   // Control filters
   const [controlQuery, setControlQuery] = useState("");
   const [domainFilter, setDomainFilter] = useState("ALL");
+  const [frameworkFilter, setFrameworkFilter] = useState("ALL");
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [criticalityFilter, setCriticalityFilter] = useState("ALL");
+  const [weightFilter, setWeightFilter] = useState("ALL");
   const [shariahOnly, setShariahOnly] = useState(false);
   const [coverageFilter, setCoverageFilter] = useState<MappingCoverageFilter>("ALL");
   const [expandedControlId, setExpandedControlId] = useState<number | null>(null);
+  const [savingWeightId, setSavingWeightId] = useState<number | null>(null);
 
   // Framework filters & inline assessment edit
   const [fwCategoryFilter, setFwCategoryFilter] = useState("ALL");
@@ -155,6 +258,7 @@ export default function IfbGrcCatalog({
   const [newCtrlType, setNewCtrlType] = useState<ControlType>("Preventive");
   const [newCtrlFreq, setNewCtrlFreq] = useState<ControlFrequency>("Quarterly");
   const [newCtrlCrit, setNewCtrlCrit] = useState<CriticalityLevel>("HIGH");
+  const [newCtrlRiskWeight, setNewCtrlRiskWeight] = useState<number>(7);
   const [newCtrlObjective, setNewCtrlObjective] = useState("");
   const [newCtrlEvidence, setNewCtrlEvidence] = useState("");
   const [newCtrlOwner, setNewCtrlOwner] = useState("Head of Shariah Governance");
@@ -172,16 +276,46 @@ export default function IfbGrcCatalog({
   const [directMapRationale, setDirectMapRationale] = useState("");
   const [directMapSubmitImmediately, setDirectMapSubmitImmediately] = useState(true);
 
+  // Bulk weight update, inline control editing, traceability linking, audit trail & board report
+  const [selectedControlIds, setSelectedControlIds] = useState<number[]>([]);
+  const [bulkWeightValue, setBulkWeightValue] = useState<number>(8);
+  const [bulkWeightReason, setBulkWeightReason] = useState("");
+  const [editingControlId, setEditingControlId] = useState<number | null>(null);
+  const [ctrlDraftTitle, setCtrlDraftTitle] = useState("");
+  const [ctrlDraftOwner, setCtrlDraftOwner] = useState("");
+  const [ctrlDraftCrit, setCtrlDraftCrit] = useState<CriticalityLevel>("MEDIUM");
+  const [ctrlDraftWeight, setCtrlDraftWeight] = useState<number>(5);
+  const [ctrlDraftType, setCtrlDraftType] = useState<ControlType>("Preventive");
+  const [ctrlDraftFreq, setCtrlDraftFreq] = useState<ControlFrequency>("Quarterly");
+  const [ctrlDraftObj, setCtrlDraftObj] = useState("");
+  const [ctrlDraftEv, setCtrlDraftEv] = useState("");
+  const [ctrlDraftShariah, setCtrlDraftShariah] = useState(false);
+  const [ctrlDraftReason, setCtrlDraftReason] = useState("");
+  const [linkTargetType, setLinkTargetType] = useState<ControlLinkTargetType>("RISK");
+  const [linkTargetId, setLinkTargetId] = useState<number>(0);
+  const [linkNote, setLinkNote] = useState("");
+  const [auditQuery, setAuditQuery] = useState("");
+  const [auditEventFilter, setAuditEventFilter] = useState("ALL");
+  const [showBoardReport, setShowBoardReport] = useState(false);
+
   const loadCatalog = useCallback(async () => {
     if (!token) return;
     setLoading(true);
     try {
-      const res = await fetch(`${apiBase}/grc-catalog`, {
+      let res = await fetch(`${apiBase}/grc-catalog`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          res = await fetch(`${apiBase}/grc-catalog`, {
+            headers: { Authorization: `Bearer ${refreshed.accessToken}` },
+          });
+        }
+      }
       if (!res.ok) throw new Error("Failed to load IFB GRC Control & Framework Catalog");
-      const data = (await res.json()) as CatalogPayload;
-      setPayload(data);
+      const rawData = await res.json().catch(() => null);
+      setPayload(normalizeGrcCatalogPayload<CatalogPayload>(rawData));
     } catch (err) {
       onNotify((err as Error).message);
     } finally {
@@ -206,16 +340,105 @@ export default function IfbGrcCatalog({
     return map;
   }, [payload]);
 
+  const frameworkQuickOptions = useMemo(() => {
+    const controls = payload?.controls || [];
+    const frameworks = payload?.frameworks || [];
+
+    const groups = FRAMEWORK_QUICK_GROUPS.map((g) => {
+      const matchedCount = controls.filter((c) => {
+        const linked = mappingsByControl.get(c.id) || [];
+        return linked.some((m) => g.match(m.framework_code || "", m.framework_name || ""));
+      }).length;
+      return { ...g, count: matchedCount };
+    }).filter((g) => {
+      const hasFramework = frameworks.some((f) => g.match(f.code || "", f.name || ""));
+      return hasFramework;
+    });
+
+    const individuals = frameworks.map((f) => {
+      const count = controls.filter((c) =>
+        (mappingsByControl.get(c.id) || []).some((m) => m.framework_id === f.id)
+      ).length;
+      return {
+        key: `FW:${f.id}`,
+        label: `${f.name} (${count})`,
+        code: f.code,
+        count,
+      };
+    });
+
+    return { groups, individuals };
+  }, [payload, mappingsByControl]);
+
+  const activeFrameworkFilterLabel = useMemo(() => {
+    if (frameworkFilter === "ALL") return "";
+    const group = frameworkQuickOptions.groups.find((g) => g.key === frameworkFilter);
+    if (group) return group.label;
+    const ind = frameworkQuickOptions.individuals.find((f) => f.key === frameworkFilter);
+    if (ind) return ind.label.replace(/\s*\(\d+\)$/, "");
+    return frameworkFilter;
+  }, [frameworkFilter, frameworkQuickOptions]);
+
+  const riskWeightFilterOptions = useMemo(() => {
+    const controls = payload?.controls || [];
+    const groups = RISK_WEIGHT_FILTER_GROUPS.map((g) => ({
+      ...g,
+      count: controls.filter((c) => g.match(getControlRiskWeight(c))).length,
+    }));
+    const exact = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((score) => ({
+      key: `WT:${score}`,
+      score,
+      count: controls.filter((c) => getControlRiskWeight(c) === score).length,
+    }));
+    return { groups, exact };
+  }, [payload]);
+
+  const activeWeightFilterLabel = useMemo(() => {
+    if (weightFilter === "ALL") return "";
+    const band = riskWeightFilterOptions.groups.find((g) => g.key === weightFilter);
+    if (band) return band.label;
+    if (weightFilter.startsWith("WT:")) {
+      return `Weight ${weightFilter.slice(3)}/10`;
+    }
+    return weightFilter;
+  }, [weightFilter, riskWeightFilterOptions]);
+
   const filteredControls = useMemo(() => {
     const controls = payload?.controls || [];
     const q = controlQuery.trim().toLowerCase();
+    const activeGroup = frameworkFilter.startsWith("GROUP:")
+      ? FRAMEWORK_QUICK_GROUPS.find((g) => g.key === frameworkFilter) || null
+      : null;
+    const activeFwId = frameworkFilter.startsWith("FW:")
+      ? Number(frameworkFilter.slice(3))
+      : null;
+    const activeWeightBand = weightFilter.startsWith("BAND:")
+      ? RISK_WEIGHT_FILTER_GROUPS.find((g) => g.key === weightFilter) || null
+      : null;
+    const activeExactWeight = weightFilter.startsWith("WT:")
+      ? Number(weightFilter.slice(3))
+      : null;
+
     return controls.filter((c) => {
       if (domainFilter !== "ALL" && c.domain_code !== domainFilter) return false;
       if (typeFilter !== "ALL" && c.control_type !== typeFilter) return false;
       if (criticalityFilter !== "ALL" && c.criticality !== criticalityFilter) return false;
+      const ctrlWeight = getControlRiskWeight(c);
+      if (activeWeightBand && !activeWeightBand.match(ctrlWeight)) return false;
+      if (activeExactWeight !== null && ctrlWeight !== activeExactWeight) return false;
       if (shariahOnly && !c.shariah_relevant) return false;
 
       const ctrlMappings = mappingsByControl.get(c.id) || [];
+      if (activeGroup) {
+        if (!ctrlMappings.some((m) => activeGroup.match(m.framework_code || "", m.framework_name || ""))) {
+          return false;
+        }
+      } else if (activeFwId !== null) {
+        if (!ctrlMappings.some((m) => m.framework_id === activeFwId)) {
+          return false;
+        }
+      }
+
       const hasAnyMapping = ctrlMappings.length > 0;
       const hasApprovedMapping = ctrlMappings.some((m) => m.mapping_status === "APPROVED");
 
@@ -235,12 +458,74 @@ export default function IfbGrcCatalog({
     payload,
     controlQuery,
     domainFilter,
+    frameworkFilter,
     typeFilter,
     criticalityFilter,
+    weightFilter,
     shariahOnly,
     coverageFilter,
     mappingsByControl,
   ]);
+
+  const highWeightCriticalCount = useMemo(() => {
+    return filteredControls.filter(
+      (c) =>
+        (c.criticality || "").toUpperCase() === "CRITICAL" &&
+        getControlRiskWeight(c) >= HIGH_RISK_WEIGHT_THRESHOLD
+    ).length;
+  }, [filteredControls]);
+
+  const domainScoreMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { totalWeight: number; avgWeight: number; approvedWeight: number; weightedCoveragePct: number }
+    >();
+    const controls = payload?.controls || [];
+    for (const d of payload?.domains || []) {
+      const domainCtrls = controls.filter(
+        (c) => c.domain_code === d.code || c.domain === d.name
+      );
+      const totalWeight = domainCtrls.reduce((sum, c) => sum + getControlRiskWeight(c), 0);
+      const approvedWeight = domainCtrls
+        .filter((c) => (mappingsByControl.get(c.id) || []).some((m) => m.mapping_status === "APPROVED"))
+        .reduce((sum, c) => sum + getControlRiskWeight(c), 0);
+      const avgWeight = domainCtrls.length
+        ? Math.round((totalWeight / domainCtrls.length) * 10) / 10
+        : 0;
+      const weightedCoveragePct = totalWeight
+        ? Math.round((approvedWeight / totalWeight) * 100)
+        : 0;
+      map.set(d.code, { totalWeight, avgWeight, approvedWeight, weightedCoveragePct });
+    }
+    return map;
+  }, [payload, mappingsByControl]);
+
+  const overallRiskScore = useMemo(() => {
+    const controls = payload?.controls || [];
+    const totalWeight = controls.reduce((sum, c) => sum + getControlRiskWeight(c), 0);
+    const approvedWeight = controls
+      .filter((c) => (mappingsByControl.get(c.id) || []).some((m) => m.mapping_status === "APPROVED"))
+      .reduce((sum, c) => sum + getControlRiskWeight(c), 0);
+    const avgWeight = controls.length
+      ? Math.round((totalWeight / controls.length) * 10) / 10
+      : 0;
+    const weightedCoveragePct = totalWeight
+      ? Math.round((approvedWeight / totalWeight) * 100)
+      : 0;
+    return { totalWeight, approvedWeight, avgWeight, weightedCoveragePct };
+  }, [payload, mappingsByControl]);
+
+  const filteredWeightSummary = useMemo(() => {
+    const total = filteredControls.reduce((sum, c) => sum + getControlRiskWeight(c), 0);
+    const approvedWeight = filteredControls
+      .filter((c) => (mappingsByControl.get(c.id) || []).some((m) => m.mapping_status === "APPROVED"))
+      .reduce((sum, c) => sum + getControlRiskWeight(c), 0);
+    const avg = filteredControls.length
+      ? Math.round((total / filteredControls.length) * 10) / 10
+      : 0;
+    const weightedCoveragePct = total ? Math.round((approvedWeight / total) * 100) : 0;
+    return { total, avg, approvedWeight, weightedCoveragePct };
+  }, [filteredControls, mappingsByControl]);
 
   const filteredFrameworks = useMemo(() => {
     const frameworks = payload?.frameworks || [];
@@ -266,8 +551,8 @@ export default function IfbGrcCatalog({
 
   const unmappedControlsList = useMemo(() => {
     if (!payload) return [];
-    const unmappedSet = new Set(payload.unmappedControlIds);
-    return payload.controls.filter((c) => unmappedSet.has(c.id));
+    const unmappedSet = new Set(payload.unmappedControlIds || []);
+    return (payload.controls || []).filter((c) => unmappedSet.has(c.id));
   }, [payload]);
 
   const activeDomainSummary = useMemo(() => {
@@ -278,9 +563,9 @@ export default function IfbGrcCatalog({
   const coverageMetrics = useMemo(() => {
     const controls = payload?.controls || [];
     const total = controls.length;
-    const mapped = payload?.summary.mappedControlsCount ?? 0;
-    const approved = payload?.summary.approvedMappedControlsCount ?? 0;
-    const verified = payload?.summary.independentlyVerifiedControlsCount ?? 0;
+    const mapped = payload?.summary?.mappedControlsCount ?? 0;
+    const approved = payload?.summary?.approvedMappedControlsCount ?? 0;
+    const verified = payload?.summary?.independentlyVerifiedControlsCount ?? 0;
     const ifbCtrls = controls.filter((c) => c.domain_code === "IFB");
     const shariahCtrls = controls.filter((c) => c.shariah_relevant);
 
@@ -507,6 +792,434 @@ export default function IfbGrcCatalog({
     }
   }
 
+  async function handleUpdateRiskWeight(ctrl: CatalogControlItem, nextWeight: number) {
+    if (!canEdit) return;
+    if (!Number.isInteger(nextWeight) || nextWeight < 1 || nextWeight > 10) {
+      onNotify("Risk weight must be an integer between 1 and 10.");
+      return;
+    }
+    const previousWeight = getControlRiskWeight(ctrl);
+    if (nextWeight === previousWeight) return;
+
+    setSavingWeightId(ctrl.id);
+    try {
+      const execute = (authToken: string) =>
+        fetch(`${apiBase}/grc-catalog/controls/${ctrl.id}`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ riskWeight: nextWeight }),
+        });
+
+      let res = await execute(token);
+      if (res.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          res = await execute(refreshed.accessToken);
+        }
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.message || "Could not update control risk weight");
+      }
+
+      setPayload((prev) => {
+        if (!prev) return prev;
+        const nextControls = prev.controls.map((item) =>
+          item.id === ctrl.id ? { ...item, risk_weight: nextWeight } : item
+        );
+        const approvedIds = new Set(
+          prev.mappings
+            .filter((m) => m.mapping_status === "APPROVED")
+            .map((m) => m.control_id)
+        );
+        const totalRiskWeight = nextControls.reduce(
+          (sum, item) => sum + getControlRiskWeight(item),
+          0
+        );
+        const approvedRiskWeight = nextControls
+          .filter((item) => approvedIds.has(item.id))
+          .reduce((sum, item) => sum + getControlRiskWeight(item), 0);
+        const avgRiskWeight = nextControls.length
+          ? Math.round((totalRiskWeight / nextControls.length) * 10) / 10
+          : 0;
+        const weightedCoveragePct = totalRiskWeight
+          ? Math.round((approvedRiskWeight / totalRiskWeight) * 100)
+          : 0;
+
+        const nextDomains = prev.domains.map((d) => {
+          const domainCtrls = nextControls.filter(
+            (item) => item.domain_code === d.code || item.domain === d.name
+          );
+          const domainTotal = domainCtrls.reduce(
+            (sum, item) => sum + getControlRiskWeight(item),
+            0
+          );
+          const domainApproved = domainCtrls
+            .filter((item) => approvedIds.has(item.id))
+            .reduce((sum, item) => sum + getControlRiskWeight(item), 0);
+          return {
+            ...d,
+            total_risk_weight: domainTotal,
+            avg_risk_weight: domainCtrls.length
+              ? Math.round((domainTotal / domainCtrls.length) * 10) / 10
+              : 0,
+            approved_risk_weight: domainApproved,
+            weighted_coverage_pct: domainTotal
+              ? Math.round((domainApproved / domainTotal) * 100)
+              : 0,
+          };
+        });
+
+        return {
+          ...prev,
+          controls: nextControls,
+          domains: nextDomains,
+          summary: {
+            ...prev.summary,
+            totalRiskWeight,
+            avgRiskWeight,
+            weightedCoveragePct,
+          },
+        };
+      });
+
+      onNotify(`Updated risk weight for ${ctrl.control_code} to ${nextWeight}/10`);
+      void loadCatalog();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setSavingWeightId(null);
+    }
+  }
+
+  const linksByControl = useMemo(() => {
+    const map = new Map<number, ControlLinkRecord[]>();
+    for (const link of payload?.controlLinks || []) {
+      const list = map.get(link.control_id) || [];
+      list.push(link);
+      map.set(link.control_id, list);
+    }
+    return map;
+  }, [payload]);
+
+  const domainChartRows = useMemo<DomainScoreChartRow[]>(() => {
+    return (payload?.domains || []).map((d) => {
+      const score = domainScoreMap.get(d.code);
+      return {
+        code: d.code,
+        name: d.name,
+        controlCount: d.control_count,
+        totalRiskWeight: score?.totalWeight ?? d.total_risk_weight ?? 0,
+        approvedRiskWeight: score?.approvedWeight ?? d.approved_risk_weight ?? 0,
+        avgRiskWeight: score?.avgWeight ?? d.avg_risk_weight ?? 0,
+        weightedCoveragePct:
+          score?.weightedCoveragePct ?? d.weighted_coverage_pct ?? d.coverage_pct,
+        unmappedCount: d.unmapped_count,
+        isIfb: d.is_ifb_specific,
+      };
+    });
+  }, [payload, domainScoreMap]);
+
+  const criticalHighWeightControls = useMemo(() => {
+    return (payload?.controls || [])
+      .filter(
+        (c) =>
+          (c.criticality || "").toUpperCase() === "CRITICAL" &&
+          getControlRiskWeight(c) >= HIGH_RISK_WEIGHT_THRESHOLD
+      )
+      .sort((a, b) => getControlRiskWeight(b) - getControlRiskWeight(a))
+      .map((c) => ({
+        control_code: c.control_code,
+        title: c.title,
+        domain: c.domain,
+        owner: c.owner,
+        criticality: c.criticality,
+        riskWeight: getControlRiskWeight(c),
+        mappedCount: (mappingsByControl.get(c.id) || []).length,
+        linkedCount: (linksByControl.get(c.id) || []).length,
+      }));
+  }, [payload, mappingsByControl, linksByControl]);
+
+  const filteredAuditLogs = useMemo(() => {
+    const q = auditQuery.trim().toLowerCase();
+    return (payload?.controlAuditLogs || []).filter((log) => {
+      if (auditEventFilter !== "ALL" && log.event_type !== auditEventFilter) return false;
+      if (q) {
+        const hay = `${log.control_code} ${log.control_title} ${log.field_label} ${log.old_value || ""} ${log.new_value} ${log.changed_by} ${log.reason || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [payload, auditQuery, auditEventFilter]);
+
+  function startInlineControlEdit(ctrl: CatalogControlItem) {
+    setEditingControlId(ctrl.id);
+    setCtrlDraftTitle(ctrl.title);
+    setCtrlDraftOwner(ctrl.owner || "");
+    setCtrlDraftCrit(((ctrl.criticality || "MEDIUM").toUpperCase() as CriticalityLevel) || "MEDIUM");
+    setCtrlDraftWeight(getControlRiskWeight(ctrl));
+    setCtrlDraftType((ctrl.control_type || "Preventive") as ControlType);
+    setCtrlDraftFreq((ctrl.review_frequency || "Quarterly") as ControlFrequency);
+    setCtrlDraftObj(ctrl.control_objective || ctrl.description || "");
+    setCtrlDraftEv(ctrl.evidence_expectations || "");
+    setCtrlDraftShariah(Boolean(ctrl.shariah_relevant));
+    setCtrlDraftReason("");
+  }
+
+  async function authedFetch(url: string, init: RequestInit): Promise<Response> {
+    let res = await fetch(url, {
+      ...init,
+      headers: {
+        ...(init.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (res.status === 401) {
+      const refreshed = await refreshClientSession(apiBase);
+      if (refreshed?.accessToken) {
+        res = await fetch(url, {
+          ...init,
+          headers: {
+            ...(init.headers || {}),
+            Authorization: `Bearer ${refreshed.accessToken}`,
+          },
+        });
+      }
+    }
+    return res;
+  }
+
+  async function handleSaveControlDetails(ctrl: CatalogControlItem) {
+    if (!canEdit) return;
+    setBusyAction(true);
+    try {
+      const res = await authedFetch(`${apiBase}/grc-catalog/controls/${ctrl.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: ctrlDraftTitle,
+          owner: ctrlDraftOwner,
+          criticality: ctrlDraftCrit,
+          riskWeight: ctrlDraftWeight,
+          controlType: ctrlDraftType,
+          reviewFrequency: ctrlDraftFreq,
+          controlObjective: ctrlDraftObj,
+          evidenceExpectations: ctrlDraftEv,
+          shariahRelevant: ctrlDraftShariah,
+          reason: ctrlDraftReason || "Inline catalog update",
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || "Could not save control updates");
+      setEditingControlId(null);
+      setCtrlDraftReason("");
+      onNotify(`Saved control updates for ${ctrl.control_code}`);
+      await loadCatalog();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handleBulkWeightUpdate() {
+    if (!canEdit || selectedControlIds.length === 0) return;
+    setBusyAction(true);
+    try {
+      const res = await authedFetch(`${apiBase}/grc-catalog/controls/bulk-weight`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          controlIds: selectedControlIds,
+          riskWeight: bulkWeightValue,
+          reason: bulkWeightReason || `Bulk update to ${bulkWeightValue}/10`,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || "Bulk weight update failed");
+      onNotify(
+        `Updated risk weight to ${bulkWeightValue}/10 on ${data?.updatedCount ?? selectedControlIds.length} control(s)`
+      );
+      setSelectedControlIds([]);
+      setBulkWeightReason("");
+      await loadCatalog();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handleCreateTraceabilityLink(controlId: number) {
+    if (!canEdit || !linkTargetId) return;
+    setBusyAction(true);
+    try {
+      const res = await authedFetch(`${apiBase}/grc-catalog/links`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          controlId,
+          targetType: linkTargetType,
+          targetId: linkTargetId,
+          linkNote: linkNote.trim() || undefined,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || "Could not link record");
+      setLinkNote("");
+      setLinkTargetId(0);
+      onNotify(`Linked ${data?.link?.target_ref || "record"} to ${data?.link?.control_code || "control"}`);
+      await loadCatalog();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  async function handleDeleteTraceabilityLink(linkId: number) {
+    if (!canEdit) return;
+    setBusyAction(true);
+    try {
+      const res = await authedFetch(`${apiBase}/grc-catalog/links/${linkId}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.message || "Could not remove link");
+      onNotify(`Removed traceability link ${data?.removed?.target_ref || ""}`);
+      await loadCatalog();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setBusyAction(false);
+    }
+  }
+
+  function exportControlsCsv() {
+    downloadCsvFile(
+      `ifb-grc-controls-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        "Control Code",
+        "Domain Code",
+        "Domain",
+        "Title",
+        "Type",
+        "Frequency",
+        "Criticality",
+        "Risk Weight (1-10)",
+        "Shariah Relevant",
+        "Owner",
+        "Approved Mappings",
+        "Mapped Frameworks",
+        "Linked Risks/Findings/Evidence",
+        "Control Objective",
+        "Evidence Expectations",
+      ],
+      filteredControls.map((c) => {
+        const linkedFw = mappingsByControl.get(c.id) || [];
+        const approvedCnt = linkedFw.filter((m) => m.mapping_status === "APPROVED").length;
+        const traceLinks = linksByControl.get(c.id) || [];
+        return [
+          c.control_code,
+          c.domain_code || "",
+          c.domain,
+          c.title,
+          c.control_type || "Preventive",
+          c.review_frequency || "Quarterly",
+          c.criticality,
+          getControlRiskWeight(c),
+          c.shariah_relevant ? "Required" : "Standard",
+          c.owner || "Unassigned",
+          approvedCnt,
+          linkedFw.map((m) => `${m.framework_name} (${m.clause_reference})`).join("; "),
+          traceLinks.map((l) => `${l.target_type}:${l.target_ref}`).join("; "),
+          c.control_objective || c.description || "",
+          c.evidence_expectations || "",
+        ];
+      })
+    );
+    onNotify(`Exported ${filteredControls.length} controls to CSV`);
+  }
+
+  function exportScorecardCsv() {
+    downloadCsvFile(
+      `ifb-grc-domain-scorecard-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        "Domain Code",
+        "Domain Name",
+        "Controls",
+        "Total Risk Weight",
+        "Average Weight (1-10)",
+        "Approved Mapped Weight",
+        "Weighted Coverage (%)",
+        "Unmapped Controls",
+      ],
+      domainChartRows.map((d) => [
+        d.code,
+        d.name,
+        d.controlCount,
+        d.totalRiskWeight,
+        d.avgRiskWeight,
+        d.approvedRiskWeight,
+        d.weightedCoveragePct,
+        d.unmappedCount,
+      ])
+    );
+    onNotify("Exported 13-domain risk-weighted scorecard CSV");
+  }
+
+  function exportAuditLogCsv() {
+    downloadCsvFile(
+      `ifb-grc-control-audit-log-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        "Timestamp",
+        "Control Code",
+        "Event",
+        "Field",
+        "Old Value",
+        "New Value",
+        "Actor",
+        "Role",
+        "Reason",
+      ],
+      filteredAuditLogs.map((l) => [
+        l.created_at,
+        l.control_code,
+        l.event_type,
+        l.field_label,
+        l.old_value || "",
+        l.new_value,
+        l.changed_by,
+        l.actor_role || "",
+        l.reason || "",
+      ])
+    );
+    onNotify(`Exported ${filteredAuditLogs.length} audit trail records to CSV`);
+  }
+
+  function toggleSelectControl(id: number) {
+    setSelectedControlIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  }
+
+  const allVisibleSelected =
+    filteredControls.length > 0 &&
+    filteredControls.every((c) => selectedControlIds.includes(c.id));
+
+  function toggleSelectAllVisible() {
+    if (allVisibleSelected) {
+      const visibleIds = new Set(filteredControls.map((c) => c.id));
+      setSelectedControlIds((prev) => prev.filter((id) => !visibleIds.has(id)));
+    } else {
+      const merged = new Set([...selectedControlIds, ...filteredControls.map((c) => c.id)]);
+      setSelectedControlIds(Array.from(merged));
+    }
+  }
+
   async function handleCreateControl(e: React.FormEvent) {
     e.preventDefault();
     setBusyAction(true);
@@ -524,6 +1237,7 @@ export default function IfbGrcCatalog({
           controlType: newCtrlType,
           reviewFrequency: newCtrlFreq,
           criticality: newCtrlCrit,
+          riskWeight: newCtrlRiskWeight,
           controlObjective: newCtrlObjective,
           evidenceExpectations: newCtrlEvidence,
           owner: newCtrlOwner,
@@ -535,6 +1249,7 @@ export default function IfbGrcCatalog({
       setShowNewControl(false);
       setNewCtrlCode("");
       setNewCtrlTitle("");
+      setNewCtrlRiskWeight(defaultRiskWeightForCriticality("HIGH"));
       setNewCtrlObjective("");
       setNewCtrlEvidence("");
       onNotify(`Added control ${data.control_code} to catalog`);
@@ -565,6 +1280,12 @@ export default function IfbGrcCatalog({
           </p>
         </div>
         <div className="cat-hero-actions">
+          <button type="button" className="secondary" onClick={exportControlsCsv}>
+            <Download size={14} /> Export CSV
+          </button>
+          <button type="button" className="secondary" onClick={() => setShowBoardReport(true)}>
+            <Printer size={14} /> Board Report
+          </button>
           <button type="button" className="secondary" onClick={loadCatalog} disabled={loading}>
             <RefreshCw size={15} /> Refresh
           </button>
@@ -632,9 +1353,9 @@ export default function IfbGrcCatalog({
         <div className="cat-stat-card">
           <small>Approved Mapping Coverage</small>
           <strong className="tabular-nums">{summary?.approvedCoveragePct ?? 0}%</strong>
-          <span>
-            {summary?.approvedMappedControlsCount ?? 0} of {summary?.baselineControlsCount ?? 104}{" "}
-            controls approved
+          <span className="tabular-nums">
+            Weighted {overallRiskScore.weightedCoveragePct}% · Total wt {overallRiskScore.totalWeight}{" "}
+            (avg {overallRiskScore.avgWeight}/10)
           </span>
         </div>
         <div className="cat-stat-card warn">
@@ -694,6 +1415,15 @@ export default function IfbGrcCatalog({
             <BarChart3 size={14} /> Direct Mapping &amp; Coverage (
             {summary?.approvedCoveragePct ?? 0}%)
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "audit"}
+            className={activeTab === "audit" ? "seg-btn active" : "seg-btn"}
+            onClick={() => setActiveTab("audit")}
+          >
+            <History size={14} /> Audit Trail ({summary?.auditLogCount ?? payload?.controlAuditLogs?.length ?? 0})
+          </button>
         </div>
       </div>
 
@@ -751,6 +1481,34 @@ export default function IfbGrcCatalog({
 
                 <select
                   className="rm-category-select"
+                  aria-label="Quick-filter by Mapped Framework"
+                  value={frameworkFilter}
+                  onChange={(e) => {
+                    setFrameworkFilter(e.target.value);
+                    setExpandedControlId(null);
+                  }}
+                >
+                  <option value="ALL">All Frameworks</option>
+                  {frameworkQuickOptions.groups.length > 0 && (
+                    <optgroup label="Priority Banking &amp; Standards">
+                      {frameworkQuickOptions.groups.map((g) => (
+                        <option key={g.key} value={g.key}>
+                          {g.label} ({g.count})
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  <optgroup label="Individual Frameworks">
+                    {frameworkQuickOptions.individuals.map((f) => (
+                      <option key={f.key} value={f.key}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+
+                <select
+                  className="rm-category-select"
                   aria-label="Filter by Control Type"
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value)}
@@ -776,6 +1534,32 @@ export default function IfbGrcCatalog({
                 </select>
 
                 <select
+                  className="rm-category-select tabular-nums"
+                  aria-label="Filter by Risk Weight (1-10)"
+                  value={weightFilter}
+                  onChange={(e) => {
+                    setWeightFilter(e.target.value);
+                    setExpandedControlId(null);
+                  }}
+                >
+                  <option value="ALL">All Weights (1–10)</option>
+                  <optgroup label="Severity Thresholds">
+                    {riskWeightFilterOptions.groups.map((g) => (
+                      <option key={g.key} value={g.key}>
+                        {g.label} ({g.count})
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Exact Weight (1–10)">
+                    {riskWeightFilterOptions.exact.map((w) => (
+                      <option key={w.key} value={w.key}>
+                        Weight {w.score} / 10 ({w.count})
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+
+                <select
                   className="rm-category-select"
                   aria-label="Filter by Mapping Coverage"
                   value={coverageFilter}
@@ -797,8 +1581,10 @@ export default function IfbGrcCatalog({
 
                 {(controlQuery ||
                   domainFilter !== "ALL" ||
+                  frameworkFilter !== "ALL" ||
                   typeFilter !== "ALL" ||
                   criticalityFilter !== "ALL" ||
+                  weightFilter !== "ALL" ||
                   coverageFilter !== "ALL" ||
                   shariahOnly) && (
                   <motion.button
@@ -810,8 +1596,10 @@ export default function IfbGrcCatalog({
                     onClick={() => {
                       setControlQuery("");
                       setDomainFilter("ALL");
+                      setFrameworkFilter("ALL");
                       setTypeFilter("ALL");
                       setCriticalityFilter("ALL");
+                      setWeightFilter("ALL");
                       setCoverageFilter("ALL");
                       setShariahOnly(false);
                       setExpandedControlId(null);
@@ -898,8 +1686,30 @@ export default function IfbGrcCatalog({
                       <strong>{activeDomainSummary.control_count}</strong>
                     </div>
                     <div className="cat-domain-banner-stat">
-                      <small>Approved</small>
-                      <strong>{activeDomainSummary.coverage_pct}%</strong>
+                      <small>Risk Score</small>
+                      <strong>
+                        {domainScoreMap.get(activeDomainSummary.code)?.totalWeight ??
+                          activeDomainSummary.total_risk_weight ??
+                          0}
+                      </strong>
+                    </div>
+                    <div className="cat-domain-banner-stat">
+                      <small>Avg Weight</small>
+                      <strong>
+                        {domainScoreMap.get(activeDomainSummary.code)?.avgWeight ??
+                          activeDomainSummary.avg_risk_weight ??
+                          0}
+                        /10
+                      </strong>
+                    </div>
+                    <div className="cat-domain-banner-stat">
+                      <small>Weighted Cov.</small>
+                      <strong>
+                        {domainScoreMap.get(activeDomainSummary.code)?.weightedCoveragePct ??
+                          activeDomainSummary.weighted_coverage_pct ??
+                          activeDomainSummary.coverage_pct}
+                        %
+                      </strong>
                     </div>
                     <div className="cat-domain-banner-stat">
                       <small>Unmapped</small>
@@ -915,35 +1725,115 @@ export default function IfbGrcCatalog({
             Showing <b>{filteredControls.length}</b> of{" "}
             <b>{payload?.controls.length ?? 104}</b> baseline controls
             {activeDomainSummary ? ` in ${activeDomainSummary.name}` : ""}
+            {activeFrameworkFilterLabel ? ` mapped to ${activeFrameworkFilterLabel}` : ""}
+            {activeWeightFilterLabel ? ` · ${activeWeightFilterLabel}` : ""}
+            {" · "}Aggregated Risk Score: <b>{filteredWeightSummary.total}</b> (avg{" "}
+            <b>{filteredWeightSummary.avg}</b>/10 · Weighted Approved:{" "}
+            <b>{filteredWeightSummary.weightedCoveragePct}%</b>)
+            {highWeightCriticalCount > 0 && (
+              <>
+                {" · "}
+                <span className="cat-crit-threshold-note">
+                  {highWeightCriticalCount} critical ≥{HIGH_RISK_WEIGHT_THRESHOLD}/10
+                </span>
+              </>
+            )}
           </div>
+
+          <AnimatePresence>
+            {canEdit && selectedControlIds.length > 0 && (
+              <motion.div
+                className="cat-bulk-bar"
+                initial={{ opacity: 0, y: -6, scale: 0.99 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -4, scale: 0.99 }}
+                transition={{ duration: 0.16, ease: CATALOG_EASE }}
+              >
+                <span className="tabular-nums">
+                  <b>{selectedControlIds.length}</b> control(s) selected
+                </span>
+                <div className="cat-bulk-controls">
+                  <select
+                    className="rm-category-select tabular-nums"
+                    aria-label="Bulk risk weight value"
+                    value={bulkWeightValue}
+                    onChange={(e) => setBulkWeightValue(Number(e.target.value))}
+                  >
+                    {[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((score) => (
+                      <option key={score} value={score}>
+                        Set Weight: {score} / 10
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    className="cat-bulk-reason"
+                    placeholder="Optional audit reason for bulk change..."
+                    value={bulkWeightReason}
+                    onChange={(e) => setBulkWeightReason(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busyAction}
+                    onClick={() => void handleBulkWeightUpdate()}
+                  >
+                    <Check size={13} /> Apply Bulk Weight
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setSelectedControlIds([])}
+                  >
+                    Clear
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <div className="cat-table-wrap">
             <table className="cat-table">
               <thead>
                 <tr>
+                  {canEdit && (
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible controls"
+                        checked={allVisibleSelected}
+                        onChange={toggleSelectAllVisible}
+                      />
+                    </th>
+                  )}
                   <th>Control Code</th>
                   <th>Domain &amp; Title</th>
                   <th>Type</th>
                   <th>Frequency</th>
                   <th>Criticality</th>
+                  <th>Weight (1–10)</th>
                   <th>Shariah</th>
                   <th>Framework Mapping</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <motion.tbody
-                key={`${domainFilter}-${typeFilter}-${criticalityFilter}-${coverageFilter}-${shariahOnly}`}
+                key={`${domainFilter}-${frameworkFilter}-${typeFilter}-${criticalityFilter}-${weightFilter}-${coverageFilter}-${shariahOnly}`}
                 initial={{ opacity: 0.4, scale: 0.995 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.16, ease: CATALOG_EASE }}
               >
                 {filteredControls.map((ctrl, idx) => {
                   const linked = mappingsByControl.get(ctrl.id) || [];
+                  const traceLinks = linksByControl.get(ctrl.id) || [];
                   const approvedCount = linked.filter(
                     (m) => m.mapping_status === "APPROVED"
                   ).length;
                   const isExpanded = expandedControlId === ctrl.id;
                   const critLower = (ctrl.criticality || "MEDIUM").toLowerCase();
+                  const ctrlWeight = getControlRiskWeight(ctrl);
+                  const isHighWeightCritical =
+                    critLower === "critical" && ctrlWeight >= HIGH_RISK_WEIGHT_THRESHOLD;
+                  const isSelected = selectedControlIds.includes(ctrl.id);
                   return (
                     <Fragment key={ctrl.id}>
                       <motion.tr
@@ -960,6 +1850,16 @@ export default function IfbGrcCatalog({
                         }
                         style={{ cursor: "pointer" }}
                       >
+                        {canEdit && (
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <input
+                              type="checkbox"
+                              aria-label={`Select ${ctrl.control_code}`}
+                              checked={isSelected}
+                              onChange={() => toggleSelectControl(ctrl.id)}
+                            />
+                          </td>
+                        )}
                         <td className="mono-cell tabular-nums">{ctrl.control_code}</td>
                         <td>
                           <div className="cat-ctrl-title">
@@ -972,7 +1872,71 @@ export default function IfbGrcCatalog({
                         <td>{ctrl.control_type || "Preventive"}</td>
                         <td>{ctrl.review_frequency || "Quarterly"}</td>
                         <td>
-                          <span className={`priority ${critLower}`}>{ctrl.criticality}</span>
+                          {isHighWeightCritical ? (
+                            <motion.span
+                              className={`priority ${critLower} cat-priority-pulse`}
+                              title={`Critical control exceeding high-weight threshold (${ctrlWeight}/10)`}
+                              animate={{
+                                scale: [1, 1.055, 1],
+                                boxShadow: [
+                                  "0 0 0 0 rgba(211, 75, 89, 0.34)",
+                                  "0 0 0 6px rgba(211, 75, 89, 0)",
+                                  "0 0 0 0 rgba(211, 75, 89, 0)",
+                                ],
+                              }}
+                              transition={{
+                                duration: 2.1,
+                                repeat: Infinity,
+                                ease: "easeInOut",
+                              }}
+                            >
+                              {ctrl.criticality}
+                            </motion.span>
+                          ) : (
+                            <span className={`priority ${critLower}`}>{ctrl.criticality}</span>
+                          )}
+                        </td>
+                        <td
+                          className="cat-weight-cell"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {(() => {
+                            const weight = getControlRiskWeight(ctrl);
+                            const bandCls = riskWeightBandClass(weight);
+                            if (!canEdit) {
+                              return (
+                                <span className={`cat-weight-read ${bandCls}`}>
+                                  {weight} / 10
+                                </span>
+                              );
+                            }
+                            const isSaving = savingWeightId === ctrl.id;
+                            return (
+                              <div className="cat-weight-wrap">
+                                <select
+                                  className={`cat-weight-select ${bandCls}`}
+                                  aria-label={`Risk weight for ${ctrl.control_code}`}
+                                  value={weight}
+                                  disabled={isSaving}
+                                  onChange={(e) =>
+                                    void handleUpdateRiskWeight(ctrl, Number(e.target.value))
+                                  }
+                                >
+                                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
+                                    <option key={score} value={score}>
+                                      {score} / 10
+                                    </option>
+                                  ))}
+                                </select>
+                                {isSaving && (
+                                  <RefreshCw
+                                    size={11}
+                                    className="muted animate-spin"
+                                  />
+                                )}
+                              </div>
+                            );
+                          })()}
                         </td>
                         <td>
                           {ctrl.shariah_relevant ? (
@@ -1031,38 +1995,274 @@ export default function IfbGrcCatalog({
                           animate={{ opacity: 1, y: 0, scale: 1 }}
                           transition={{ duration: 0.16, ease: CATALOG_EASE }}
                         >
-                          <td colSpan={8}>
-                            <div className="cat-ctrl-detail-grid">
-                              <div>
-                                <small>CONTROL OBJECTIVE</small>
-                                <p>{ctrl.control_objective || ctrl.description}</p>
+                          <td colSpan={canEdit ? 10 : 9}>
+                            {canEdit && editingControlId === ctrl.id ? (
+                              <div className="cat-inline-editor">
+                                <div className="cat-inline-editor-grid">
+                                  <label>
+                                    Control Title
+                                    <input
+                                      value={ctrlDraftTitle}
+                                      onChange={(e) => setCtrlDraftTitle(e.target.value)}
+                                    />
+                                  </label>
+                                  <label>
+                                    Accountable Owner
+                                    <input
+                                      value={ctrlDraftOwner}
+                                      onChange={(e) => setCtrlDraftOwner(e.target.value)}
+                                    />
+                                  </label>
+                                  <label>
+                                    Criticality
+                                    <select
+                                      value={ctrlDraftCrit}
+                                      onChange={(e) =>
+                                        setCtrlDraftCrit(e.target.value as CriticalityLevel)
+                                      }
+                                    >
+                                      <option value="CRITICAL">CRITICAL</option>
+                                      <option value="HIGH">HIGH</option>
+                                      <option value="MEDIUM">MEDIUM</option>
+                                      <option value="LOW">LOW</option>
+                                    </select>
+                                  </label>
+                                  <label>
+                                    Risk Weight (1–10)
+                                    <select
+                                      value={ctrlDraftWeight}
+                                      onChange={(e) => setCtrlDraftWeight(Number(e.target.value))}
+                                    >
+                                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => (
+                                        <option key={s} value={s}>
+                                          {s} / 10
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                  <label>
+                                    Control Type
+                                    <select
+                                      value={ctrlDraftType}
+                                      onChange={(e) =>
+                                        setCtrlDraftType(e.target.value as ControlType)
+                                      }
+                                    >
+                                      <option value="Preventive">Preventive</option>
+                                      <option value="Detective">Detective</option>
+                                      <option value="Corrective">Corrective</option>
+                                      <option value="Directive">Directive</option>
+                                    </select>
+                                  </label>
+                                  <label>
+                                    Review Frequency
+                                    <select
+                                      value={ctrlDraftFreq}
+                                      onChange={(e) =>
+                                        setCtrlDraftFreq(e.target.value as ControlFrequency)
+                                      }
+                                    >
+                                      <option value="Continuous">Continuous</option>
+                                      <option value="Per-Transaction">Per-Transaction</option>
+                                      <option value="Monthly">Monthly</option>
+                                      <option value="Quarterly">Quarterly</option>
+                                      <option value="Semi-Annual">Semi-Annual</option>
+                                      <option value="Annual">Annual</option>
+                                    </select>
+                                  </label>
+                                </div>
+                                <div className="cat-inline-editor-grid two-col">
+                                  <label>
+                                    Control Objective
+                                    <textarea
+                                      rows={2}
+                                      value={ctrlDraftObj}
+                                      onChange={(e) => setCtrlDraftObj(e.target.value)}
+                                    />
+                                  </label>
+                                  <label>
+                                    Evidence Expectations
+                                    <textarea
+                                      rows={2}
+                                      value={ctrlDraftEv}
+                                      onChange={(e) => setCtrlDraftEv(e.target.value)}
+                                    />
+                                  </label>
+                                </div>
+                                <div className="cat-inline-editor-foot">
+                                  <label className="report-check" style={{ margin: 0 }}>
+                                    <input
+                                      type="checkbox"
+                                      checked={ctrlDraftShariah}
+                                      onChange={(e) => setCtrlDraftShariah(e.target.checked)}
+                                    />
+                                    Shariah Review Required
+                                  </label>
+                                  <input
+                                    className="cat-bulk-reason"
+                                    placeholder="Audit reason for change (recorded in Audit Trail)..."
+                                    value={ctrlDraftReason}
+                                    onChange={(e) => setCtrlDraftReason(e.target.value)}
+                                  />
+                                  <div style={{ display: "flex", gap: 6 }}>
+                                    <button
+                                      type="button"
+                                      className="secondary"
+                                      onClick={() => setEditingControlId(null)}
+                                    >
+                                      Cancel
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="primary"
+                                      disabled={busyAction}
+                                      onClick={() => void handleSaveControlDetails(ctrl)}
+                                    >
+                                      <Check size={13} /> Save Changes
+                                    </button>
+                                  </div>
+                                </div>
                               </div>
-                              <div>
-                                <small>EVIDENCE EXPECTATIONS</small>
-                                <p>
-                                  {ctrl.evidence_expectations ||
-                                    "Approved control evidence artifacts required."}
-                                </p>
-                              </div>
-                              <div>
-                                <small>LINKED FRAMEWORKS ({linked.length})</small>
-                                {linked.length === 0 ? (
-                                  <p className="muted">
-                                    Not yet mapped to any framework. Click Map to propose linkage.
-                                  </p>
-                                ) : (
-                                  <ul className="cat-mini-map-list">
-                                    {linked.map((m) => (
-                                      <li key={m.id}>
-                                        <b>{m.framework_name}</b> ({m.clause_reference}) —{" "}
-                                        <span>{m.mapping_status}</span> · Ind. Review:{" "}
-                                        <span>{m.independent_review_status}</span>
-                                      </li>
-                                    ))}
-                                  </ul>
-                                )}
-                              </div>
-                            </div>
+                            ) : (
+                              <>
+                                <div className="cat-ctrl-detail-grid">
+                                  <div>
+                                    <small>CONTROL OBJECTIVE</small>
+                                    <p>{ctrl.control_objective || ctrl.description}</p>
+                                  </div>
+                                  <div>
+                                    <small>EVIDENCE EXPECTATIONS</small>
+                                    <p>
+                                      {ctrl.evidence_expectations ||
+                                        "Approved control evidence artifacts required."}
+                                    </p>
+                                  </div>
+                                  <div>
+                                    <div className="cat-detail-head-row">
+                                      <small>LINKED FRAMEWORKS ({linked.length})</small>
+                                      {canEdit && (
+                                        <button
+                                          type="button"
+                                          className="mini-btn"
+                                          onClick={() => startInlineControlEdit(ctrl)}
+                                        >
+                                          <PencilLine size={11} /> Edit Details
+                                        </button>
+                                      )}
+                                    </div>
+                                    {linked.length === 0 ? (
+                                      <p className="muted">
+                                        Not yet mapped to any framework. Click Map to propose
+                                        linkage.
+                                      </p>
+                                    ) : (
+                                      <ul className="cat-mini-map-list">
+                                        {linked.map((m) => (
+                                          <li key={m.id}>
+                                            <b>{m.framework_name}</b> ({m.clause_reference}) —{" "}
+                                            <span>{m.mapping_status}</span> · Ind. Review:{" "}
+                                            <span>{m.independent_review_status}</span>
+                                          </li>
+                                        ))}
+                                      </ul>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* Cross-Module Traceability Panel */}
+                                <div className="cat-trace-panel">
+                                  <div className="cat-detail-head-row">
+                                    <small>
+                                      CROSS-MODULE TRACEABILITY ({traceLinks.length}) — RISKS,
+                                      FINDINGS &amp; EVIDENCE
+                                    </small>
+                                  </div>
+
+                                  {traceLinks.length === 0 ? (
+                                    <p className="muted" style={{ margin: "4px 0", fontSize: 10 }}>
+                                      No linked enterprise risks, audit findings, or evidence
+                                      records yet.
+                                    </p>
+                                  ) : (
+                                    <div className="cat-trace-list">
+                                      {traceLinks.map((tl) => (
+                                        <div key={tl.id} className="cat-trace-item">
+                                          <span className={`cat-trace-type ${tl.target_type.toLowerCase()}`}>
+                                            {tl.target_type}
+                                          </span>
+                                          <b className="mono-cell">{tl.target_ref}</b>
+                                          <span>{tl.target_title}</span>
+                                          {tl.link_note && (
+                                            <small className="muted">· {tl.link_note}</small>
+                                          )}
+                                          {canEdit && (
+                                            <button
+                                              type="button"
+                                              className="cat-trace-remove"
+                                              aria-label={`Remove link ${tl.target_ref}`}
+                                              onClick={() => void handleDeleteTraceabilityLink(tl.id)}
+                                            >
+                                              <Trash2 size={11} />
+                                            </button>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+
+                                  {canEdit && (
+                                    <div className="cat-trace-add-row">
+                                      <select
+                                        className="rm-category-select"
+                                        aria-label="Traceability target type"
+                                        value={linkTargetType}
+                                        onChange={(e) => {
+                                          setLinkTargetType(e.target.value as ControlLinkTargetType);
+                                          setLinkTargetId(0);
+                                        }}
+                                      >
+                                        <option value="RISK">Risk</option>
+                                        <option value="FINDING">Audit Finding</option>
+                                        <option value="EVIDENCE">Evidence Artifact</option>
+                                      </select>
+                                      <select
+                                        className="rm-category-select"
+                                        style={{ maxWidth: 280 }}
+                                        aria-label="Select record to link"
+                                        value={linkTargetId}
+                                        onChange={(e) => setLinkTargetId(Number(e.target.value))}
+                                      >
+                                        <option value={0}>Select {linkTargetType.toLowerCase()}...</option>
+                                        {(linkTargetType === "RISK"
+                                          ? payload?.traceabilityTargets?.risks || []
+                                          : linkTargetType === "FINDING"
+                                            ? payload?.traceabilityTargets?.findings || []
+                                            : payload?.traceabilityTargets?.evidence || []
+                                        ).map((item) => (
+                                          <option key={item.id} value={item.id}>
+                                            {item.code} — {item.title}
+                                          </option>
+                                        ))}
+                                      </select>
+                                      <input
+                                        className="cat-bulk-reason"
+                                        placeholder="Optional traceability rationale..."
+                                        value={linkNote}
+                                        onChange={(e) => setLinkNote(e.target.value)}
+                                      />
+                                      <button
+                                        type="button"
+                                        className="mini-btn"
+                                        disabled={busyAction || !linkTargetId}
+                                        onClick={() => void handleCreateTraceabilityLink(ctrl.id)}
+                                      >
+                                        <Link2 size={12} /> Link Record
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </>
+                            )}
                           </td>
                         </motion.tr>
                       )}
@@ -1071,9 +2271,9 @@ export default function IfbGrcCatalog({
                 })}
                 {!filteredControls.length && (
                   <tr>
-                    <td colSpan={8} className="empty">
+                    <td colSpan={canEdit ? 10 : 9} className="empty">
                       <b>No controls match your active filters</b>
-                      <small>Clear one or more filters to view all 104 baseline controls.</small>
+                      <small>Clear one or more filters to view all baseline controls.</small>
                     </td>
                   </tr>
                 )}
@@ -1242,47 +2442,75 @@ export default function IfbGrcCatalog({
                 13 Core &amp; IFB Control Domains
               </h3>
               <small className="muted">
-                Select any domain to inspect its baseline controls, Shariah relevance, and unmapped
-                control gaps.
+                Select any domain bar or card to inspect its baseline controls, Shariah relevance,
+                and weighted risk score.
               </small>
             </div>
+            <button type="button" className="secondary" onClick={exportScorecardCsv}>
+              <Download size={13} /> Export Scorecard CSV
+            </button>
           </div>
 
+          <DomainRiskScoreChart
+            rows={domainChartRows}
+            onSelectDomain={(code) => {
+              setDomainFilter(code);
+              setFrameworkFilter("ALL");
+              setCoverageFilter("ALL");
+              setShariahOnly(false);
+              setActiveTab("controls");
+            }}
+          />
+
           <div className="cat-domain-grid">
-            {(payload?.domains || []).map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                className={d.is_ifb_specific ? "cat-domain-card ifb" : "cat-domain-card"}
-                onClick={() => {
-                  setDomainFilter(d.code);
-                  setCoverageFilter("ALL");
-                  setShariahOnly(false);
-                  setActiveTab("controls");
-                }}
-              >
-                <div className="cat-domain-head">
-                  <span className="cat-domain-idx tabular-nums">
-                    {String(d.sort_order).padStart(2, "0")} · {d.code}
-                  </span>
-                  {d.is_ifb_specific && (
-                    <span className="cat-ifb-tag">IFB Shariah Domain</span>
-                  )}
-                </div>
-                <b>{d.name}</b>
-                <p>{d.description}</p>
-                <div className="cat-domain-metrics tabular-nums">
-                  <span>{d.control_count} controls</span>
-                  <span>·</span>
-                  <span>{d.coverage_pct}% mapped</span>
-                  <span>·</span>
-                  <span>{d.unmapped_count} unmapped</span>
-                </div>
-                <div className="cat-domain-progress">
-                  <i style={{ width: `${d.coverage_pct}%` }} />
-                </div>
-              </button>
-            ))}
+            {(payload?.domains || []).map((d) => {
+              const score = domainScoreMap.get(d.code);
+              const totalWt = score?.totalWeight ?? d.total_risk_weight ?? 0;
+              const avgWt = score?.avgWeight ?? d.avg_risk_weight ?? 0;
+              const weightedPct = score?.weightedCoveragePct ?? d.weighted_coverage_pct ?? d.coverage_pct;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className={d.is_ifb_specific ? "cat-domain-card ifb" : "cat-domain-card"}
+                  onClick={() => {
+                    setDomainFilter(d.code);
+                    setFrameworkFilter("ALL");
+                    setCoverageFilter("ALL");
+                    setShariahOnly(false);
+                    setActiveTab("controls");
+                  }}
+                >
+                  <div className="cat-domain-head">
+                    <span className="cat-domain-idx tabular-nums">
+                      {String(d.sort_order).padStart(2, "0")} · {d.code}
+                    </span>
+                    {d.is_ifb_specific && (
+                      <span className="cat-ifb-tag">IFB Shariah Domain</span>
+                    )}
+                  </div>
+                  <b>{d.name}</b>
+                  <p>{d.description}</p>
+                  <div className="cat-domain-metrics tabular-nums">
+                    <span>{d.control_count} controls</span>
+                    <span>·</span>
+                    <span>{d.coverage_pct}% mapped</span>
+                    <span>·</span>
+                    <span>{d.unmapped_count} unmapped</span>
+                  </div>
+                  <div className="cat-domain-metrics tabular-nums" style={{ color: "#182e4b" }}>
+                    <span>Risk Wt: {totalWt}</span>
+                    <span>·</span>
+                    <span>Avg: {avgWt}/10</span>
+                    <span>·</span>
+                    <span>Weighted: {weightedPct}%</span>
+                  </div>
+                  <div className="cat-domain-progress">
+                    <i style={{ width: `${weightedPct}%` }} />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -2138,6 +3366,143 @@ export default function IfbGrcCatalog({
         </motion.div>
       )}
 
+      {/* TAB 6: IMMUTABLE CONTROL AUDIT TRAIL */}
+      {activeTab === "audit" && (
+        <motion.div
+          key="tab-audit"
+          initial={{ opacity: 0, y: 8, scale: 0.99 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.2, ease: CATALOG_EASE }}
+          className="panel cat-panel"
+        >
+          <div className="cat-filter-toolbar">
+            <div>
+              <h3 style={{ margin: 0, fontSize: 13, color: "#182e4b" }}>
+                Immutable Control Governance Audit Trail
+              </h3>
+              <small className="muted">
+                Tracks every risk-weight change, bulk update, inline detail edit, and cross-module
+                traceability link mutation with actor, role, and rationale.
+              </small>
+            </div>
+            <button type="button" className="secondary" onClick={exportAuditLogCsv}>
+              <Download size={13} /> Export Audit CSV
+            </button>
+          </div>
+
+          <div className="cat-filter-toolbar">
+            <div className="rm-header-search" style={{ maxWidth: 320 }}>
+              <Search size={15} />
+              <input
+                placeholder="Search control code, field, actor, or reason..."
+                value={auditQuery}
+                onChange={(e) => setAuditQuery(e.target.value)}
+              />
+              {auditQuery && (
+                <button
+                  type="button"
+                  className="rm-search-clear"
+                  onClick={() => setAuditQuery("")}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <select
+              className="rm-category-select"
+              aria-label="Filter audit events"
+              value={auditEventFilter}
+              onChange={(e) => setAuditEventFilter(e.target.value)}
+            >
+              <option value="ALL">All Events</option>
+              <option value="WEIGHT_UPDATE">Risk Weight Updates</option>
+              <option value="BULK_WEIGHT_UPDATE">Bulk Weight Updates</option>
+              <option value="DETAILS_UPDATE">Inline Detail Edits</option>
+              <option value="LINK_ADDED">Traceability Links Added</option>
+              <option value="LINK_REMOVED">Traceability Links Removed</option>
+            </select>
+          </div>
+
+          <div className="cat-table-wrap">
+            <table className="cat-table" style={{ minWidth: 820 }}>
+              <thead>
+                <tr>
+                  <th>Timestamp</th>
+                  <th>Control</th>
+                  <th>Event</th>
+                  <th>Field</th>
+                  <th>Previous → Updated</th>
+                  <th>Actor</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                {filteredAuditLogs.map((log) => (
+                  <tr key={log.id}>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      {new Date(log.created_at).toLocaleString()}
+                    </td>
+                    <td>
+                      <b className="mono-cell">{log.control_code}</b>
+                      <small style={{ display: "block", color: "#64748b", fontSize: 9 }}>
+                        {log.control_title}
+                      </small>
+                    </td>
+                    <td>{log.event_type.replaceAll("_", " ")}</td>
+                    <td>{log.field_label}</td>
+                    <td>
+                      <span className="muted">{log.old_value ?? "—"}</span>
+                      {" → "}
+                      <b style={{ color: "#182e4b" }}>{log.new_value}</b>
+                    </td>
+                    <td>
+                      <b>{log.changed_by}</b>
+                      {log.actor_role && (
+                        <small style={{ display: "block", color: "#64748b", fontSize: 8 }}>
+                          {log.actor_role}
+                        </small>
+                      )}
+                    </td>
+                    <td>{log.reason || "—"}</td>
+                  </tr>
+                ))}
+                {!filteredAuditLogs.length && (
+                  <tr>
+                    <td colSpan={7} className="empty">
+                      <b>No control audit entries match your filters</b>
+                      <small>
+                        Changes to risk weights, control details, and traceability links are logged
+                        automatically here.
+                      </small>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </motion.div>
+      )}
+
+      <CatalogBoardReportModal
+        open={showBoardReport}
+        onClose={() => setShowBoardReport(false)}
+        totalControls={payload?.controls.length ?? 0}
+        totalRiskWeight={overallRiskScore.totalWeight}
+        avgRiskWeight={overallRiskScore.avgWeight}
+        weightedCoveragePct={overallRiskScore.weightedCoveragePct}
+        approvedCoveragePct={summary?.approvedCoveragePct ?? 0}
+        unmappedControls={summary?.unmappedControlsCount ?? 0}
+        traceabilityLinksCount={payload?.controlLinks?.length ?? 0}
+        domainRows={domainChartRows}
+        criticalHighWeightControls={criticalHighWeightControls}
+        governanceNotice={
+          payload?.governanceNotice ||
+          "A framework mapping is not automatically proof of compliance. Actual compliance requires control assessment and verified supporting evidence."
+        }
+        onExportScorecardCsv={exportScorecardCsv}
+      />
+
       {/* Modal: Create Framework-to-Control Mapping */}
       {canEdit && showNewMapping && (
         <div className="overlay">
@@ -2325,7 +3690,11 @@ export default function IfbGrcCatalog({
                 Criticality
                 <select
                   value={newCtrlCrit}
-                  onChange={(e) => setNewCtrlCrit(e.target.value as CriticalityLevel)}
+                  onChange={(e) => {
+                    const nextCrit = e.target.value as CriticalityLevel;
+                    setNewCtrlCrit(nextCrit);
+                    setNewCtrlRiskWeight(defaultRiskWeightForCriticality(nextCrit));
+                  }}
                 >
                   <option value="CRITICAL">CRITICAL</option>
                   <option value="HIGH">HIGH</option>
@@ -2334,13 +3703,27 @@ export default function IfbGrcCatalog({
                 </select>
               </label>
               <label>
-                Accountable Owner
-                <input
-                  value={newCtrlOwner}
-                  onChange={(e) => setNewCtrlOwner(e.target.value)}
-                />
+                Risk Weight (1–10)
+                <select
+                  value={newCtrlRiskWeight}
+                  onChange={(e) => setNewCtrlRiskWeight(Number(e.target.value))}
+                >
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((score) => (
+                    <option key={score} value={score}>
+                      {score} / 10
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
+
+            <label>
+              Accountable Owner
+              <input
+                value={newCtrlOwner}
+                onChange={(e) => setNewCtrlOwner(e.target.value)}
+              />
+            </label>
 
             <label>
               Control Objective

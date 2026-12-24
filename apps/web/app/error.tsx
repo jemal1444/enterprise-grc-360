@@ -77,6 +77,17 @@ export default function AppErrorBoundary({
           <button type="button" className="secondary" onClick={() => reset()}>
             <ShieldCheck size={15} /> Reload view
           </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                window.location.assign("/?view=Overview");
+              }
+            }}
+          >
+            Return to Dashboard
+          </button>
         </div>
       </div>
     </main>

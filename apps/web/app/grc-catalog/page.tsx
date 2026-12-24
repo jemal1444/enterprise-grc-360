@@ -3,15 +3,33 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
+  Activity,
+  AlertTriangle,
   ArrowLeft,
   ArrowUpRight,
+  BarChart3,
   BookOpenCheck,
+  Building2,
+  ChevronDown,
   ChevronRight,
+  ClipboardCheck,
+  ClipboardList,
+  Cpu,
+  Database,
+  FileCheck2,
+  Globe2,
   Landmark,
+  Layers,
   LayoutDashboard,
+  ListChecks,
+  LockKeyhole,
   LogOut,
   Menu,
+  Network,
+  Scale,
+  Settings,
   ShieldCheck,
+  Users,
   X,
 } from "lucide-react";
 import IfbGrcCatalog from "@/components/IfbGrcCatalog";
@@ -24,8 +42,42 @@ import {
   clearClientSession,
   loadClientSession,
   saveClientSession,
+  subscribeSessionChange,
 } from "@/lib/client-session";
 import type { GrcRole, RolePermissions } from "@/lib/grc-store";
+
+const SIDEBAR_PRIMARY_AUDIT: Array<{ key: string; icon: typeof LayoutDashboard }> = [
+  { key: "Audit Dashboard", icon: LayoutDashboard },
+  { key: "IS Audit Assessments", icon: Cpu },
+  { key: "AI Governance Framework", icon: ShieldCheck },
+  { key: "AI Acceptable-Use Policy", icon: FileCheck2 },
+  { key: "AI Compliance Checklist", icon: ListChecks },
+  { key: "Findings Register", icon: AlertTriangle },
+];
+
+const SIDEBAR_SECONDARY_AUDIT: Array<{ key: string; icon: typeof LayoutDashboard }> = [
+  { key: "Audit Plan & Universe", icon: Globe2 },
+  { key: "Fieldwork & Checklists", icon: ClipboardCheck },
+  { key: "NBE Follow-up Tracker", icon: ClipboardList },
+];
+
+const SIDEBAR_PRIMARY_GRC: Array<{ key: string; icon: typeof Landmark }> = [
+  { key: "Enterprise Risk", icon: Scale },
+  { key: "Compliance", icon: ShieldCheck },
+  { key: "Dashboards & Analytics", icon: BarChart3 },
+  { key: "IT Infrastructure Assessment", icon: Network },
+];
+
+const SIDEBAR_SECONDARY_GRC: Array<{ key: string; icon: typeof Landmark }> = [
+  { key: "Governance", icon: Landmark },
+  { key: "Control Management", icon: ClipboardCheck },
+  { key: "Cybersecurity GRC", icon: LockKeyhole },
+  { key: "Incident & Issue Management", icon: AlertTriangle },
+  { key: "KPI & KRI Management", icon: Activity },
+  { key: "Privacy", icon: Database },
+  { key: "Program Management", icon: Layers },
+  { key: "Third-Party Risk", icon: Building2 },
+];
 
 const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim() || "/api";
 
@@ -49,9 +101,23 @@ export default function GrcCatalogPage() {
   const [error, setError] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
+  const [showMoreAuditNav, setShowMoreAuditNav] = useState(false);
+  const [showMoreGrcNav, setShowMoreGrcNav] = useState(false);
   const [toast, setToast] = useState("");
 
   const [activeApiBase, setActiveApiBase] = useState<string>(CONFIGURED_API);
+
+  useEffect(() => {
+    return subscribeSessionChange((session) => {
+      if (!session) return;
+      setToken(session.accessToken);
+      setRefresh(session.refreshToken);
+      setUsername(session.username);
+      setDisplayName(session.displayName || session.username);
+      setRole(session.role);
+      setPermissions(session.permissions);
+    });
+  }, []);
 
   const applySession = useCallback(
     (s: {
@@ -378,23 +444,140 @@ export default function GrcCatalogPage() {
         </div>
 
         <div className="sidebar-scroll">
-          <div className="navlabel">NAVIGATION</div>
-          <Link href="/" title="Executive Dashboard" className="nav" style={{ textDecoration: "none" }}>
+          <div className="navlabel">WORKSPACE</div>
+          <Link href="/" title="Executive Dashboard" className="nav" style={{ textDecoration: "none" }} onClick={() => setMobileNav(false)}>
             <LayoutDashboard /> Executive Dashboard
           </Link>
-          <Link href="/grc-catalog" title="IFB Control Catalog" className="nav active" style={{ textDecoration: "none" }}>
+          <Link href="/grc-catalog" title="IFB Control Catalog" className="nav active" style={{ textDecoration: "none" }} onClick={() => setMobileNav(false)}>
             <BookOpenCheck /> IFB Control Catalog
           </Link>
+          <Link href="/?view=Workflow%20Center" title="Workflow Center" className="nav" style={{ textDecoration: "none" }} onClick={() => setMobileNav(false)}>
+            <Layers /> Workflow Center
+          </Link>
+
+          <div className="navlabel">AUDIT &amp; ASSURANCE</div>
+          {SIDEBAR_PRIMARY_AUDIT.map(({ key, icon: Icon }) => (
+            <Link
+              key={key}
+              href={`/?view=${encodeURIComponent(key)}`}
+              title={key}
+              className="nav"
+              style={{ textDecoration: "none" }}
+              onClick={() => setMobileNav(false)}
+            >
+              <Icon /> {key}
+            </Link>
+          ))}
+          <Link
+            href="/?view=NBE%20Audit%20Checklist"
+            title="NBE Audit Checklist"
+            className="nav"
+            style={{ textDecoration: "none" }}
+            onClick={() => setMobileNav(false)}
+          >
+            <FileCheck2 /> NBE Audit Checklist
+          </Link>
+
+          <button
+            type="button"
+            title="More Audit Views"
+            className="nav-collapse-btn"
+            onClick={() => setShowMoreAuditNav((prev) => !prev)}
+            aria-expanded={showMoreAuditNav}
+          >
+            <span className="nav-collapse-left">
+              {showMoreAuditNav ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              <span>More Audit Views</span>
+            </span>
+            <span className="nav-collapse-count">{SIDEBAR_SECONDARY_AUDIT.length}</span>
+          </button>
+          {showMoreAuditNav && (
+            <div className="nav-sub-group">
+              {SIDEBAR_SECONDARY_AUDIT.map(({ key, icon: Icon }) => (
+                <Link
+                  key={key}
+                  href={`/?view=${encodeURIComponent(key)}`}
+                  title={key}
+                  className="nav nav-sub"
+                  style={{ textDecoration: "none" }}
+                  onClick={() => setMobileNav(false)}
+                >
+                  <Icon /> {key}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          <div className="navlabel">GRC MODULES</div>
+          {SIDEBAR_PRIMARY_GRC.map(({ key, icon: Icon }) => (
+            <Link
+              key={key}
+              href={`/?view=${encodeURIComponent(key)}`}
+              title={key}
+              className="nav"
+              style={{ textDecoration: "none" }}
+              onClick={() => setMobileNav(false)}
+            >
+              <Icon /> {key}
+            </Link>
+          ))}
+
+          <button
+            type="button"
+            title="More GRC Modules"
+            className="nav-collapse-btn"
+            onClick={() => setShowMoreGrcNav((prev) => !prev)}
+            aria-expanded={showMoreGrcNav}
+          >
+            <span className="nav-collapse-left">
+              {showMoreGrcNav ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+              <span>More GRC Modules</span>
+            </span>
+            <span className="nav-collapse-count">{SIDEBAR_SECONDARY_GRC.length}</span>
+          </button>
+          {showMoreGrcNav && (
+            <div className="nav-sub-group">
+              {SIDEBAR_SECONDARY_GRC.map(({ key, icon: Icon }) => (
+                <Link
+                  key={key}
+                  href={`/?view=${encodeURIComponent(key)}`}
+                  title={key}
+                  className="nav nav-sub"
+                  style={{ textDecoration: "none" }}
+                  onClick={() => setMobileNav(false)}
+                >
+                  <Icon /> {key}
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {permissions.canManageUsersAndConfig && (
+            <>
+              <div className="navlabel navlabel-bottom">ADMINISTRATION</div>
+              <Link
+                href="/?view=User%20%26%20Role%20Management"
+                title="User & Role Management"
+                className="nav"
+                style={{ textDecoration: "none" }}
+                onClick={() => setMobileNav(false)}
+              >
+                <Users /> User &amp; Role Management
+              </Link>
+              <Link
+                href="/?view=Configuration"
+                title="Configuration"
+                className="nav"
+                style={{ textDecoration: "none" }}
+                onClick={() => setMobileNav(false)}
+              >
+                <Settings /> Configuration
+              </Link>
+            </>
+          )}
         </div>
 
         <div className="navbottom">
-          <div className="support-card">
-            <div className="support-icon">
-              <ShieldCheck size={17} />
-            </div>
-            <b>R1.8 IFB Taxonomy</b>
-            <small>13 domains · 104 controls · 16 frameworks</small>
-          </div>
           <button className="nav" title="Sign out" onClick={logout}>
             <LogOut /> Sign out
           </button>

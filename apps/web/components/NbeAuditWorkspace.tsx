@@ -18,6 +18,8 @@ import {
   ShieldAlert,
   UploadCloud,
 } from "lucide-react";
+import { normalizeArrayPayload } from "@/lib/api-normalize";
+import { refreshClientSession } from "@/lib/client-session";
 
 export type NbeAuditView = "NBE Audit Checklist" | "NBE Follow-up Tracker";
 
@@ -181,28 +183,43 @@ export default function NbeAuditWorkspace({
 
   const loadNbeData = useCallback(async () => {
     if (!token) return;
-    const headers = { Authorization: `Bearer ${token}` };
-    try {
-      const [reqRes, fupRes, evReqRes, evFupRes] = await Promise.all([
+    const runFetch = (t: string) => {
+      const headers = { Authorization: `Bearer ${t}` };
+      return Promise.all([
         fetch(`${apiBase}/nbe/requirements`, { headers }),
         fetch(`${apiBase}/nbe/follow-ups`, { headers }),
         fetch(`${apiBase}/evidence?entityType=NBE_REQUIREMENT`, { headers }),
         fetch(`${apiBase}/evidence?entityType=NBE_FOLLOWUP`, { headers }),
       ]);
+    };
+    try {
+      let [reqRes, fupRes, evReqRes, evFupRes] = await runFetch(token);
+      if (reqRes.status === 401 || fupRes.status === 401) {
+        const refreshed = await refreshClientSession(apiBase);
+        if (refreshed?.accessToken) {
+          [reqRes, fupRes, evReqRes, evFupRes] = await runFetch(refreshed.accessToken);
+        }
+      }
       if (reqRes.ok) {
-        const d = await reqRes.json();
-        setImported(Boolean(d.imported));
-        setFilename(d.filename || null);
-        setRequirements(d.requirements || []);
-        setExamRequests(d.examRequests || []);
-        setSubmissions(d.submissions || []);
+        const d = await reqRes.json().catch(() => null);
+        if (d && typeof d === "object") {
+          setImported(Boolean(d.imported));
+          setFilename(d.filename || null);
+          setRequirements(normalizeArrayPayload<NbeRequirement>(d.requirements));
+          setExamRequests(normalizeArrayPayload<NbeExamRequest>(d.examRequests));
+          setSubmissions(normalizeArrayPayload<NbeSubmissionPack>(d.submissions));
+        }
       }
       if (fupRes.ok) {
-        setNbeFollowUps(await fupRes.json());
+        setNbeFollowUps(normalizeArrayPayload<NbeFollowUp>(await fupRes.json().catch(() => [])));
       }
       const combinedEvidence: EvidenceItem[] = [];
-      if (evReqRes.ok) combinedEvidence.push(...(await evReqRes.json()));
-      if (evFupRes.ok) combinedEvidence.push(...(await evFupRes.json()));
+      if (evReqRes.ok) {
+        combinedEvidence.push(...normalizeArrayPayload<EvidenceItem>(await evReqRes.json().catch(() => [])));
+      }
+      if (evFupRes.ok) {
+        combinedEvidence.push(...normalizeArrayPayload<EvidenceItem>(await evFupRes.json().catch(() => [])));
+      }
       setEvidence(combinedEvidence);
     } catch {
       onNotify("Unable to load NBE Audit workspace");
@@ -981,6 +998,47 @@ export default function NbeAuditWorkspace({
                             ? "Revoke attestation"
                             : "Attest clause compliance"}
                         </button>
+                        {(selectedReq.compliance_status === "NON_COMPLIANT" ||
+                          selectedReq.compliance_status === "PARTIALLY_COMPLIANT") && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            style={{ color: "#b91c1c", borderColor: "#fca5a5" }}
+                            onClick={async () => {
+                              try {
+                                const res = await fetch(`${apiBase}/remediation/escalate`, {
+                                  method: "POST",
+                                  headers: {
+                                    "Content-Type": "application/json",
+                                    Authorization: `Bearer ${token}`,
+                                  },
+                                  body: JSON.stringify({
+                                    sourceType: "NBE_GAP",
+                                    sourceId: selectedReq.id,
+                                  }),
+                                });
+                                const payload = (await res.json().catch(() => ({}))) as {
+                                  finding?: { finding_code?: string };
+                                  alreadyExists?: boolean;
+                                  message?: string;
+                                };
+                                if (res.ok) {
+                                  onNotify(
+                                    payload.alreadyExists
+                                      ? `Finding ${payload.finding?.finding_code || ""} already tracks this gap.`
+                                      : `Escalated to ${payload.finding?.finding_code || "Audit Finding"} + Work Item + Approval.`
+                                  );
+                                } else {
+                                  onNotify(payload.message || "Unable to escalate NBE gap.");
+                                }
+                              } catch {
+                                onNotify("Network error while escalating NBE gap.");
+                              }
+                            }}
+                          >
+                            Escalate to Finding
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}

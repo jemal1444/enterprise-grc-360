@@ -118,7 +118,51 @@ public class AuditOperationsController {
     }
 
     @GetMapping("/checklists/templates")
-    public List<Map<String,Object>> checklistTemplates(){return jdbc.queryForList("select t.id,t.name,t.source_filename,t.created_by,t.created_at,count(i.id) item_count from checklist_template t left join checklist_item i on i.template_id=t.id group by t.id order by t.created_at desc");}
+    public List<Map<String, Object>> checklistTemplates(@RequestParam(required = false) String status) {
+        String sql = "select t.id, t.name, t.source_filename, t.created_by, t.created_at, " +
+            "coalesce(t.status, 'ACTIVE') as status, t.engagement_id, t.completed_at, t.reviewed_by " +
+            "from checklist_template t ";
+        List<Map<String, Object>> templates = StringUtils.hasText(status)
+            ? jdbc.queryForList(sql + "where upper(coalesce(t.status, 'ACTIVE')) = upper(?) order by t.created_at desc", status.trim())
+            : jdbc.queryForList(sql + "order by t.created_at desc");
+
+        List<Map<String, Object>> allItems = jdbc.queryForList(
+            "select id, template_id, item_ref, question, expected_evidence, control_id, sort_order, " +
+            "coalesce(result, 'PENDING') as result, auditor_comment, tested_by, tested_at " +
+            "from checklist_item order by sort_order asc, id asc"
+        );
+
+        Map<Long, List<Map<String, Object>>> itemsByTemplate = new HashMap<>();
+        for (Map<String, Object> item : allItems) {
+            Object tidObj = item.get("template_id");
+            if (tidObj instanceof Number n) {
+                itemsByTemplate.computeIfAbsent(n.longValue(), k -> new ArrayList<>()).add(item);
+            }
+        }
+
+        List<Map<String, Object>> out = new ArrayList<>(templates.size());
+        for (Map<String, Object> tmpl : templates) {
+            Map<String, Object> row = new LinkedHashMap<>(tmpl);
+            long tid = ((Number) tmpl.get("id")).longValue();
+            List<Map<String, Object>> items = itemsByTemplate.getOrDefault(tid, List.of());
+            int pass = 0, fail = 0, na = 0, tested = 0;
+            for (Map<String, Object> item : items) {
+                String res = Objects.toString(item.get("result"), "PENDING").toUpperCase(Locale.ROOT);
+                if (!"PENDING".equals(res)) tested++;
+                if ("PASS".equals(res)) pass++;
+                else if ("FAIL".equals(res)) fail++;
+                else if ("N/A".equals(res)) na++;
+            }
+            row.put("item_count", items.size());
+            row.put("pass_count", pass);
+            row.put("fail_count", fail);
+            row.put("na_count", na);
+            row.put("tested_count", tested);
+            row.put("items", items);
+            out.add(row);
+        }
+        return out;
+    }
 
     @PreAuthorize("hasAnyRole('GRC_ADMIN','INTERNAL_AUDITOR')")
     @PostMapping(value="/evidence",consumes="multipart/form-data")
@@ -147,8 +191,20 @@ public class AuditOperationsController {
     }
 
     @GetMapping("/evidence")
-    public List<Map<String,Object>> evidence(@RequestParam String entityType,@RequestParam long entityId){
-        return jdbc.queryForList("select id,entity_type,entity_id,original_filename,content_type,byte_size,sha256,classification,uploaded_by,uploaded_at from evidence_object where entity_type=? and entity_id=? order by uploaded_at desc",entityType,entityId);
+    public List<Map<String,Object>> evidence(@RequestParam String entityType,
+                                             @RequestParam(required = false) Long entityId){
+        if (entityId != null) {
+            return jdbc.queryForList(
+                "select id,entity_type,entity_id,original_filename,content_type,byte_size,sha256,classification,uploaded_by,uploaded_at " +
+                "from evidence_object where upper(entity_type)=upper(?) and entity_id=? order by uploaded_at desc",
+                entityType.trim(), entityId
+            );
+        }
+        return jdbc.queryForList(
+            "select id,entity_type,entity_id,original_filename,content_type,byte_size,sha256,classification,uploaded_by,uploaded_at " +
+            "from evidence_object where upper(entity_type)=upper(?) order by uploaded_at desc",
+            entityType.trim()
+        );
     }
 
     @GetMapping("/evidence/{id}/download")
@@ -163,11 +219,197 @@ public class AuditOperationsController {
     }
 
     @GetMapping("/audit/dashboard")
-    public Map<String,Object> auditDashboard(){
-        Map<String,Object> plans=jdbc.queryForMap("select count(*) filter(where status not in ('CLOSED','CANCELLED')) active_engagements from audit_engagement");
-        Map<String,Object> findings=jdbc.queryForMap("select count(*) total,count(*) filter(where status not in ('CLOSED','VERIFIED')) open,count(*) filter(where upper(severity) in ('CRITICAL','HIGH') and status not in ('CLOSED','VERIFIED')) priority from finding");
-        Map<String,Object> actions=jdbc.queryForMap("select count(*) total,count(*) filter(where status not in ('CLOSED','VERIFIED')) open,count(*) filter(where due_date<current_date and status not in ('CLOSED','VERIFIED')) overdue from audit_follow_up");
-        return Map.of("activeEngagements",plans.get("active_engagements"),"findings",findings,"followUps",actions);
+    public Map<String, Object> auditDashboard() {
+        List<Map<String, Object>> engagements = jdbc.queryForList(
+            "select * from audit_engagement order by coalesce(updated_at, now()) desc, id desc"
+        );
+        List<Map<String, Object>> findings = jdbc.queryForList(
+            "select * from finding order by created_at desc, id desc"
+        );
+        List<Map<String, Object>> followUps = jdbc.queryForList(
+            "select * from audit_follow_up order by due_date nulls last, created_at desc"
+        );
+        List<Map<String, Object>> nbeFollowUps = jdbc.queryForList(
+            "select * from nbe_follow_up"
+        );
+        List<Map<String, Object>> universe = jdbc.queryForList(
+            "select * from audit_universe_entity"
+        );
+
+        String todayStr = LocalDate.now().toString();
+        int completed = 0;
+        int inProgress = 0;
+        int planned = 0;
+        Map<String, Integer> ratingCounts = new LinkedHashMap<>();
+        ratingCounts.put("SATISFACTORY", 0);
+        ratingCounts.put("NEEDS_IMPROVEMENT", 0);
+        ratingCounts.put("UNSATISFACTORY", 0);
+        ratingCounts.put("UNRATED", 0);
+
+        List<Map<String, Object>> upcomingAudits = new ArrayList<>();
+        for (Map<String, Object> e : engagements) {
+            String st = Objects.toString(e.get("status"), "PLANNED").toUpperCase(Locale.ROOT);
+            if ("COMPLETED".equals(st) || "CLOSED".equals(st)) {
+                completed++;
+            } else if ("IN_PROGRESS".equals(st) || "FIELDWORK".equals(st) || "REPORTING".equals(st)) {
+                inProgress++;
+            } else if ("PLANNED".equals(st)) {
+                planned++;
+                if (upcomingAudits.size() < 5) {
+                    upcomingAudits.add(e);
+                }
+            }
+            String rating = Objects.toString(e.get("overall_rating"), "UNRATED").toUpperCase(Locale.ROOT);
+            if (!ratingCounts.containsKey(rating)) {
+                rating = "UNRATED";
+            }
+            ratingCounts.put(rating, ratingCounts.get(rating) + 1);
+        }
+
+        int ratedCount = ratingCounts.get("SATISFACTORY") + ratingCounts.get("NEEDS_IMPROVEMENT") + ratingCounts.get("UNSATISFACTORY");
+        String dominantRating = ratingCounts.get("UNSATISFACTORY") > 0
+            ? "UNSATISFACTORY"
+            : (ratingCounts.get("NEEDS_IMPROVEMENT") >= ratingCounts.get("SATISFACTORY") && ratedCount > 0)
+                ? "NEEDS_IMPROVEMENT"
+                : ratedCount > 0 ? "SATISFACTORY" : "UNRATED";
+
+        int openFindingsCount = 0;
+        int highRiskFindingsCount = 0;
+        int overdueFindings = 0;
+        Map<String, Integer> findingsByRating = new LinkedHashMap<>();
+        findingsByRating.put("CRITICAL", 0);
+        findingsByRating.put("HIGH", 0);
+        findingsByRating.put("MEDIUM", 0);
+        findingsByRating.put("LOW", 0);
+
+        int d0_30 = 0, d31_60 = 0, d61_90 = 0, d90Plus = 0;
+        long nowMs = System.currentTimeMillis();
+        List<Map<String, Object>> priorityQueue = new ArrayList<>();
+
+        for (Map<String, Object> f : findings) {
+            String st = Objects.toString(f.get("status"), "OPEN").toUpperCase(Locale.ROOT);
+            if ("CLOSED".equals(st) || "VERIFIED".equals(st)) continue;
+
+            openFindingsCount++;
+            String sev = Objects.toString(f.get("severity"), "MEDIUM").toUpperCase(Locale.ROOT);
+            if ("CRITICAL".equals(sev) || "HIGH".equals(sev)) {
+                highRiskFindingsCount++;
+            }
+            if (findingsByRating.containsKey(sev)) {
+                findingsByRating.put(sev, findingsByRating.get(sev) + 1);
+            }
+
+            String dueDateStr = f.get("due_date") != null ? f.get("due_date").toString().substring(0, Math.min(10, f.get("due_date").toString().length())) : null;
+            boolean isOverdue = dueDateStr != null && !dueDateStr.isBlank() && dueDateStr.compareTo(todayStr) < 0;
+            if (isOverdue) {
+                overdueFindings++;
+            }
+
+            long createdMs = nowMs;
+            Object createdObj = f.get("created_at");
+            if (createdObj instanceof java.sql.Timestamp ts) {
+                createdMs = ts.getTime();
+            }
+            long ageDays = Math.max(0L, (nowMs - createdMs) / 86_400_000L);
+            if (ageDays <= 30) d0_30++;
+            else if (ageDays <= 60) d31_60++;
+            else if (ageDays <= 90) d61_90++;
+            else d90Plus++;
+
+            boolean escalated = Boolean.TRUE.equals(f.get("escalated"));
+            if (("CRITICAL".equals(sev) || "HIGH".equals(sev) || escalated) && priorityQueue.size() < 6) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "finding-" + f.get("id"));
+                item.put("kind", "FINDING");
+                item.put("ref", Objects.toString(f.get("finding_code"), "FND-" + f.get("id")));
+                item.put("title", Objects.toString(f.get("title"), "Audit Finding"));
+                item.put("owner", Objects.toString(f.get("owner"), "Unassigned"));
+                item.put("priority", sev);
+                item.put("dueDate", dueDateStr != null ? dueDateStr : "—");
+                item.put("status", st);
+                item.put("overdue", isOverdue);
+                priorityQueue.add(item);
+            }
+        }
+
+        int overdueFollowUps = 0;
+        for (Map<String, Object> u : followUps) {
+            String st = Objects.toString(u.get("status"), "OPEN").toUpperCase(Locale.ROOT);
+            if ("CLOSED".equals(st) || "VERIFIED".equals(st)) continue;
+            String dueDateStr = u.get("due_date") != null ? u.get("due_date").toString().substring(0, Math.min(10, u.get("due_date").toString().length())) : null;
+            boolean isOverdue = dueDateStr != null && !dueDateStr.isBlank() && dueDateStr.compareTo(todayStr) < 0;
+            if (isOverdue) overdueFollowUps++;
+            if (priorityQueue.size() < 6) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("id", "followup-" + u.get("id"));
+                item.put("kind", "FOLLOW_UP");
+                item.put("ref", Objects.toString(u.get("action_code"), "FUP-" + u.get("id")));
+                item.put("title", Objects.toString(u.get("action_title"), "Follow-up Action"));
+                item.put("owner", Objects.toString(u.get("action_owner"), "Unassigned"));
+                item.put("priority", isOverdue ? "HIGH" : "MEDIUM");
+                item.put("dueDate", dueDateStr != null ? dueDateStr : "—");
+                item.put("status", st);
+                item.put("overdue", isOverdue);
+                priorityQueue.add(item);
+            }
+        }
+
+        int overdueNbeFollowUps = 0;
+        for (Map<String, Object> nu : nbeFollowUps) {
+            String st = Objects.toString(nu.get("status"), "OPEN").toUpperCase(Locale.ROOT);
+            if ("VERIFIED".equals(st) || "CLOSED".equals(st)) continue;
+            String dueDateStr = Objects.toString(nu.get("due_date"), "");
+            if (!dueDateStr.isBlank() && dueDateStr.compareTo(todayStr) < 0) {
+                overdueNbeFollowUps++;
+            }
+        }
+
+        int totalEntities = universe.size();
+        int highRiskEntities = 0;
+        int coveredOrActiveEntities = 0;
+        for (Map<String, Object> u : universe) {
+            String rr = Objects.toString(u.get("risk_rating"), "MEDIUM").toUpperCase(Locale.ROOT);
+            String cs = Objects.toString(u.get("coverage_status"), "UNAUDITED").toUpperCase(Locale.ROOT);
+            if ("CRITICAL".equals(rr) || "HIGH".equals(rr)) highRiskEntities++;
+            if ("COVERED".equals(cs) || "IN_PROGRESS".equals(cs)) coveredOrActiveEntities++;
+        }
+        int coveragePct = totalEntities > 0 ? Math.round((coveredOrActiveEntities * 100.0f) / totalEntities) : 0;
+        int totalEng = engagements.size();
+        int completionPct = totalEng > 0 ? Math.round((completed * 100.0f) / totalEng) : 0;
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("auditsCompleted", completed);
+        out.put("auditsPlanned", totalEng);
+        out.put("auditsInProgress", inProgress);
+        out.put("auditsPending", planned);
+        out.put("openFindingsCount", openFindingsCount);
+        out.put("highRiskFindingsCount", highRiskFindingsCount);
+        out.put("actionsOverdueCount", overdueFindings + overdueFollowUps + overdueNbeFollowUps);
+        out.put("overdueBreakdown", Map.of("findings", overdueFindings, "actions", overdueFollowUps + overdueNbeFollowUps));
+        out.put("overallRating", Map.of("summary", dominantRating, "counts", ratingCounts));
+        out.put("planProgress", Map.of(
+            "total", totalEng,
+            "completed", completed,
+            "inProgress", inProgress,
+            "pending", planned,
+            "completionPct", completionPct
+        ));
+        out.put("findingsByRating", findingsByRating);
+        out.put("findingsAging", Map.of(
+            "d0_30", d0_30,
+            "d31_60", d31_60,
+            "d61_90", d61_90,
+            "d90_plus", d90Plus
+        ));
+        out.put("auditUniverse", Map.of(
+            "totalEntities", totalEntities,
+            "highRiskEntities", highRiskEntities,
+            "coveragePct", coveragePct
+        ));
+        out.put("recentActivity", engagements.subList(0, Math.min(5, engagements.size())));
+        out.put("upcomingAudits", upcomingAudits);
+        out.put("priorityQueue", priorityQueue);
+        return out;
     }
 
     @GetMapping("/risks/heatmap")
