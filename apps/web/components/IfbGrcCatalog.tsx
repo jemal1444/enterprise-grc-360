@@ -50,8 +50,10 @@ import { refreshClientSession } from "@/lib/client-session";
 import {
   CatalogBoardReportModal,
   DomainRiskScoreChart,
+  RiskWeightDistributionChart,
   downloadCsvFile,
   type DomainScoreChartRow,
+  type RiskWeightDistributionRow,
 } from "@/components/IfbCatalogChartsAndReport";
 
 export interface CatalogControlItem {
@@ -515,6 +517,97 @@ export default function IfbGrcCatalog({
         getControlRiskWeight(c) >= HIGH_RISK_WEIGHT_THRESHOLD
     ).length;
   }, [filteredControls]);
+
+  const riskWeightDistributionRows = useMemo<RiskWeightDistributionRow[]>(() => {
+    const controls = payload?.controls || [];
+    const activeGroup = frameworkFilter.startsWith("GROUP:")
+      ? FRAMEWORK_QUICK_GROUPS.find((g) => g.key === frameworkFilter) || null
+      : null;
+    const activeFwId = frameworkFilter.startsWith("FW:")
+      ? Number(frameworkFilter.slice(3))
+      : null;
+    const q = controlQuery.trim().toLowerCase();
+    const tableQ = tableSearchQuery.trim().toLowerCase();
+
+    const scoped = controls.filter((c) => {
+      if (domainFilter !== "ALL" && c.domain_code !== domainFilter) return false;
+      if (typeFilter !== "ALL" && c.control_type !== typeFilter) return false;
+      if (criticalityFilter !== "ALL" && c.criticality !== criticalityFilter) return false;
+      if (shariahOnly && !c.shariah_relevant) return false;
+
+      const ctrlMappings = mappingsByControl.get(c.id) || [];
+      if (activeGroup) {
+        if (!ctrlMappings.some((m) => activeGroup.match(m.framework_code || "", m.framework_name || ""))) {
+          return false;
+        }
+      } else if (activeFwId !== null) {
+        if (!ctrlMappings.some((m) => m.framework_id === activeFwId)) {
+          return false;
+        }
+      }
+
+      const hasAnyMapping = ctrlMappings.length > 0;
+      const hasApprovedMapping = ctrlMappings.some((m) => m.mapping_status === "APPROVED");
+      if (coverageFilter === "UNMAPPED" && hasAnyMapping) return false;
+      if (coverageFilter === "UNAPPROVED" && hasApprovedMapping) return false;
+      if (coverageFilter === "APPROVED" && !hasApprovedMapping) return false;
+
+      if (evidenceFilter === "BACKED" && !c.evidence_backed) return false;
+      if (evidenceFilter === "STALE" && (c.stale_evidence_count || 0) <= 0) return false;
+      if (
+        evidenceFilter === "NONE" &&
+        ((c.fresh_evidence_count || 0) > 0 || (c.stale_evidence_count || 0) > 0)
+      ) {
+        return false;
+      }
+
+      if (q) {
+        const hay = `${c.control_code} ${c.title} ${c.domain} ${c.control_objective || ""} ${
+          c.evidence_expectations || ""
+        } ${c.owner || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (tableQ && !`${c.control_code} ${c.title}`.toLowerCase().includes(tableQ)) return false;
+      return true;
+    });
+
+    const counts = new Map<number, number>();
+    for (let w = 1; w <= 10; w++) counts.set(w, 0);
+    for (const ctrl of scoped) {
+      const w = Math.max(1, Math.min(10, Math.round(getControlRiskWeight(ctrl))));
+      counts.set(w, (counts.get(w) || 0) + 1);
+    }
+
+    const total = scoped.length;
+    return Array.from({ length: 10 }, (_, idx) => {
+      const weight = idx + 1;
+      const count = counts.get(weight) || 0;
+      const band: RiskWeightDistributionRow["band"] =
+        weight >= 9 ? "Critical" : weight >= 7 ? "High" : weight >= 4 ? "Moderate" : "Low";
+      const color =
+        weight >= 9 ? "#dc2626" : weight >= 7 ? "#d97706" : weight >= 4 ? "#2563eb" : "#0f766e";
+      return {
+        weight,
+        label: `W${weight}`,
+        count,
+        pct: total > 0 ? Math.round((count / total) * 100) : 0,
+        band,
+        color,
+      };
+    });
+  }, [
+    payload,
+    domainFilter,
+    frameworkFilter,
+    typeFilter,
+    criticalityFilter,
+    shariahOnly,
+    coverageFilter,
+    evidenceFilter,
+    controlQuery,
+    tableSearchQuery,
+    mappingsByControl,
+  ]);
 
   const domainScoreMap = useMemo(() => {
     const map = new Map<
@@ -1901,6 +1994,23 @@ export default function IfbGrcCatalog({
             )}
           </AnimatePresence>
 
+          <RiskWeightDistributionChart
+            rows={riskWeightDistributionRows}
+            activeWeight={weightFilter.startsWith("WT:") ? Number(weightFilter.slice(3)) : null}
+            scopeLabel={
+              activeDomainSummary && activeFrameworkFilterLabel
+                ? `${activeDomainSummary.name} · ${activeFrameworkFilterLabel}`
+                : activeDomainSummary
+                  ? activeDomainSummary.name
+                  : activeFrameworkFilterLabel || undefined
+            }
+            onSelectWeight={(score) => {
+              const target = `WT:${score}`;
+              setWeightFilter((prev) => (prev === target ? "ALL" : target));
+              setExpandedControlId(null);
+            }}
+          />
+
           <div
             style={{
               display: "flex",
@@ -2001,11 +2111,11 @@ export default function IfbGrcCatalog({
                 initial="hidden"
                 animate="visible"
                 variants={{
-                  hidden: { opacity: 0.9 },
+                  hidden: { opacity: 0 },
                   visible: {
                     opacity: 1,
                     transition: {
-                      staggerChildren: 0.022,
+                      staggerChildren: 0.028,
                       delayChildren: 0.02,
                     },
                   },
@@ -2027,13 +2137,13 @@ export default function IfbGrcCatalog({
                     <Fragment key={ctrl.id}>
                       <motion.tr
                         variants={{
-                          hidden: { opacity: 0, y: 6 },
+                          hidden: { opacity: 0, y: 12 },
                           visible: {
                             opacity: 1,
                             y: 0,
                             transition: {
-                              duration: 0.2,
-                              delay: idx > 12 ? 0.14 : 0,
+                              duration: 0.28,
+                              delay: idx > 14 ? 0.16 : 0,
                               ease: CATALOG_EASE,
                             },
                           },

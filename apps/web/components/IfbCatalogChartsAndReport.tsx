@@ -4,7 +4,9 @@ import { useSyncExternalStore } from "react";
 import { Download, FileText, Printer, ShieldAlert, X } from "lucide-react";
 import {
   Bar,
+  BarChart,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Legend,
   Line,
@@ -170,6 +172,215 @@ export function DomainRiskScoreChart({
         ) : (
           <div className="chart-skeleton" />
         )}
+      </div>
+    </div>
+  );
+}
+
+export interface RiskWeightDistributionRow {
+  weight: number;
+  label: string;
+  count: number;
+  pct: number;
+  band: "Low" | "Moderate" | "High" | "Critical";
+  color: string;
+}
+
+function getRiskWeightBandColor(weight: number): {
+  band: RiskWeightDistributionRow["band"];
+  color: string;
+} {
+  if (weight >= 9) return { band: "Critical", color: "#dc2626" };
+  if (weight >= 7) return { band: "High", color: "#d97706" };
+  if (weight >= 4) return { band: "Moderate", color: "#2563eb" };
+  return { band: "Low", color: "#0f766e" };
+}
+
+export function RiskWeightDistributionChart({
+  rows,
+  activeWeight,
+  scopeLabel,
+  onSelectWeight,
+}: {
+  rows: RiskWeightDistributionRow[];
+  activeWeight: number | null;
+  scopeLabel?: string;
+  onSelectWeight?: (weight: number) => void;
+}) {
+  const isClient = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  const totalControls = rows.reduce((sum, r) => sum + r.count, 0);
+  const weightedSum = rows.reduce((sum, r) => sum + r.weight * r.count, 0);
+  const avgWeight = totalControls > 0 ? (weightedSum / totalControls).toFixed(1) : "0.0";
+  const highCriticalCount = rows
+    .filter((r) => r.weight >= 7)
+    .reduce((sum, r) => sum + r.count, 0);
+
+  return (
+    <div className="cat-chart-card" style={{ marginBottom: 10 }}>
+      <div
+        className="cat-filter-toolbar"
+        style={{ gap: 10, alignItems: "flex-start", flexWrap: "wrap" }}
+      >
+        <div>
+          <h3 style={{ margin: 0, fontSize: 13, color: "#182e4b" }}>
+            Risk Weight Distribution Across Baseline Controls (1–10)
+          </h3>
+          <small className="muted">
+            {scopeLabel
+              ? `Showing distribution for ${scopeLabel}. Click any bar to filter the table by exact risk weight.`
+              : "Click any bar to filter the table by exact risk weight score."}
+          </small>
+        </div>
+        <div
+          className="tabular-nums"
+          style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", fontSize: 11 }}
+        >
+          <span
+            style={{
+              background: "#f1f5f9",
+              border: "1px solid #e2e8f0",
+              borderRadius: 6,
+              padding: "3px 8px",
+              color: "#1e293b",
+              fontWeight: 700,
+            }}
+          >
+            Avg Weight: {avgWeight} / 10
+          </span>
+          <span
+            style={{
+              background: "#fef2f2",
+              border: "1px solid #fecaca",
+              borderRadius: 6,
+              padding: "3px 8px",
+              color: "#991b1b",
+              fontWeight: 700,
+            }}
+          >
+            High / Critical (7–10): {highCriticalCount}
+          </span>
+          {activeWeight !== null && onSelectWeight && (
+            <button
+              type="button"
+              className="mini-btn"
+              onClick={() => onSelectWeight(activeWeight)}
+              style={{ fontSize: 10.5 }}
+            >
+              Clear W{activeWeight}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div style={{ width: "100%", height: 190 }}>
+        {isClient ? (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart
+              data={rows}
+              margin={{ top: 10, right: 12, left: -18, bottom: 2 }}
+              onClick={(state) => {
+                if (!onSelectWeight || !state) return;
+                const rawLabel = state.activeLabel;
+                const parsed =
+                  typeof rawLabel === "string"
+                    ? Number(rawLabel.replace(/^W/i, ""))
+                    : Number(rawLabel);
+                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 10) {
+                  onSelectWeight(parsed);
+                }
+              }}
+            >
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf1f5" />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 10.5, fill: "#475569", fontWeight: 700 }}
+                axisLine={{ stroke: "#e2e8f0" }}
+                tickLine={false}
+              />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fontSize: 10, fill: "#64748b" }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <Tooltip
+                cursor={{ fill: "rgba(24, 46, 75, 0.06)" }}
+                contentStyle={{
+                  borderRadius: 8,
+                  border: "1px solid #e2e8f0",
+                  fontSize: 11.5,
+                  boxShadow: "0 10px 24px rgba(15, 23, 42, 0.08)",
+                }}
+                formatter={(val, _name, item) => {
+                  const row = item?.payload as RiskWeightDistributionRow | undefined;
+                  const share = row ? ` (${row.pct}%) · ${row.band} Risk` : "";
+                  return [`${val} control${Number(val) === 1 ? "" : "s"}${share}`, "Controls"];
+                }}
+                labelFormatter={(label) => `Risk Weight ${String(label).replace(/^W/, "")} / 10`}
+              />
+              <Bar
+                dataKey="count"
+                name="Baseline Controls"
+                radius={[5, 5, 0, 0]}
+                maxBarSize={42}
+                animationDuration={420}
+                style={{ cursor: onSelectWeight ? "pointer" : "default" }}
+              >
+                {rows.map((entry) => {
+                  const dimmed = activeWeight !== null && activeWeight !== entry.weight;
+                  const isSelected = activeWeight === entry.weight;
+                  return (
+                    <Cell
+                      key={`cell-${entry.weight}`}
+                      fill={entry.color || getRiskWeightBandColor(entry.weight).color}
+                      fillOpacity={dimmed ? 0.28 : 1}
+                      stroke={isSelected ? "#0f172a" : "none"}
+                      strokeWidth={isSelected ? 1.5 : 0}
+                    />
+                  );
+                })}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        ) : (
+          <div className="chart-skeleton" style={{ height: 190 }} />
+        )}
+      </div>
+
+      <div
+        style={{
+          display: "flex",
+          gap: 14,
+          flexWrap: "wrap",
+          fontSize: 10.5,
+          color: "#475569",
+          marginTop: 6,
+        }}
+      >
+        {[
+          { label: "Low (1–3)", color: "#0f766e" },
+          { label: "Moderate (4–6)", color: "#2563eb" },
+          { label: "High (7–8)", color: "#d97706" },
+          { label: "Critical (9–10)", color: "#dc2626" },
+        ].map((band) => (
+          <span key={band.label} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <span
+              style={{
+                width: 9,
+                height: 9,
+                borderRadius: 2,
+                background: band.color,
+                display: "inline-block",
+              }}
+            />
+            {band.label}
+          </span>
+        ))}
       </div>
     </div>
   );
