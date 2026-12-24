@@ -34,6 +34,10 @@ import {
   type EthicalAiPrinciple,
 } from "./ai-aup-governance-seed";
 import { createInitialItGrcState, type ItGrcStoreState } from "./it-grc-data";
+import {
+  createInitialCyberLandscapeState,
+  type CyberLandscapeState,
+} from "./cyber-landscape-data";
 
 export interface WorkItem {
   id: number;
@@ -741,6 +745,7 @@ interface GrcStore {
   evidence: EvidenceRecord[];
   aiGovernanceState: AiGovernanceStoreState;
   itGrc: ItGrcStoreState;
+  cyberLandscape: CyberLandscapeState;
 }
 
 function daysAgoIso(days: number): string {
@@ -2755,6 +2760,7 @@ function createInitialStore(): GrcStore {
       updatedBy: "IS Audit Seed",
     },
     itGrc: createInitialItGrcState(),
+    cyberLandscape: createInitialCyberLandscapeState(),
   };
 }
 
@@ -3034,6 +3040,9 @@ export function getStore(): GrcStore {
     }
     if (!s.itGrc) {
       s.itGrc = createInitialItGrcState();
+    }
+    if (!s.cyberLandscape) {
+      s.cyberLandscape = createInitialCyberLandscapeState();
     }
     if (!s.controlDomains || s.controlDomains.length < 13 || !s.grcFrameworks || s.grcFrameworks.length < 25 || s.controls.length < 119) {
       const fresh = createInitialStore();

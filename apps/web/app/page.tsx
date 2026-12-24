@@ -65,8 +65,10 @@ import IfbGrcCatalog from "@/components/IfbGrcCatalog";
 import InternalAuditWorkspace, { InternalAuditView } from "@/components/InternalAuditWorkspace";
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
 import SystemDiagnosticsPanel from "@/components/SystemDiagnosticsPanel";
+import CyberLandscapeWorkspace from "@/components/CyberLandscapeWorkspace";
 import TechnologyItGrcWorkspace from "@/components/TechnologyItGrcWorkspace";
 import UserRoleAdminPanel from "@/components/UserRoleAdminPanel";
+import { CYBER_LANDSCAPE_VIEW_KEY } from "@/lib/cyber-landscape-data";
 import {
   IT_GRC_NAV_GROUPS,
   IT_GRC_VIEW_KEYS,
@@ -289,6 +291,7 @@ export default function Home() {
   const isInternalAuditView = INTERNAL_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
   const isNbeAuditView = NBE_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
   const isItGrcView = IT_GRC_VIEW_KEYS.has(effectiveActive);
+  const isCyberLandscapeView = effectiveActive === CYBER_LANDSCAPE_VIEW_KEY;
   const canCreateAnyWorkItem = permissions.canEditNonAuditGrc || permissions.canEditAudit;
 
   const allowedWorkItemModules = useMemo(() => {
@@ -1149,6 +1152,7 @@ export default function Home() {
     !isInternalAuditView &&
     !isNbeAuditView &&
     !isItGrcView &&
+    !isCyberLandscapeView &&
     effectiveActive !== "Overview" &&
     effectiveActive !== "SLA & Deadlines" &&
     effectiveActive !== "User & Role Management" &&
@@ -1381,6 +1385,16 @@ export default function Home() {
         >
           <Cpu /> Technology GRC 360
         </button>
+        <button
+          title="Cybersecurity Landscape 2027"
+          className={isCyberLandscapeView ? "nav active" : "nav"}
+          onClick={() => {
+            setActive(CYBER_LANDSCAPE_VIEW_KEY);
+            setMobileNav(false);
+          }}
+        >
+          <ShieldCheck /> Cyber Landscape 2027
+        </button>
         {(() => {
           const itExpanded = showItGrcNav || isItGrcView;
           const totalItems = IT_GRC_NAV_GROUPS.reduce((s, g) => s + g.items.length, 0);
@@ -1492,6 +1506,8 @@ export default function Home() {
                 ? "NBE Audit"
                 : isItGrcView
                 ? "Technology IT GRC 360"
+                : isCyberLandscapeView
+                ? "Cybersecurity Landscape"
                 : effectiveActive === "User & Role Management" || effectiveActive === "Configuration"
                 ? "Administration"
                 : "Workspace"}
@@ -1698,7 +1714,7 @@ export default function Home() {
         </header>
 
         <div className="page">
-          {!isInternalAuditView && !isNbeAuditView && !isItGrcView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
+          {!isInternalAuditView && !isNbeAuditView && !isItGrcView && !isCyberLandscapeView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
             <>
               <div className="welcome">
                 <div>
@@ -1863,23 +1879,39 @@ export default function Home() {
                     </div>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => {
-                    setShowItGrcNav(true);
-                    setActive("IT GRC Dashboard");
-                  }}
-                  style={{
-                    background: "#fff",
-                    color: "#0f172a",
-                    fontWeight: 700,
-                    fontSize: 12,
-                    border: "none",
-                  }}
-                >
-                  Open Technology GRC 360 <ChevronRight size={14} />
-                </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => setActive(CYBER_LANDSCAPE_VIEW_KEY)}
+                    style={{
+                      background: "rgba(217,164,65,0.18)",
+                      color: "#fde68a",
+                      fontWeight: 700,
+                      fontSize: 12,
+                      border: "1px solid rgba(217,164,65,0.55)",
+                    }}
+                  >
+                    <ShieldCheck size={14} /> Cyber Landscape 2027
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => {
+                      setShowItGrcNav(true);
+                      setActive("IT GRC Dashboard");
+                    }}
+                    style={{
+                      background: "#fff",
+                      color: "#0f172a",
+                      fontWeight: 700,
+                      fontSize: 12,
+                      border: "none",
+                    }}
+                  >
+                    Open Technology GRC 360 <ChevronRight size={14} />
+                  </button>
+                </div>
               </div>
 
               <div className="section-heading" style={{ marginTop: 6 }}>
@@ -1950,6 +1982,19 @@ export default function Home() {
               canEdit={permissions.canEditNonAuditGrc || permissions.canEditAudit}
               onNavigate={(target) => setActive(target)}
               onOpenApprovals={() => setApprovalsOpen(true)}
+              onNotify={(msg) => setToast(msg)}
+            />
+          )}
+
+          {isCyberLandscapeView && (
+            <CyberLandscapeWorkspace
+              apiBase={activeApiBase}
+              token={token}
+              canEdit={permissions.canEditNonAuditGrc || permissions.canEditAudit}
+              onNavigate={(target) => {
+                if (target === "IT GRC Dashboard") setShowItGrcNav(true);
+                setActive(target);
+              }}
               onNotify={(msg) => setToast(msg)}
             />
           )}
@@ -2182,6 +2227,7 @@ export default function Home() {
           {!isInternalAuditView &&
             !isNbeAuditView &&
             !isItGrcView &&
+            !isCyberLandscapeView &&
             effectiveActive !== "User & Role Management" &&
             effectiveActive !== "Configuration" &&
             effectiveActive !== "SLA & Deadlines" && (
