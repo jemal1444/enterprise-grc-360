@@ -3,7 +3,7 @@ import { authenticate, getStore } from "@/lib/grc-store";
 
 export interface GlobalSearchResult {
   id: string;
-  entityType: "CONTROL" | "RISK" | "FINDING" | "POLICY" | "OBLIGATION" | "APPROVAL";
+  entityType: "CONTROL" | "RISK" | "FINDING" | "POLICY" | "OBLIGATION" | "APPROVAL" | "CYBER" | "IT_GRC";
   code: string;
   title: string;
   subtitle: string;
@@ -108,6 +108,48 @@ export async function GET(req: NextRequest) {
         subtitle: `${a.entity_type} · Maker: ${a.maker_username}`,
         status: a.status,
         targetModule: "__APPROVALS__",
+      });
+    }
+  }
+
+  for (const cap of store.cyberLandscape?.capabilities || []) {
+    if (matches([cap.code, cap.name, cap.subdomain, cap.owner, cap.description, cap.frameworks.join(" ")])) {
+      results.push({
+        id: `cyber-${cap.id}`,
+        entityType: "CYBER",
+        code: cap.code,
+        title: cap.name,
+        subtitle: `Cyber Landscape 2027 · ${cap.subdomain} · ${cap.coveragePct}% cov.`,
+        status: cap.status,
+        targetModule: "Cybersecurity Landscape 2027",
+      });
+    }
+  }
+
+  for (const v of store.itGrc?.vulnerabilities || []) {
+    if (matches([v.cveId, v.assetName, v.owner, v.severity, v.status])) {
+      results.push({
+        id: `itg-vuln-${v.id}`,
+        entityType: "IT_GRC",
+        code: v.cveId,
+        title: `${v.assetName} vulnerability`,
+        subtitle: `IT GRC 360 · ${v.severity} · Owner: ${v.owner}`,
+        status: v.status,
+        targetModule: "IT GRC Dashboard",
+      });
+    }
+  }
+
+  for (const fw of store.itGrc?.itFrameworks || []) {
+    if (matches([fw.code, fw.name, fw.edition, fw.coverage, fw.owner])) {
+      results.push({
+        id: `itg-fw-${fw.id}`,
+        entityType: "IT_GRC",
+        code: fw.code,
+        title: fw.name,
+        subtitle: `IT GRC 360 · ${fw.edition} · ${fw.compliancePct}% compliant`,
+        status: fw.legalStatus,
+        targetModule: "IT GRC Dashboard",
       });
     }
   }

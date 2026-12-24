@@ -18,7 +18,7 @@ import { refreshClientSession } from "@/lib/client-session";
 
 interface SearchResultItem {
   id: string;
-  entityType: "CONTROL" | "RISK" | "FINDING" | "POLICY" | "OBLIGATION" | "APPROVAL";
+  entityType: "CONTROL" | "RISK" | "FINDING" | "POLICY" | "OBLIGATION" | "APPROVAL" | "CYBER" | "IT_GRC";
   code: string;
   title: string;
   subtitle: string;
@@ -36,7 +36,7 @@ interface GlobalCommandPaletteProps {
   onOpenApprovals: () => void;
 }
 
-const ENTITY_FILTERS = ["ALL", "RISK", "CONTROL", "FINDING", "POLICY", "OBLIGATION", "APPROVAL"] as const;
+const ENTITY_FILTERS = ["ALL", "RISK", "CONTROL", "CYBER", "IT_GRC", "FINDING", "POLICY", "OBLIGATION", "APPROVAL"] as const;
 
 export default function GlobalCommandPalette({
   open,
@@ -127,6 +127,10 @@ export default function GlobalCommandPalette({
         return <Scale size={14} className="text-indigo-700" />;
       case "APPROVAL":
         return <CheckSquare size={14} className="text-emerald-700" />;
+      case "CYBER":
+        return <ShieldCheck size={14} className="text-amber-600" />;
+      case "IT_GRC":
+        return <Layers size={14} className="text-sky-700" />;
     }
   };
 
@@ -339,6 +343,63 @@ export default function GlobalCommandPalette({
                 >
                   <b style={{ display: "block", color: "#182e4b" }}>Risk Matrix</b>
                   <small style={{ color: "#64748b" }}>Linked controls &amp; scores</small>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigateModule("Cybersecurity Landscape 2027");
+                  }}
+                  style={{
+                    textAlign: "left",
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    border: "1px solid #fde68a",
+                    background: "#fffbeb",
+                    cursor: "pointer",
+                    fontSize: 11,
+                  }}
+                >
+                  <b style={{ display: "block", color: "#92400e" }}>Cyber Landscape 2027</b>
+                  <small style={{ color: "#b45309" }}>5 pillars &amp; 45 capabilities</small>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigateModule("IT GRC Dashboard");
+                  }}
+                  style={{
+                    textAlign: "left",
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    border: "1px solid #bfdbfe",
+                    background: "#eff6ff",
+                    cursor: "pointer",
+                    fontSize: 11,
+                  }}
+                >
+                  <b style={{ display: "block", color: "#1e3a8a" }}>Technology IT GRC 360</b>
+                  <small style={{ color: "#1d4ed8" }}>20 modules &amp; 15 frameworks</small>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onNavigateModule("SLA & Deadlines");
+                  }}
+                  style={{
+                    textAlign: "left",
+                    padding: "8px 10px",
+                    borderRadius: 8,
+                    border: "1px solid #e2e8f0",
+                    background: "#f8fafc",
+                    cursor: "pointer",
+                    fontSize: 11,
+                  }}
+                >
+                  <b style={{ display: "block", color: "#182e4b" }}>SLA &amp; Deadlines</b>
+                  <small style={{ color: "#64748b" }}>Cross-module calendar</small>
                 </button>
               </div>
             )}

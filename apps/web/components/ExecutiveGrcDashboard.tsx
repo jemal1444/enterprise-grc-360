@@ -122,6 +122,17 @@ export interface ExecutiveDashboardData {
     approvedRiskWeight: number;
     weightedCoveragePct: number;
   }>;
+  cyberAndItSummary?: {
+    cyberTotal: number;
+    cyberCoveragePct: number;
+    cyberMaturity: number;
+    cyberImplemented: number;
+    cyberAtRisk: number;
+    criticalVulnsOpen: number;
+    socAlertsActive: number;
+    avgFrameworkCompliancePct: number;
+    avgUptimePct: number;
+  };
   filterOptions: {
     years: string[];
     categories: string[];
@@ -1057,6 +1068,92 @@ export default function ExecutiveGrcDashboard({
             rows={domainChartRows}
             onSelectDomain={(code) => router.push(`/grc-catalog?domain=${encodeURIComponent(code)}`)}
           />
+        </div>
+      )}
+
+      {data?.cyberAndItSummary && (
+        <div
+          className="panel"
+          style={{
+            padding: 14,
+            background: "linear-gradient(135deg, #111827 0%, #182e4b 100%)",
+            color: "#f8fafc",
+            border: "1px solid rgba(217, 164, 65, 0.35)",
+          }}
+        >
+          <div className="dash-card-head" style={{ marginBottom: 12 }}>
+            <div>
+              <h3 style={{ color: "#fff" }}>
+                Cybersecurity Landscape 2027 &amp; Technology IT GRC 360
+              </h3>
+              <small style={{ color: "rgba(226, 232, 240, 0.85)" }}>
+                Unified cyber posture across 5 landscape pillars, vulnerability exposure, SOC operations, and resilience uptime
+              </small>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onNavigateModule("Cybersecurity Landscape 2027")}
+                style={{
+                  background: "rgba(217,164,65,0.2)",
+                  color: "#fde68a",
+                  border: "1px solid rgba(217,164,65,0.55)",
+                  fontSize: 11,
+                  fontWeight: 700,
+                }}
+              >
+                Cyber Landscape 2027 <ArrowRight size={13} />
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => onNavigateModule("IT GRC Dashboard")}
+                style={{
+                  background: "#fff",
+                  color: "#0f172a",
+                  border: "none",
+                  fontSize: 11,
+                  fontWeight: 700,
+                }}
+              >
+                IT GRC 360 <ArrowRight size={13} />
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="tabular-nums"
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+              gap: 10,
+            }}
+          >
+            {[
+              ["Cyber Readiness", `${data.cyberAndItSummary.cyberCoveragePct}%`, `Maturity ${data.cyberAndItSummary.cyberMaturity} / 5`, "#fbbf24"],
+              ["Capabilities Live", `${data.cyberAndItSummary.cyberImplemented}/${data.cyberAndItSummary.cyberTotal}`, `${data.cyberAndItSummary.cyberAtRisk} at risk`, "#2dd4bf"],
+              ["IT Framework Avg", `${data.cyberAndItSummary.avgFrameworkCompliancePct}%`, "15 frameworks tracked", "#60a5fa"],
+              ["Open High/Crit Vulns", String(data.cyberAndItSummary.criticalVulnsOpen), `${data.cyberAndItSummary.socAlertsActive} active SOC alerts`, "#fb7185"],
+              ["Resilience Uptime", `${data.cyberAndItSummary.avgUptimePct}%`, "Tier-0 / digital channels", "#a3e635"],
+            ].map(([label, val, sub, color]) => (
+              <div
+                key={label}
+                style={{
+                  background: "rgba(255,255,255,0.06)",
+                  border: "1px solid rgba(255,255,255,0.12)",
+                  borderRadius: 10,
+                  padding: "10px 12px",
+                }}
+              >
+                <small style={{ color: "rgba(203,213,225,0.85)", fontSize: 10, fontWeight: 700, textTransform: "uppercase" }}>
+                  {label}
+                </small>
+                <div style={{ fontSize: 20, fontWeight: 800, color, marginTop: 2 }}>{val}</div>
+                <span style={{ fontSize: 10.5, color: "rgba(226,232,240,0.8)" }}>{sub}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

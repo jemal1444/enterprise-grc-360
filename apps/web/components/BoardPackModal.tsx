@@ -79,6 +79,38 @@ interface BoardPackPayload {
     maker_username: string;
     due_date: string;
   }>;
+  cyberLandscapeSummary?: {
+    totalCapabilities: number;
+    overallCoveragePct: number;
+    overallMaturity: number;
+    implementedCount: number;
+    atRiskCount: number;
+    pillars: Array<{
+      id: string;
+      name: string;
+      count: number;
+      avgCoveragePct: number;
+      avgMaturity: number;
+      atRiskCount: number;
+    }>;
+    priorityGaps: Array<{
+      code: string;
+      name: string;
+      subdomain: string;
+      status: string;
+      coveragePct: number;
+      owner: string;
+      targetDate: string;
+    }>;
+  };
+  itGrcSummary?: {
+    criticalVulnsOpen: number;
+    socAlertsActive: number;
+    overdueFirewallRules: number;
+    bcpOverdueCount: number;
+    avgFrameworkCompliancePct: number;
+    avgUptimePct: number;
+  };
 }
 
 interface BoardPackModalProps {
@@ -103,6 +135,7 @@ export default function BoardPackModal({
     risks: true,
     findings: true,
     nbeShariah: true,
+    cyberIt: true,
     approvals: true,
   });
 
@@ -442,6 +475,7 @@ export default function BoardPackModal({
                   ["risks", "Top Risks"],
                   ["findings", "Open Findings"],
                   ["nbeShariah", "NBE & Shariah"],
+                  ["cyberIt", "Cyber & IT GRC 360"],
                   ["approvals", "Pending Approvals"],
                 ] as const
               ).map(([key, label]) => (
@@ -576,6 +610,61 @@ export default function BoardPackModal({
                           </div>
                         ))}
                       </div>
+                    </div>
+                  )}
+
+                  {sections.cyberIt && data.cyberLandscapeSummary && (
+                    <div style={{ display: "grid", gap: 10 }}>
+                      <h3 style={{ margin: 0, fontSize: 13, color: "#182e4b" }}>
+                        Cybersecurity Landscape 2027 &amp; Technology IT GRC 360
+                      </h3>
+                      <div
+                        className="tabular-nums"
+                        style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}
+                      >
+                        <div style={{ border: "1px solid #fde68a", background: "#fffbeb", borderRadius: 8, padding: "8px 10px" }}>
+                          <small style={{ color: "#92400e", fontSize: 9.5, fontWeight: 700, textTransform: "uppercase" }}>Cyber Readiness</small>
+                          <div style={{ fontSize: 17, fontWeight: 800, color: "#b45309" }}>{data.cyberLandscapeSummary.overallCoveragePct}%</div>
+                          <span style={{ fontSize: 10, color: "#78350f" }}>Maturity {data.cyberLandscapeSummary.overallMaturity} / 5</span>
+                        </div>
+                        <div style={{ border: "1px solid #fecaca", background: "#fef2f2", borderRadius: 8, padding: "8px 10px" }}>
+                          <small style={{ color: "#991b1b", fontSize: 9.5, fontWeight: 700, textTransform: "uppercase" }}>At-Risk Capabilities</small>
+                          <div style={{ fontSize: 17, fontWeight: 800, color: "#b91c1c" }}>{data.cyberLandscapeSummary.atRiskCount}</div>
+                          <span style={{ fontSize: 10, color: "#7f1d1d" }}>{data.cyberLandscapeSummary.implementedCount}/{data.cyberLandscapeSummary.totalCapabilities} implemented</span>
+                        </div>
+                        <div style={{ border: "1px solid #bfdbfe", background: "#eff6ff", borderRadius: 8, padding: "8px 10px" }}>
+                          <small style={{ color: "#1e3a8a", fontSize: 9.5, fontWeight: 700, textTransform: "uppercase" }}>IT Framework Avg</small>
+                          <div style={{ fontSize: 17, fontWeight: 800, color: "#1d4ed8" }}>{data.itGrcSummary?.avgFrameworkCompliancePct ?? 0}%</div>
+                          <span style={{ fontSize: 10, color: "#1e40af" }}>{data.itGrcSummary?.criticalVulnsOpen ?? 0} high/crit vulns</span>
+                        </div>
+                        <div style={{ border: "1px solid #bbf7d0", background: "#f0fdf4", borderRadius: 8, padding: "8px 10px" }}>
+                          <small style={{ color: "#166534", fontSize: 9.5, fontWeight: 700, textTransform: "uppercase" }}>Resilience Uptime</small>
+                          <div style={{ fontSize: 17, fontWeight: 800, color: "#15803d" }}>{data.itGrcSummary?.avgUptimePct ?? 99.9}%</div>
+                          <span style={{ fontSize: 10, color: "#14532d" }}>{data.itGrcSummary?.socAlertsActive ?? 0} active SOC alerts</span>
+                        </div>
+                      </div>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11.5 }}>
+                        <thead>
+                          <tr style={{ background: "#f1f5f9", textAlign: "left" }}>
+                            <th style={{ padding: "5px 8px" }}>Pillar</th>
+                            <th style={{ padding: "5px 8px" }}>Capabilities</th>
+                            <th style={{ padding: "5px 8px" }}>Avg Coverage</th>
+                            <th style={{ padding: "5px 8px" }}>Avg Maturity</th>
+                            <th style={{ padding: "5px 8px" }}>At Risk</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {data.cyberLandscapeSummary.pillars.map((p) => (
+                            <tr key={p.id} style={{ borderBottom: "1px solid #edf1f6" }} className="tabular-nums">
+                              <td style={{ padding: "5px 8px", fontWeight: 700 }}>{p.name}</td>
+                              <td style={{ padding: "5px 8px" }}>{p.count}</td>
+                              <td style={{ padding: "5px 8px", color: "#0f766e", fontWeight: 700 }}>{p.avgCoveragePct}%</td>
+                              <td style={{ padding: "5px 8px" }}>{p.avgMaturity} / 5</td>
+                              <td style={{ padding: "5px 8px", color: p.atRiskCount > 0 ? "#b91c1c" : "#475569", fontWeight: 700 }}>{p.atRiskCount}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   )}
 

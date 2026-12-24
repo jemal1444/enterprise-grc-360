@@ -294,6 +294,12 @@ public class BoardPackAndDeadlinesController {
                 str(n.get("subject")), str(n.get("owner")),
                 n.get("due_date"), strOr(n.get("status"), "OPEN"), "NBE Audit Checklist");
         }
+        for (Map<String, Object> c : safeQuery("select id, code, name, coverage_pct, owner, target_date, status from cyber_landscape_capability where status <> 'IMPLEMENTED'")) {
+            addDeadline(items, today, "cyber-" + c.get("id"), "CYBER", str(c.get("code")),
+                "Cyber 2027: " + str(c.get("name")) + " (" + c.get("coverage_pct") + "%)",
+                str(c.get("owner")), c.get("target_date"),
+                strOr(c.get("status"), "PLANNED"), "Cybersecurity Landscape 2027");
+        }
 
         items.sort(Comparator.comparing(m -> str(m.get("dueDate"))));
         int overdue = 0;

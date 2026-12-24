@@ -14,6 +14,7 @@ import {
   LockKeyhole,
   Network,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   Shield,
@@ -135,6 +136,10 @@ export default function CyberLandscapeWorkspace({
   const [selectedCap, setSelectedCap] = useState<CyberCapabilityRecord | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showPosterModal, setShowPosterModal] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkStatus, setBulkStatus] = useState<CyberCapabilityStatus | "">("IN_PROGRESS");
+  const [bulkPriority, setBulkPriority] = useState<CyberPriority | "">("");
 
   // Edit drawer state
   const [draftStatus, setDraftStatus] = useState<CyberCapabilityStatus>("PLANNED");
@@ -344,6 +349,41 @@ export default function CyberLandscapeWorkspace({
       await loadData();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Update failed.");
+    }
+  };
+
+  const handleBulkUpdate = async () => {
+    if (!canEdit || selectedIds.length === 0) return;
+    if (!bulkStatus && !bulkPriority) {
+      onNotify("Select a status or priority to apply in bulk.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch(`${apiBase}/cyber-landscape/batch`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          ids: selectedIds,
+          ...(bulkStatus ? { status: bulkStatus } : {}),
+          ...(bulkPriority ? { priority: bulkPriority } : {}),
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(err?.message || "Bulk update failed.");
+      }
+      const data = (await res.json()) as { updatedCount?: number };
+      onNotify(`Updated ${data.updatedCount ?? selectedIds.length} capabilities.`);
+      setSelectedIds([]);
+      await loadData();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Bulk update failed.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -609,6 +649,14 @@ export default function CyberLandscapeWorkspace({
           <button
             type="button"
             className="secondary"
+            onClick={() => setShowReportModal(true)}
+            style={{ fontSize: 11.5 }}
+          >
+            <Printer size={14} /> PDF Report
+          </button>
+          <button
+            type="button"
+            className="secondary"
             onClick={handleExportCsv}
             style={{ fontSize: 11.5 }}
           >
@@ -868,10 +916,94 @@ export default function CyberLandscapeWorkspace({
             )}
           </div>
 
+          {canEdit && selectedIds.length > 0 && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                flexWrap: "wrap",
+                padding: "9px 12px",
+                marginBottom: 10,
+                borderRadius: 9,
+                background: "#fffbeb",
+                border: "1px solid #fde68a",
+                fontSize: 12,
+              }}
+            >
+              <b style={{ color: "#92400e" }}>
+                {selectedIds.length} capabilit{selectedIds.length === 1 ? "y" : "ies"} selected
+              </b>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <select
+                  aria-label="Bulk status"
+                  value={bulkStatus}
+                  onChange={(e) => setBulkStatus(e.target.value as CyberCapabilityStatus | "")}
+                  style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid #fcd34d", fontSize: 11.5, background: "#fff" }}
+                >
+                  <option value="">Keep status</option>
+                  {(Object.keys(CYBER_STATUS_META) as CyberCapabilityStatus[]).map((st) => (
+                    <option key={st} value={st}>
+                      Set {CYBER_STATUS_META[st].label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Bulk priority"
+                  value={bulkPriority}
+                  onChange={(e) => setBulkPriority(e.target.value as CyberPriority | "")}
+                  style={{ padding: "5px 8px", borderRadius: 6, border: "1px solid #fcd34d", fontSize: 11.5, background: "#fff" }}
+                >
+                  <option value="">Keep priority</option>
+                  <option value="CRITICAL">Set Critical</option>
+                  <option value="HIGH">Set High</option>
+                  <option value="MEDIUM">Set Medium</option>
+                  <option value="LOW">Set Low</option>
+                </select>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => void handleBulkUpdate()}
+                  style={{ fontSize: 11.5, padding: "5px 11px" }}
+                >
+                  <CheckCircle2 size={13} /> Apply Bulk Update
+                </button>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => setSelectedIds([])}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="cat-table-wrap">
             <table className="cat-table">
               <thead>
                 <tr>
+                  {canEdit && (
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        aria-label="Select all visible capabilities"
+                        checked={
+                          filteredCapabilities.length > 0 &&
+                          filteredCapabilities.every((c) => selectedIds.includes(c.id))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedIds(filteredCapabilities.map((c) => c.id));
+                          } else {
+                            setSelectedIds([]);
+                          }
+                        }}
+                      />
+                    </th>
+                  )}
                   <th>Code</th>
                   <th>Capability &amp; Subdomain</th>
                   <th>Pillar</th>
@@ -887,12 +1019,29 @@ export default function CyberLandscapeWorkspace({
                 {filteredCapabilities.map((cap, idx) => {
                   const pillar = CYBER_PILLARS.find((p) => p.id === cap.pillarId)!;
                   const meta = CYBER_STATUS_META[cap.status];
+                  const isSelected = selectedIds.includes(cap.id);
                   return (
                     <tr
                       key={cap.id}
                       className="cat-row-animate"
                       style={{ "--row-idx": idx } as CSSProperties}
                     >
+                      {canEdit && (
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${cap.name}`}
+                            checked={isSelected}
+                            onChange={() =>
+                              setSelectedIds((prev) =>
+                                prev.includes(cap.id)
+                                  ? prev.filter((id) => id !== cap.id)
+                                  : [...prev, cap.id]
+                              )
+                            }
+                          />
+                        </td>
+                      )}
                       <td className="mono-cell tabular-nums">{cap.code}</td>
                       <td>
                         <div className="cat-ctrl-title">
@@ -1034,7 +1183,7 @@ export default function CyberLandscapeWorkspace({
                 })}
                 {!filteredCapabilities.length && (
                   <tr>
-                    <td colSpan={9} className="empty">
+                    <td colSpan={canEdit ? 10 : 9} className="empty">
                       <b>No capabilities match your active filters</b>
                       <small>Clear filters to see all 2027 landscape domains.</small>
                     </td>
@@ -1577,6 +1726,139 @@ export default function CyberLandscapeWorkspace({
                 style={{ width: "100%", height: "auto", maxWidth: 740, borderRadius: 10 }}
                 referrerPolicy="no-referrer"
               />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Printable PDF Executive Readiness Report Modal */}
+      {showReportModal && payload && (
+        <div
+          className="overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Cybersecurity Landscape 2027 Readiness Report"
+          onClick={() => setShowReportModal(false)}
+        >
+          <div className="modal cat-report-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-top cat-no-print">
+              <div>
+                <div className="eyebrow">
+                  BOARD-READY READINESS BRIEF · {new Date().toISOString().slice(0, 10)}
+                </div>
+                <h2>Cybersecurity Landscape 2027 — Executive Readiness Report</h2>
+                <p>
+                  Consolidated posture across Governance, Defense, Offense, Architecture, and
+                  Resilience pillars with priority remediation gaps.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="iconbtn"
+                onClick={() => setShowReportModal(false)}
+                aria-label="Close report"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="cat-report-sheet">
+              <div className="cat-report-kpis tabular-nums">
+                <div>
+                  <small>Overall Readiness</small>
+                  <strong>{payload.summary.overallCoveragePct}%</strong>
+                </div>
+                <div>
+                  <small>Avg Maturity</small>
+                  <strong>{payload.summary.overallMaturity} / 5</strong>
+                </div>
+                <div>
+                  <small>Implemented</small>
+                  <strong>{payload.summary.implementedCount}</strong>
+                  <span>of {payload.summary.totalCapabilities}</span>
+                </div>
+                <div>
+                  <small>At Risk</small>
+                  <strong>{payload.summary.atRiskCount}</strong>
+                </div>
+                <div>
+                  <small>In Progress / Planned</small>
+                  <strong>{payload.summary.inProgressCount + payload.summary.plannedCount}</strong>
+                </div>
+              </div>
+
+              <div className="cat-report-section">
+                <h3>5-Pillar Readiness Scorecard</h3>
+                <div className="cat-table-wrap">
+                  <table className="cat-table" style={{ minWidth: 620 }}>
+                    <thead>
+                      <tr>
+                        <th>Pillar</th>
+                        <th>Capabilities</th>
+                        <th>Implemented</th>
+                        <th>In Progress</th>
+                        <th>At Risk</th>
+                        <th>Avg Maturity</th>
+                        <th>Avg Coverage</th>
+                      </tr>
+                    </thead>
+                    <tbody className="tabular-nums">
+                      {payload.pillarSummaries.map((p) => (
+                        <tr key={p.id}>
+                          <td><b>{p.name}</b></td>
+                          <td>{p.count}</td>
+                          <td>{p.implemented}</td>
+                          <td>{p.inProgress}</td>
+                          <td style={{ color: p.atRisk > 0 ? "#b91c1c" : undefined, fontWeight: p.atRisk > 0 ? 700 : 400 }}>{p.atRisk}</td>
+                          <td>{p.avgMaturity} / 5</td>
+                          <td><b style={{ color: "#0f766e" }}>{p.avgCoveragePct}%</b></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="cat-report-section">
+                <h3>Priority Remediation Gaps ({priorityGaps.length})</h3>
+                <div className="cat-table-wrap">
+                  <table className="cat-table" style={{ minWidth: 620 }}>
+                    <thead>
+                      <tr>
+                        <th>Code</th>
+                        <th>Capability</th>
+                        <th>Subdomain</th>
+                        <th>Status</th>
+                        <th>Coverage</th>
+                        <th>Owner</th>
+                        <th>Target Date</th>
+                      </tr>
+                    </thead>
+                    <tbody className="tabular-nums">
+                      {priorityGaps.map((cap) => (
+                        <tr key={cap.id}>
+                          <td className="mono-cell">{cap.code}</td>
+                          <td><b>{cap.name}</b></td>
+                          <td>{cap.subdomain}</td>
+                          <td>{CYBER_STATUS_META[cap.status].label}</td>
+                          <td><b style={{ color: "#b91c1c" }}>{cap.coveragePct}%</b></td>
+                          <td>{cap.owner}</td>
+                          <td>{cap.targetDate}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div className="actions cat-no-print">
+              <button type="button" className="secondary" onClick={handleExportCsv}>
+                <Download size={14} /> Export CSV
+              </button>
+              <button type="button" className="primary" onClick={() => window.print()}>
+                <Printer size={14} /> Print / Save as PDF
+              </button>
             </div>
           </div>
         </div>

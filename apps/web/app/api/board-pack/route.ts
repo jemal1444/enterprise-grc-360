@@ -150,5 +150,86 @@ export async function GET(req: NextRequest) {
       maker_username: a.maker_username,
       due_date: a.due_date || "—",
     })),
+    cyberLandscapeSummary: (() => {
+      const caps = store.cyberLandscape?.capabilities || [];
+      const total = caps.length;
+      const overallCoveragePct = total
+        ? Math.round(caps.reduce((s, c) => s + c.coveragePct, 0) / total)
+        : 0;
+      const overallMaturity = total
+        ? Number((caps.reduce((s, c) => s + c.maturityLevel, 0) / total).toFixed(2))
+        : 0;
+      const pillarOrder = [
+        ["GRC", "Governance, Risk & Compliance"],
+        ["DEFENSE", "Defensive Security"],
+        ["OFFENSE", "Offensive Security"],
+        ["ARCHITECTURE", "Secure Architecture"],
+        ["RESILIENCE", "Cyber Resilience"],
+      ] as const;
+      return {
+        totalCapabilities: total,
+        overallCoveragePct,
+        overallMaturity,
+        implementedCount: caps.filter((c) => c.status === "IMPLEMENTED").length,
+        atRiskCount: caps.filter((c) => c.status === "AT_RISK").length,
+        pillars: pillarOrder.map(([id, name]) => {
+          const items = caps.filter((c) => c.pillarId === id);
+          return {
+            id,
+            name,
+            count: items.length,
+            avgCoveragePct: items.length
+              ? Math.round(items.reduce((s, c) => s + c.coveragePct, 0) / items.length)
+              : 0,
+            avgMaturity: items.length
+              ? Number((items.reduce((s, c) => s + c.maturityLevel, 0) / items.length).toFixed(1))
+              : 0,
+            atRiskCount: items.filter((c) => c.status === "AT_RISK").length,
+          };
+        }),
+        priorityGaps: caps
+          .filter((c) => c.status === "AT_RISK" || c.coveragePct < 55)
+          .sort((a, b) => a.coveragePct - b.coveragePct)
+          .slice(0, 6)
+          .map((c) => ({
+            code: c.code,
+            name: c.name,
+            subdomain: c.subdomain,
+            status: c.status,
+            coveragePct: c.coveragePct,
+            owner: c.owner,
+            targetDate: c.targetDate,
+          })),
+      };
+    })(),
+    itGrcSummary: (() => {
+      const vulns = store.itGrc?.vulnerabilities || [];
+      const soc = store.itGrc?.socAlerts || [];
+      const rules = store.itGrc?.networkRules || [];
+      const fws = store.itGrc?.itFrameworks || [];
+      const metrics = store.itGrc?.resilienceMetrics || [];
+      const bcp = store.itGrc?.bcpDrPlans || [];
+      return {
+        criticalVulnsOpen: vulns.filter(
+          (v) =>
+            (v.severity === "CRITICAL" || v.severity === "HIGH") &&
+            v.status !== "PATCHED" &&
+            v.status !== "RISK_ACCEPTED"
+        ).length,
+        socAlertsActive: soc.filter((a) => a.status !== "CLOSED").length,
+        overdueFirewallRules: rules.filter(
+          (r) => r.recertStatus === "OVERDUE" || r.recertStatus === "EXCEPTION"
+        ).length,
+        bcpOverdueCount: bcp.filter((p) => p.status === "OVERDUE").length,
+        avgFrameworkCompliancePct: fws.length
+          ? Math.round(fws.reduce((s, f) => s + Number(f.compliancePct || 0), 0) / fws.length)
+          : 0,
+        avgUptimePct: metrics.length
+          ? Number(
+              (metrics.reduce((s, m) => s + Number(m.uptimePct || 0), 0) / metrics.length).toFixed(2)
+            )
+          : 99.9,
+      };
+    })(),
   });
 }

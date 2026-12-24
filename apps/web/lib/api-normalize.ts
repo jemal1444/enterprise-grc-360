@@ -204,6 +204,10 @@ export function normalizeExecutiveDashboardData(
     domainRiskScores: Array.isArray(r.domainRiskScores)
       ? r.domainRiskScores
       : base.domainRiskScores,
+    cyberAndItSummary:
+      r.cyberAndItSummary && typeof r.cyberAndItSummary === "object"
+        ? r.cyberAndItSummary
+        : base.cyberAndItSummary,
     filterOptions: {
       years: Array.isArray(r.filterOptions?.years)
         ? r.filterOptions.years

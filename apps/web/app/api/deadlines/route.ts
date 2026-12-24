@@ -11,7 +11,9 @@ export interface DeadlineItem {
     | "WORK_ITEM"
     | "POLICY"
     | "APPROVAL"
-    | "NBE_EXAM";
+    | "NBE_EXAM"
+    | "CYBER"
+    | "IT_GRC";
   code: string;
   title: string;
   owner: string;
@@ -160,6 +162,32 @@ export async function GET(req: NextRequest) {
       reqItem.due_date,
       reqItem.status,
       "NBE Audit Checklist"
+    );
+  }
+  for (const cap of store.cyberLandscape?.capabilities || []) {
+    if (cap.status === "IMPLEMENTED") continue;
+    push(
+      `cyber-${cap.id}`,
+      "CYBER",
+      cap.code,
+      `Cyber 2027: ${cap.name} (${cap.coveragePct}%)`,
+      cap.owner,
+      cap.targetDate,
+      cap.status,
+      "Cybersecurity Landscape 2027"
+    );
+  }
+  for (const v of store.itGrc?.vulnerabilities || []) {
+    if (v.status === "PATCHED" || v.status === "RISK_ACCEPTED") continue;
+    push(
+      `itg-v-${v.id}`,
+      "IT_GRC",
+      v.cveId,
+      `Vuln SLA: ${v.assetName} (${v.severity})`,
+      v.owner,
+      v.slaDueDate,
+      v.status,
+      "IT GRC Dashboard"
     );
   }
 

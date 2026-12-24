@@ -31,7 +31,9 @@ interface DeadlineItem {
     | "WORK_ITEM"
     | "POLICY"
     | "APPROVAL"
-    | "NBE_EXAM";
+    | "NBE_EXAM"
+    | "CYBER"
+    | "IT_GRC";
   code: string;
   title: string;
   owner: string;
@@ -70,6 +72,8 @@ const SOURCE_LABELS: Record<DeadlineItem["source"], string> = {
   POLICY: "Policy Review",
   APPROVAL: "Maker/Checker SLA",
   NBE_EXAM: "NBE Exam Request",
+  CYBER: "Cyber Landscape 2027",
+  IT_GRC: "IT GRC Vulnerability",
 };
 
 export default function ComplianceDeadlineCalendar({
@@ -489,6 +493,8 @@ export default function ComplianceDeadlineCalendar({
           <option value="FINDING">Audit Findings</option>
           <option value="FOLLOW_UP">Follow-up Actions</option>
           <option value="POLICY">Policy Reviews</option>
+          <option value="CYBER">Cyber Landscape 2027</option>
+          <option value="IT_GRC">IT GRC Vulnerabilities</option>
           <option value="APPROVAL">Maker/Checker SLAs</option>
           <option value="WORK_ITEM">Work Items</option>
         </select>

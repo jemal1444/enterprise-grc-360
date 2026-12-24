@@ -373,6 +373,47 @@ export async function GET(req: NextRequest) {
       traceabilityLinksCount: (store.controlLinks || []).length,
     },
     domainRiskScores,
+    cyberAndItSummary: (() => {
+      const caps = store.cyberLandscape?.capabilities || [];
+      const cyberTotal = caps.length;
+      const cyberCoveragePct = cyberTotal
+        ? Math.round(caps.reduce((sum, c) => sum + c.coveragePct, 0) / cyberTotal)
+        : 0;
+      const cyberMaturity = cyberTotal
+        ? Number((caps.reduce((sum, c) => sum + c.maturityLevel, 0) / cyberTotal).toFixed(2))
+        : 0;
+      const vulns = store.itGrc?.vulnerabilities || [];
+      const socAlerts = store.itGrc?.socAlerts || [];
+      const itFws = store.itGrc?.itFrameworks || [];
+      const resMetrics = store.itGrc?.resilienceMetrics || [];
+      return {
+        cyberTotal,
+        cyberCoveragePct,
+        cyberMaturity,
+        cyberImplemented: caps.filter((c) => c.status === "IMPLEMENTED").length,
+        cyberAtRisk: caps.filter((c) => c.status === "AT_RISK").length,
+        criticalVulnsOpen: vulns.filter(
+          (v) =>
+            (v.severity === "CRITICAL" || v.severity === "HIGH") &&
+            v.status !== "PATCHED" &&
+            v.status !== "RISK_ACCEPTED"
+        ).length,
+        socAlertsActive: socAlerts.filter((a) => a.status !== "CLOSED").length,
+        avgFrameworkCompliancePct: itFws.length
+          ? Math.round(
+              itFws.reduce((s, f) => s + Number(f.compliancePct || 0), 0) / itFws.length
+            )
+          : 0,
+        avgUptimePct: resMetrics.length
+          ? Number(
+              (
+                resMetrics.reduce((s, m) => s + Number(m.uptimePct || 0), 0) /
+                resMetrics.length
+              ).toFixed(2)
+            )
+          : 99.9,
+      };
+    })(),
     filterOptions: {
       years: ["2026", "2025", "ALL"],
       categories: ["ALL", "Cybersecurity", "Compliance", "Operational", "Financial", "Third Party"],
