@@ -9,11 +9,17 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.*;
 
 @RestController
 @RequestMapping("/grc-catalog")
 public class GrcCatalogController {
+    private static final int EVIDENCE_STALE_DAYS_THRESHOLD = 90;
     private static final Set<String> VALID_APPLICABILITY_STATUSES = Set.of(
         "APPLICABLE",
         "ASSESSMENT_REQUIRED",
@@ -278,7 +284,7 @@ public class GrcCatalogController {
             frameworkSummaries.add(fwSummary);
         }
 
-        List<Map<String, Object>> controlLinks = jdbc.queryForList(
+        List<Map<String, Object>> rawControlLinks = jdbc.queryForList(
             """
             select id, control_id, control_code, target_type, target_id,
                    target_ref, target_title, link_note, created_by, created_at
@@ -286,6 +292,67 @@ public class GrcCatalogController {
             order by created_at desc, id desc
             """
         );
+
+        List<Map<String, Object>> evidenceTimestamps = jdbc.queryForList(
+            "select id, uploaded_at from evidence"
+        );
+        Map<Long, Instant> evidenceUploadedAtById = new HashMap<>();
+        for (Map<String, Object> ev : evidenceTimestamps) {
+            Long evId = toLong(ev.get("id"));
+            Instant uploadedAt = toInstant(ev.get("uploaded_at"));
+            if (evId != null && uploadedAt != null) {
+                evidenceUploadedAtById.put(evId, uploadedAt);
+            }
+        }
+
+        long nowMillis = Instant.now().toEpochMilli();
+        List<Map<String, Object>> controlLinks = new ArrayList<>(rawControlLinks.size());
+        Map<Long, Integer> freshCountByControl = new HashMap<>();
+        Map<Long, Integer> staleCountByControl = new HashMap<>();
+        long staleEvidenceLinksCount = 0;
+
+        for (Map<String, Object> rawLink : rawControlLinks) {
+            Map<String, Object> link = new LinkedHashMap<>(rawLink);
+            String targetType = Objects.toString(link.get("target_type"), "").toUpperCase(Locale.ROOT);
+            if ("EVIDENCE".equals(targetType)) {
+                Long ctrlId = toLong(link.get("control_id"));
+                Long evId = toLong(link.get("target_id"));
+                Instant uploadedAt = evId == null ? null : evidenceUploadedAtById.get(evId);
+                boolean isStale = false;
+                if (uploadedAt != null) {
+                    long ageDays = Math.max(0L, (nowMillis - uploadedAt.toEpochMilli()) / 86_400_000L);
+                    isStale = ageDays > EVIDENCE_STALE_DAYS_THRESHOLD;
+                    link.put("evidence_age_days", ageDays);
+                    link.put("evidence_freshness", isStale ? "STALE" : "FRESH");
+                }
+                if (isStale) {
+                    staleEvidenceLinksCount++;
+                    if (ctrlId != null) {
+                        staleCountByControl.merge(ctrlId, 1, Integer::sum);
+                    }
+                } else if (ctrlId != null) {
+                    freshCountByControl.merge(ctrlId, 1, Integer::sum);
+                }
+            }
+            controlLinks.add(link);
+        }
+
+        long evidenceBackedControlsCount = 0;
+        for (Map<String, Object> c : controls) {
+            Long id = toLong(c.get("id"));
+            int freshCount = id == null ? 0 : freshCountByControl.getOrDefault(id, 0);
+            int staleCount = id == null ? 0 : staleCountByControl.getOrDefault(id, 0);
+            boolean evidenceBacked = freshCount > 0;
+            c.put("evidence_backed", evidenceBacked);
+            c.put("fresh_evidence_count", freshCount);
+            c.put("stale_evidence_count", staleCount);
+            if (evidenceBacked) {
+                evidenceBackedControlsCount++;
+            }
+        }
+        int evidenceBackedPct = controls.isEmpty()
+            ? 0
+            : Math.round((evidenceBackedControlsCount * 100.0f) / controls.size());
 
         List<Map<String, Object>> controlAuditLogs = jdbc.queryForList(
             """
@@ -335,6 +402,9 @@ public class GrcCatalogController {
         summary.put("weightedCoveragePct", weightedCoveragePct);
         summary.put("traceabilityLinksCount", controlLinks.size());
         summary.put("auditLogCount", totalAuditLogs == null ? controlAuditLogs.size() : totalAuditLogs);
+        summary.put("evidenceBackedControlsCount", evidenceBackedControlsCount);
+        summary.put("evidenceBackedPct", evidenceBackedPct);
+        summary.put("staleEvidenceLinksCount", staleEvidenceLinksCount);
 
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("domains", domainSummaries);
@@ -1130,5 +1200,30 @@ public class GrcCatalogController {
         if (val == null) return null;
         String s = val.toString().trim();
         return s.isEmpty() ? null : s;
+    }
+
+    private static Instant toInstant(Object val) {
+        if (val == null) return null;
+        if (val instanceof Instant inst) return inst;
+        if (val instanceof Timestamp ts) return ts.toInstant();
+        if (val instanceof OffsetDateTime odt) return odt.toInstant();
+        if (val instanceof Date d) return d.toInstant();
+        String s = val.toString().trim();
+        if (s.isEmpty()) return null;
+        try {
+            return Instant.parse(s);
+        } catch (Exception ignored) {
+            try {
+                return OffsetDateTime.parse(s).toInstant();
+            } catch (Exception ignored2) {
+                try {
+                    return LocalDate.parse(s.substring(0, Math.min(10, s.length())))
+                        .atStartOfDay(ZoneOffset.UTC)
+                        .toInstant();
+                } catch (Exception ignored3) {
+                    return null;
+                }
+            }
+        }
     }
 }

@@ -64,6 +64,7 @@ import GrcModulesWorkspace, {
 import IfbGrcCatalog from "@/components/IfbGrcCatalog";
 import InternalAuditWorkspace, { InternalAuditView } from "@/components/InternalAuditWorkspace";
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
+import SystemDiagnosticsPanel from "@/components/SystemDiagnosticsPanel";
 import UserRoleAdminPanel from "@/components/UserRoleAdminPanel";
 import {
   DEFAULT_VIEWER_PERMISSIONS,
@@ -2003,13 +2004,20 @@ export default function Home() {
                   </div>
                 </div>
               </div>
+
+              <SystemDiagnosticsPanel
+                apiBase={activeApiBase}
+                token={token}
+                onNotify={setToast}
+              />
             </div>
           )}
 
           {!isInternalAuditView &&
             !isNbeAuditView &&
             effectiveActive !== "User & Role Management" &&
-            effectiveActive !== "Configuration" && (
+            effectiveActive !== "Configuration" &&
+            effectiveActive !== "SLA & Deadlines" && (
               <>
                 <div className="listhead">
                   <div>

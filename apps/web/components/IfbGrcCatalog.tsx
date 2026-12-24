@@ -25,6 +25,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
@@ -234,6 +235,10 @@ export default function IfbGrcCatalog({
   const [weightFilter, setWeightFilter] = useState("ALL");
   const [shariahOnly, setShariahOnly] = useState(false);
   const [coverageFilter, setCoverageFilter] = useState<MappingCoverageFilter>("ALL");
+  const [evidenceFilter, setEvidenceFilter] = useState<"ALL" | "BACKED" | "STALE" | "NONE">("ALL");
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [evidenceClassification, setEvidenceClassification] = useState("INTERNAL");
+  const [uploadingEvidence, setUploadingEvidence] = useState(false);
   const [expandedControlId, setExpandedControlId] = useState<number | null>(null);
   const [savingWeightId, setSavingWeightId] = useState<number | null>(null);
 
@@ -466,6 +471,15 @@ export default function IfbGrcCatalog({
       if (coverageFilter === "UNAPPROVED" && hasApprovedMapping) return false;
       if (coverageFilter === "APPROVED" && !hasApprovedMapping) return false;
 
+      if (evidenceFilter === "BACKED" && !c.evidence_backed) return false;
+      if (evidenceFilter === "STALE" && (c.stale_evidence_count || 0) <= 0) return false;
+      if (
+        evidenceFilter === "NONE" &&
+        ((c.fresh_evidence_count || 0) > 0 || (c.stale_evidence_count || 0) > 0)
+      ) {
+        return false;
+      }
+
       if (q) {
         const hay = `${c.control_code} ${c.title} ${c.domain} ${c.control_objective || ""} ${
           c.evidence_expectations || ""
@@ -490,6 +504,7 @@ export default function IfbGrcCatalog({
     weightFilter,
     shariahOnly,
     coverageFilter,
+    evidenceFilter,
     mappingsByControl,
   ]);
 
@@ -1124,6 +1139,50 @@ export default function IfbGrcCatalog({
     }
   }
 
+  async function handleUploadAndLinkEvidence(controlId: number, controlCode: string) {
+    if (!canEdit || !evidenceFile) return;
+    setUploadingEvidence(true);
+    try {
+      const form = new FormData();
+      form.append("file", evidenceFile);
+      form.append("entityType", "CONTROL");
+      form.append("entityId", String(controlId));
+      form.append("classification", evidenceClassification);
+      form.append("versionLabel", "v1.0");
+      const uploadRes = await authedFetch(`${apiBase}/evidence`, {
+        method: "POST",
+        body: form,
+      });
+      const uploaded = await uploadRes.json().catch(() => null);
+      if (!uploadRes.ok || !uploaded?.id) {
+        throw new Error(uploaded?.message || "Could not upload evidence file");
+      }
+
+      const linkRes = await authedFetch(`${apiBase}/grc-catalog/links`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          controlId,
+          targetType: "EVIDENCE",
+          targetId: uploaded.id,
+          linkNote: `Uploaded directly from ${controlCode} catalog row`,
+        }),
+      });
+      const linkedData = await linkRes.json().catch(() => null);
+      if (!linkRes.ok) {
+        throw new Error(linkedData?.message || "Evidence uploaded, but auto-link failed");
+      }
+      setEvidenceFile(null);
+      setEvidenceClassification("INTERNAL");
+      onNotify(`Uploaded and linked ${uploaded.filename || "evidence"} to ${controlCode} (Fresh)`);
+      await loadCatalog();
+    } catch (err) {
+      onNotify((err as Error).message);
+    } finally {
+      setUploadingEvidence(false);
+    }
+  }
+
   function exportControlsCsv() {
     downloadCsvFile(
       `ifb-grc-controls-${new Date().toISOString().slice(0, 10)}.csv`,
@@ -1604,6 +1663,20 @@ export default function IfbGrcCatalog({
                   <option value="APPROVED">Approved Mapped</option>
                 </select>
 
+                <select
+                  className="rm-category-select"
+                  aria-label="Filter by Evidence Status"
+                  value={evidenceFilter}
+                  onChange={(e) =>
+                    setEvidenceFilter(e.target.value as "ALL" | "BACKED" | "STALE" | "NONE")
+                  }
+                >
+                  <option value="ALL">All Evidence Status</option>
+                  <option value="BACKED">Evidence-Backed (Fresh)</option>
+                  <option value="STALE">Has Stale Evidence (&gt;90d)</option>
+                  <option value="NONE">No Evidence Linked</option>
+                </select>
+
                 <button
                   type="button"
                   className={shariahOnly ? "mini-btn cat-toggle-active" : "mini-btn"}
@@ -1620,6 +1693,7 @@ export default function IfbGrcCatalog({
                   criticalityFilter !== "ALL" ||
                   weightFilter !== "ALL" ||
                   coverageFilter !== "ALL" ||
+                  evidenceFilter !== "ALL" ||
                   shariahOnly) && (
                   <motion.button
                     type="button"
@@ -1636,6 +1710,7 @@ export default function IfbGrcCatalog({
                       setCriticalityFilter("ALL");
                       setWeightFilter("ALL");
                       setCoverageFilter("ALL");
+                      setEvidenceFilter("ALL");
                       setShariahOnly(false);
                       setExpandedControlId(null);
                     }}
@@ -1922,7 +1997,7 @@ export default function IfbGrcCatalog({
                 </tr>
               </thead>
               <motion.tbody
-                key={`${domainFilter}-${frameworkFilter}-${typeFilter}-${criticalityFilter}-${weightFilter}-${coverageFilter}-${shariahOnly}`}
+                key={`${domainFilter}-${frameworkFilter}-${typeFilter}-${criticalityFilter}-${weightFilter}-${coverageFilter}-${evidenceFilter}-${shariahOnly}`}
                 initial="hidden"
                 animate="visible"
                 variants={{
@@ -2394,6 +2469,7 @@ export default function IfbGrcCatalog({
                                   )}
 
                                   {canEdit && (
+                                    <>
                                     <div className="cat-trace-add-row">
                                       <select
                                         className="rm-category-select"
@@ -2442,6 +2518,62 @@ export default function IfbGrcCatalog({
                                         <Link2 size={12} /> Link Record
                                       </button>
                                     </div>
+                                    <div
+                                      className="cat-trace-add-row"
+                                      style={{
+                                        marginTop: 8,
+                                        paddingTop: 8,
+                                        borderTop: "1px dashed #cbd5e1",
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          fontSize: 10.5,
+                                          fontWeight: 700,
+                                          color: "#0f766e",
+                                          display: "inline-flex",
+                                          alignItems: "center",
+                                          gap: 4,
+                                        }}
+                                      >
+                                        <Upload size={12} /> Direct Evidence Upload:
+                                      </span>
+                                      <input
+                                        type="file"
+                                        aria-label={`Upload evidence for ${ctrl.control_code}`}
+                                        style={{ fontSize: 11, maxWidth: 230 }}
+                                        onChange={(e) =>
+                                          setEvidenceFile(e.target.files?.[0] || null)
+                                        }
+                                      />
+                                      <select
+                                        className="rm-category-select"
+                                        aria-label="Evidence classification"
+                                        value={evidenceClassification}
+                                        onChange={(e) => setEvidenceClassification(e.target.value)}
+                                      >
+                                        <option value="INTERNAL">INTERNAL</option>
+                                        <option value="CONFIDENTIAL">CONFIDENTIAL</option>
+                                        <option value="RESTRICTED">RESTRICTED</option>
+                                      </select>
+                                      <button
+                                        type="button"
+                                        className="mini-btn"
+                                        disabled={uploadingEvidence || !evidenceFile}
+                                        onClick={() =>
+                                          void handleUploadAndLinkEvidence(
+                                            ctrl.id,
+                                            ctrl.control_code
+                                          )
+                                        }
+                                      >
+                                        <Upload size={12} />{" "}
+                                        {uploadingEvidence
+                                          ? "Uploading..."
+                                          : "Upload & Link Evidence"}
+                                      </button>
+                                    </div>
+                                    </>
                                   )}
                                 </div>
                               </>

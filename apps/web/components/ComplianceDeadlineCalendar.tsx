@@ -6,13 +6,17 @@ import {
   ArrowRight,
   Calendar,
   CalendarClock,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Copy,
   Download,
+  Mail,
   RefreshCw,
   Search,
+  X,
 } from "lucide-react";
 import { refreshClientSession } from "@/lib/client-session";
 import { downloadCsvFile } from "@/components/IfbCatalogChartsAndReport";
@@ -72,6 +76,8 @@ export default function ComplianceDeadlineCalendar({
   const [ownerQuery, setOwnerQuery] = useState("");
   const [viewMode, setViewMode] = useState<"timeline" | "owner" | "month">("timeline");
   const [activeMonth, setActiveMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [digestOpen, setDigestOpen] = useState(false);
+  const [copiedDigest, setCopiedDigest] = useState(false);
 
   const loadDeadlines = useCallback(async () => {
     setLoading(true);
@@ -173,6 +179,80 @@ export default function ComplianceDeadlineCalendar({
       return;
     }
     onNavigateModule(item.targetModule);
+  };
+
+  const overdueItems = useMemo(() => {
+    return (data?.items || []).filter((i) => i.severity === "OVERDUE");
+  }, [data]);
+
+  const overdueByOwner = useMemo(() => {
+    const map = new Map<string, { owner: string; items: DeadlineItem[]; maxDaysOverdue: number }>();
+    for (const item of overdueItems) {
+      const owner = item.owner || "Unassigned";
+      const daysOver = Math.abs(item.daysDelta);
+      const existing = map.get(owner);
+      if (existing) {
+        existing.items.push(item);
+        existing.maxDaysOverdue = Math.max(existing.maxDaysOverdue, daysOver);
+      } else {
+        map.set(owner, { owner, items: [item], maxDaysOverdue: daysOver });
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => b.maxDaysOverdue - a.maxDaysOverdue || b.items.length - a.items.length
+    );
+  }, [overdueItems]);
+
+  const buildDigestText = () => {
+    const asOf = data?.asOfDate || new Date().toISOString().slice(0, 10);
+    const lines: string[] = [
+      `Enterprise GRC 360 — Overdue SLA Digest (As of ${asOf})`,
+      `Total Overdue Items: ${overdueItems.length} across ${overdueByOwner.length} owner(s)`,
+      "",
+    ];
+    for (const grp of overdueByOwner) {
+      lines.push(
+        `[${grp.owner}] — ${grp.items.length} overdue (oldest: ${grp.maxDaysOverdue}d overdue)`
+      );
+      for (const item of grp.items) {
+        lines.push(
+          `  - ${item.code} (${SOURCE_LABELS[item.source]}): ${item.title} | Due ${item.dueDate} (${Math.abs(item.daysDelta)}d overdue) | Status: ${item.status}`
+        );
+      }
+      lines.push("");
+    }
+    if (overdueItems.length === 0) {
+      lines.push("No overdue SLA deadlines as of this date.");
+    }
+    return lines.join("\n").trim();
+  };
+
+  const handleCopyDigest = async () => {
+    try {
+      await navigator.clipboard.writeText(buildDigestText());
+      setCopiedDigest(true);
+      setTimeout(() => setCopiedDigest(false), 2000);
+    } catch {
+      setCopiedDigest(false);
+    }
+  };
+
+  const handleExportDigestCsv = () => {
+    downloadCsvFile(
+      `grc-overdue-sla-digest-${data?.asOfDate || "export"}.csv`,
+      ["Owner", "Source", "Code", "Title", "Due Date", "Days Overdue", "Status"],
+      overdueByOwner.flatMap((grp) =>
+        grp.items.map((i) => [
+          grp.owner,
+          SOURCE_LABELS[i.source],
+          i.code,
+          i.title,
+          i.dueDate,
+          Math.abs(i.daysDelta),
+          i.status,
+        ])
+      )
+    );
   };
 
   const handleExportCsv = () => {
@@ -299,6 +379,38 @@ export default function ComplianceDeadlineCalendar({
               </button>
             ))}
           </div>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => setDigestOpen(true)}
+            style={{
+              fontSize: 11.5,
+              padding: "6px 11px",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              borderColor: overdueItems.length > 0 ? "#fca5a5" : undefined,
+              color: overdueItems.length > 0 ? "#991b1b" : undefined,
+              background: overdueItems.length > 0 ? "#fef2f2" : undefined,
+            }}
+          >
+            <Mail size={13} /> Overdue Digest
+            {overdueItems.length > 0 && (
+              <span
+                className="tabular-nums"
+                style={{
+                  background: "#b91c1c",
+                  color: "#fff",
+                  borderRadius: 999,
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: "1px 6px",
+                }}
+              >
+                {overdueItems.length}
+              </span>
+            )}
+          </button>
           <button
             type="button"
             className="secondary"
@@ -569,6 +681,175 @@ export default function ComplianceDeadlineCalendar({
           </div>
         )}
       </div>
+
+      {digestOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Overdue SLA Digest Preview"
+          onClick={() => setDigestOpen(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 80,
+            background: "rgba(15, 23, 42, 0.45)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            className="panel"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "100%",
+              maxWidth: 740,
+              maxHeight: "86vh",
+              overflowY: "auto",
+              display: "grid",
+              gap: 14,
+              padding: 18,
+              background: "#fff",
+              borderRadius: 12,
+              boxShadow: "0 20px 50px rgba(15,23,42,0.22)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, color: "#0f172a" }}>
+                  Overdue SLA Escalation Digest
+                </h3>
+                <small className="muted">
+                  Owner-grouped summary as of {data?.asOfDate || "today"} ·{" "}
+                  <b className="tabular-nums">{overdueItems.length}</b> overdue item
+                  {overdueItems.length === 1 ? "" : "s"} across{" "}
+                  <b className="tabular-nums">{overdueByOwner.length}</b> owner
+                  {overdueByOwner.length === 1 ? "" : "s"}
+                </small>
+              </div>
+              <button
+                type="button"
+                className="iconbtn"
+                aria-label="Close overdue digest"
+                onClick={() => setDigestOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => void handleCopyDigest()}
+                style={{ fontSize: 12, padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: 5 }}
+              >
+                {copiedDigest ? <Check size={13} /> : <Copy size={13} />}
+                {copiedDigest ? "Copied Digest Text" : "Copy Text Digest"}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                disabled={overdueItems.length === 0}
+                onClick={handleExportDigestCsv}
+                style={{ fontSize: 12, padding: "6px 12px", display: "inline-flex", alignItems: "center", gap: 5 }}
+              >
+                <Download size={13} /> Export Digest CSV
+              </button>
+            </div>
+
+            {overdueByOwner.length === 0 ? (
+              <div
+                style={{
+                  padding: 24,
+                  textAlign: "center",
+                  background: "#f0fdfa",
+                  border: "1px solid #99f6e4",
+                  borderRadius: 10,
+                  color: "#0f766e",
+                  fontSize: 13,
+                  fontWeight: 600,
+                }}
+              >
+                All tracked compliance and remediation SLAs are currently on schedule.
+              </div>
+            ) : (
+              <div style={{ display: "grid", gap: 10 }}>
+                {overdueByOwner.map((grp) => (
+                  <div
+                    key={grp.owner}
+                    style={{
+                      border: "1px solid #fecaca",
+                      borderRadius: 10,
+                      padding: 12,
+                      background: "#fffafa",
+                      display: "grid",
+                      gap: 8,
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                      <b style={{ fontSize: 13, color: "#182e4b" }}>{grp.owner}</b>
+                      <span
+                        className="tabular-nums"
+                        style={{
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          color: "#991b1b",
+                          background: "#fee2e2",
+                          borderRadius: 5,
+                          padding: "2px 8px",
+                        }}
+                      >
+                        {grp.items.length} overdue · oldest {grp.maxDaysOverdue}d
+                      </span>
+                    </div>
+                    <div style={{ display: "grid", gap: 5 }}>
+                      {grp.items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setDigestOpen(false);
+                            handleJump(item);
+                          }}
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 10,
+                            width: "100%",
+                            textAlign: "left",
+                            padding: "7px 10px",
+                            borderRadius: 7,
+                            border: "1px solid #e2e8f0",
+                            background: "#fff",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <span style={{ fontFamily: "monospace", fontSize: 10.5, fontWeight: 700, color: "#182e4b", marginRight: 6 }}>
+                              {item.code}
+                            </span>
+                            <b style={{ fontSize: 12, color: "#0f172a" }}>{item.title}</b>
+                            <div className="muted" style={{ fontSize: 10.5 }}>
+                              {SOURCE_LABELS[item.source]} · Due {item.dueDate} · Status: {item.status}
+                            </div>
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
+                            {renderBadge(item)}
+                            <ArrowRight size={12} color="#64748b" />
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
