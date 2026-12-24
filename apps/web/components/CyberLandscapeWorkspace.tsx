@@ -1570,7 +1570,7 @@ export default function CyberLandscapeWorkspace({
             </div>
             <div style={{ padding: 16, display: "flex", justifyContent: "center", background: "#0d0c0a" }}>
               <Image
-                src="/assets/aistudio/image_525997d8.png"
+                src="/assets/grc360/cybersecurity-landscape-2027.png"
                 alt="The Cybersecurity Landscape 2027 Edition reference poster"
                 width={760}
                 height={950}
