@@ -1736,3 +1736,61 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
   .cl-kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 
+/* === Hijra Bank Technology & IT GRC 360 — 9-Domain Sidebar Hierarchy === */
+.sidebar{width:282px;padding:16px 11px 12px}
+.content{margin-left:282px;width:calc(100% - 282px);max-width:calc(100% - 282px)}
+.brand.brand-hijra{padding:2px 8px 12px;align-items:center;gap:10px}
+.brand.brand-hijra b{font-size:15px;letter-spacing:.7px;display:block;line-height:1.15}
+.brand.brand-hijra small{font-size:9px;letter-spacing:.3px;color:#f0a26a;margin-top:2px;font-weight:700;text-transform:none}
+.nav-pinned-stack{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
+.nav.nav-pinned{padding:8px 11px;font-size:11.5px;font-weight:600;color:#d6e3f0;gap:9px;justify-content:flex-start}
+.nav-pinned-text{display:flex;flex-direction:column;align-items:flex-start;line-height:1.2;min-width:0}
+.nav-pinned-text small{font-size:9px;color:#9bb3cc;font-weight:500;margin-top:1px}
+.nav.nav-pinned.active .nav-pinned-text small{color:#ffe6d2}
+.nav-domains-divider{height:1px;background:rgba(148,163,184,0.16);margin:8px 6px 6px}
+.nav-domain-wrap{display:flex;flex-direction:column;margin:1px 0}
+.nav-domain-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;border:0;background:transparent;color:#d1dfee;padding:8px 8px;border-radius:8px;text-align:left;cursor:pointer;transition:background-color .16s ease,color .16s ease}
+.nav-domain-btn:hover{background:rgba(255,255,255,0.08);color:#fff}
+.nav-domain-btn.expanded{background:rgba(255,255,255,0.06);color:#fff}
+.nav-domain-btn.has-active{color:#ffb982}
+.nav-domain-left{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+.nav-domain-num{font-size:9.5px;font-weight:800;letter-spacing:.04em;color:#f0a26a;background:rgba(226,123,54,0.16);border:1px solid rgba(226,123,54,0.32);border-radius:5px;padding:1px 5px;flex-shrink:0;font-variant-numeric:tabular-nums}
+.nav-domain-title{font-size:9.8px;font-weight:800;letter-spacing:.05em;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-domain-count{font-size:9px;color:#8ea6c2;font-weight:700;flex-shrink:0;font-variant-numeric:tabular-nums}
+.nav-domain-body{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px 11px;padding-left:8px;border-left:1px solid rgba(125,155,190,0.28)}
+.nav-subcat-wrap{display:flex;flex-direction:column}
+.nav-subcat-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;border:0;background:transparent;color:#a9c0d8;padding:6px 8px;border-radius:6px;font-size:10.3px;font-weight:700;text-align:left;cursor:pointer;transition:background-color .14s ease,color .14s ease}
+.nav-subcat-btn:hover{background:rgba(255,255,255,0.07);color:#f1f5f9}
+.nav-subcat-btn.has-active{color:#ffd1a9}
+.nav-subcat-left{display:flex;align-items:center;gap:5px;min-width:0;flex:1}
+.nav-subcat-left span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-subcat-count{font-size:8.5px;color:#7f98b4;font-weight:700;flex-shrink:0}
+.nav-leaf-list{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 10px;padding-left:8px;border-left:1px dashed rgba(125,155,190,0.26)}
+.nav-leaf-btn{display:flex;align-items:center;gap:7px;width:100%;border:0;background:transparent;color:#9eb6cf;padding:5.5px 8px;border-radius:6px;font-size:10.2px;font-weight:500;text-align:left;cursor:pointer;transition:background-color .14s ease,color .14s ease;line-height:1.25}
+.nav-leaf-btn:hover{background:rgba(255,255,255,0.09);color:#fff}
+.nav-leaf-btn.active{background:linear-gradient(100deg,#e27b36,#d76736);color:#fff;font-weight:700;box-shadow:0 4px 12px rgba(217,110,58,0.34)}
+.nav-leaf-dot{width:4px;height:4px;border-radius:999px;background:currentColor;opacity:.65;flex-shrink:0}
+.nav-leaf-btn.active .nav-leaf-dot{opacity:1;background:#fff}
+.nav-leaf-label{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-quick-enterprise{margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:2px}
+.nav-quick-enterprise .nav{font-size:10.3px;padding:6.5px 10px;color:#a9bdd3}
+@media(max-width:900px){
+  .sidebar{width:68px;padding:14px 7px}
+  .content{margin-left:68px;width:calc(100% - 68px);max-width:calc(100% - 68px)}
+  .nav-domain-title,.nav-domain-count,.nav-domain-body,.nav-pinned-text,.nav-quick-enterprise{display:none}
+  .nav-domain-btn{justify-content:center;padding:8px 4px}
+  .nav-domain-left{justify-content:center}
+  .nav.nav-pinned{justify-content:center;padding:10px 8px}
+}
+@media(max-width:650px){
+  .sidebar{width:288px}
+  .content{margin-left:0;width:100%;max-width:100%}
+  .sidebar.mobile-open .nav-domain-title,.sidebar.mobile-open .nav-domain-count,.sidebar.mobile-open .nav-pinned-text,.sidebar.mobile-open .nav-quick-enterprise{display:flex}
+  .sidebar.mobile-open .nav-domain-title{display:block}
+  .sidebar.mobile-open .nav-domain-body{display:flex}
+  .sidebar.mobile-open .nav-domain-btn{justify-content:space-between;padding:8px 8px}
+  .sidebar.mobile-open .nav-domain-left{justify-content:flex-start}
+  .sidebar.mobile-open .nav.nav-pinned{justify-content:flex-start;padding:8px 11px}
+}
+
+

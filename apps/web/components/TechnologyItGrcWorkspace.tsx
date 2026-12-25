@@ -37,13 +37,17 @@ import { refreshClientSession } from "@/lib/client-session";
 import { downloadCsvFile } from "@/components/IfbCatalogChartsAndReport";
 import {
   IT_CORE_CONTROL_EXAMPLES,
-  IT_GRC_NAV_GROUPS,
   IT_GRC_ROLE_DASHBOARDS,
   type ItGrcCollectionKey,
   type ItGrcRoleDashboard,
   type ItGrcStoreState,
   type ItGrcViewKey,
 } from "@/lib/it-grc-data";
+import {
+  IFB_TECH_GRC_SCOPE_MATRIX,
+  TECH_GRC_DOMAIN_GROUPS,
+  type TechGrcPageContext,
+} from "@/lib/tech-grc-nav";
 import {
   IT_GRC_REGISTER_CONFIGS,
   IT_POLICY_CHECKLIST,
@@ -100,6 +104,9 @@ interface TechnologyItGrcWorkspaceProps {
   apiBase: string;
   token: string;
   canEdit: boolean;
+  pageContext?: TechGrcPageContext;
+  onSelectNavId?: (navId: string) => void;
+  onExpandDomain?: (domainId: string) => void;
   onNavigate: (viewName: string) => void;
   onOpenApprovals?: () => void;
   onNotify: (msg: string) => void;
@@ -164,6 +171,9 @@ export default function TechnologyItGrcWorkspace({
   apiBase,
   token,
   canEdit,
+  pageContext,
+  onSelectNavId,
+  onExpandDomain,
   onNavigate,
   onOpenApprovals,
   onNotify,
@@ -224,14 +234,18 @@ export default function TechnologyItGrcWorkspace({
     return () => clearTimeout(t);
   }, [loadSnapshot]);
 
+  const contextId = pageContext?.id || view;
+  const contextSearch = pageContext?.presetSearch || "";
+  const contextFilter = pageContext?.presetFilter || "ALL";
+
   useEffect(() => {
     const t = setTimeout(() => {
-      setSearch("");
-      setFilterVal("ALL");
+      setSearch(contextSearch);
+      setFilterVal(contextFilter);
       setSelectedCell(null);
     }, 0);
     return () => clearTimeout(t);
-  }, [view]);
+  }, [view, contextId, contextSearch, contextFilter]);
 
   const openCreateModal = (cfg: ItGrcRegisterConfig) => {
     const initial: Record<string, string | number | boolean> = {};
@@ -824,12 +838,36 @@ export default function TechnologyItGrcWorkspace({
               <Cpu size={20} color="#fff" />
             </span>
             <div>
-              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", opacity: 0.8 }}>
-                HIJRA BANK · TECHNOLOGY &amp; IT GRC 360
+              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", opacity: 0.85, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                <span>HIJRA BANK · {pageContext?.domainLabel || "TECHNOLOGY & IT GRC 360"}</span>
+                {pageContext?.subcatLabel && (
+                  <>
+                    <span style={{ opacity: 0.6 }}>›</span>
+                    <span>{pageContext.subcatLabel}</span>
+                  </>
+                )}
+                {pageContext?.sharedBadge && (
+                  <span
+                    style={{
+                      fontSize: 9.5,
+                      fontWeight: 700,
+                      padding: "1px 7px",
+                      borderRadius: 999,
+                      background: "rgba(255,255,255,0.18)",
+                      border: "1px solid rgba(255,255,255,0.28)",
+                      color: "#fff",
+                    }}
+                  >
+                    {pageContext.sharedBadge}
+                  </span>
+                )}
               </div>
-              <h2 style={{ margin: "2px 0 0", fontSize: 18, color: "#fff" }}>{view}</h2>
-              <small style={{ opacity: 0.82 }}>
-                Integrated with shared Enterprise Risks, Control Library ({s?.sharedControlsCount ?? 0}), Evidence ({s?.evidenceCount ?? 0}) &amp; Approvals ({s?.pendingApprovalsCount ?? 0})
+              <h2 style={{ margin: "2px 0 0", fontSize: 18, color: "#fff" }}>
+                {pageContext?.title || view}
+              </h2>
+              <small style={{ opacity: 0.84 }}>
+                {pageContext?.contextNote ||
+                  `Integrated with shared Enterprise Risks, Control Library (${s?.sharedControlsCount ?? 0}), Evidence (${s?.evidenceCount ?? 0}) & Approvals (${s?.pendingApprovalsCount ?? 0})`}
               </small>
             </div>
           </div>
@@ -855,15 +893,72 @@ export default function TechnologyItGrcWorkspace({
           </div>
         </div>
 
+        {/* IFB / Shariah Separation Notice for IFB-sensitive technology views */}
+        {pageContext?.ifbBoundaryNote && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              gap: 10,
+              padding: "10px 14px",
+              borderRadius: 10,
+              background: "#fffbeb",
+              border: "1px solid #fde68a",
+              color: "#78350f",
+              fontSize: 11.5,
+              lineHeight: 1.5,
+            }}
+          >
+            <ShieldCheck size={16} color="#b45309" style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <b>IFB Shariah Governance Separation:</b> Technology GRC records and tracks
+              Shariah-impact referrals and approval status for technology changes (CBS, Murabaha /
+              Mudarabah / Ijarah, profit distribution, payment integrations, and outsourcing). It
+              does <b>not</b> independently issue Shariah rulings or replace the Shariah Supervisory
+              Board or authorized Shariah function.
+            </div>
+          </div>
+        )}
+
         {/* OVERVIEW DASHBOARD */}
         {view === "IT GRC Dashboard" && (
           <>
+            {/* 4 Headline Technology Risk Overview KPIs */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
+              {[
+                { label: "Open IT Risks", value: s?.itRisksCount ?? "—", sub: `Live register integration (${s?.totalEnterpriseRisks ?? 0} enterprise)`, fg: "#182e4b", bg: "#f8fafc", bd: "#cbd5e1", target: "IT Risk Register" as ItGrcViewKey },
+                { label: "Control Effectiveness", value: `${s?.controlCompliancePct ?? 0}%`, sub: "Based on tested controls", fg: "#0f766e", bg: "#f0fdfa", bd: "#99f6e4", target: "IT Control Testing" as ItGrcViewKey },
+                { label: "Compliance Readiness", value: `${s?.avgFrameworkCompliancePct ?? 0}%`, sub: "Mapped regulatory obligations", fg: "#1d4ed8", bg: "#eff6ff", bd: "#bfdbfe", target: "Tech Compliance Dashboard" as ItGrcViewKey },
+                { label: "Overdue Remediation", value: s?.overdueCapaCount ?? "—", sub: "Open CAPA actions (findings, CVEs & DR)", fg: "#b91c1c", bg: "#fef2f2", bd: "#fecaca", target: "IT Audit & Remediation" as ItGrcViewKey },
+              ].map((kpi) => (
+                <button
+                  key={kpi.label}
+                  type="button"
+                  onClick={() => onNavigate(kpi.target)}
+                  style={{
+                    textAlign: "left",
+                    background: kpi.bg,
+                    border: `1px solid ${kpi.bd}`,
+                    borderRadius: 11,
+                    padding: "14px 16px",
+                    cursor: "pointer",
+                  }}
+                >
+                  <small style={{ color: "#475569", fontSize: 10.5, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                    {kpi.label}
+                  </small>
+                  <div className="tabular-nums" style={{ fontSize: 28, fontWeight: 800, color: kpi.fg, marginTop: 3 }}>
+                    {kpi.value}
+                  </div>
+                  <small style={{ color: "#64748b", fontSize: 11 }}>{kpi.sub}</small>
+                </button>
+              ))}
+            </div>
+
+            {/* Operational Telemetry Strip */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 10 }}>
               {[
-                { label: "IT Risks", value: s?.itRisksCount ?? "—", sub: `of ${s?.totalEnterpriseRisks ?? 0} enterprise`, fg: "#182e4b", bg: "#f8fafc", bd: "#cbd5e1", target: "IT Risk Register" as ItGrcViewKey },
-                { label: "Control Compliance", value: `${s?.controlCompliancePct ?? 0}%`, sub: "Verified IT control tests", fg: "#0f766e", bg: "#f0fdfa", bd: "#99f6e4", target: "IT Control Testing" as ItGrcViewKey },
                 { label: "Open Findings", value: s?.openFindingsCount ?? "—", sub: "Audit & assessment gaps", fg: "#b45309", bg: "#fffbeb", bd: "#fde68a", target: "IT Audit & Remediation" as ItGrcViewKey },
-                { label: "Overdue CAPA", value: s?.overdueCapaCount ?? "—", sub: "Findings, CVEs & DR", fg: "#b91c1c", bg: "#fef2f2", bd: "#fecaca", target: "Vulnerability & Patch" as ItGrcViewKey },
                 { label: "Critical/High CVEs", value: s?.criticalVulnsOpen ?? 0, sub: "Unpatched exposure", fg: "#991b1b", bg: "#fff5f5", bd: "#fecaca", target: "Vulnerability & Patch" as ItGrcViewKey },
                 { label: "Active SOC Alerts", value: s?.socAlertsActive ?? 0, sub: "FortiSIEM / WAF / EDR", fg: "#1d4ed8", bg: "#eff6ff", bd: "#bfdbfe", target: "SOC & Security Assurance" as ItGrcViewKey },
                 { label: "Change Success Rate", value: `${s?.changeSuccessRate ?? 0}%`, sub: "CAB approved/deployed", fg: "#166534", bg: "#f0fdf4", bd: "#bbf7d0", target: "Change & CAB Management" as ItGrcViewKey },
@@ -968,42 +1063,168 @@ export default function TechnologyItGrcWorkspace({
 
             {renderDashboardCharts()}
 
-            {/* 8-Domain Module Launcher Grid */}
-            <div className="panel" style={{ padding: 14, display: "grid", gap: 12 }}>
-              <b style={{ fontSize: 13.5, color: "#0f172a" }}>20 Functional Modules across 8 Domains</b>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10 }}>
-                {IT_GRC_NAV_GROUPS.filter((g) => g.domain !== "OVERVIEW").map((grp) => (
-                  <div
-                    key={grp.domain}
-                    style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 11, background: "#f8fafc", display: "grid", gap: 6 }}
+            {/* Key Technology Risk & Assurance Sections */}
+            <div className="panel" style={{ padding: 14, display: "grid", gap: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <div>
+                  <b style={{ fontSize: 13.5, color: "#0f172a" }}>Key Technology Risk &amp; Assurance Views</b>
+                  <div className="muted" style={{ fontSize: 11 }}>
+                    Direct access to all 11 executive oversight areas backed by live shared registers
+                  </div>
+                </div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 8 }}>
+                {[
+                  { title: "IT risk heatmap & top critical risks", navId: "top-heatmap", target: "IT Risk Heatmap" },
+                  { title: "NBE / INSA regulatory compliance", navId: "d02-nbe-comp", target: "Tech Compliance Dashboard" },
+                  { title: "ISO 27001 & cyber control effectiveness", navId: "d03-iso-assess", target: "ISMS / ISO 27001" },
+                  { title: "CBS & digital banking risk indicators", navId: "d05-cbs-risk", target: "Digital Banking & API" },
+                  { title: "Network, firewall, WAF & infra compliance", navId: "d04-firewall", target: "Network, DMZ & Firewall" },
+                  { title: "Vulnerability & patch remediation trends", navId: "d03-vuln-mgmt", target: "Vulnerability & Patch" },
+                  { title: "Third-party & payment integration risk", navId: "d05-payment-gw", target: "Third-Party IT Risk" },
+                  { title: "IT audit findings & overdue CAPA", navId: "d08-findings-reg", target: "IT Audit & Remediation" },
+                  { title: "DR readiness, RTO/RPO & availability", navId: "d07-rto-rpo", target: "BCP & Disaster Recovery" },
+                  { title: "IT change & CAB security clearance", navId: "d06-sec-clear", target: "Change & CAB Management" },
+                  { title: "Executive & Board technology risk reports", navId: "d09-exec-board", target: "IT GRC Analytics" },
+                ].map((sec) => (
+                  <button
+                    key={sec.title}
+                    type="button"
+                    onClick={() => (onSelectNavId ? onSelectNavId(sec.navId) : onNavigate(sec.target))}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "9px 11px",
+                      borderRadius: 8,
+                      border: "1px solid #e2e8f0",
+                      background: "#f8fafc",
+                      color: "#182e4b",
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      textAlign: "left",
+                    }}
                   >
-                    <small style={{ fontSize: 10, fontWeight: 800, color: "#0f766e", letterSpacing: "0.06em" }}>
-                      {grp.label}
-                    </small>
-                    {grp.items.map((item) => (
-                      <button
-                        key={item.key}
-                        type="button"
-                        onClick={() => onNavigate(item.key)}
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          padding: "6px 8px",
-                          borderRadius: 6,
-                          border: "1px solid #e2e8f0",
-                          background: "#fff",
-                          color: "#0f172a",
-                          fontSize: 11.5,
-                          fontWeight: 600,
-                          cursor: "pointer",
-                          textAlign: "left",
-                        }}
-                      >
-                        <span>{item.label}</span>
-                        <ArrowRight size={12} color="#64748b" />
-                      </button>
+                    <span>{sec.title}</span>
+                    <ArrowRight size={13} color="#0f766e" style={{ flexShrink: 0 }} />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* IFB Banking-Specific Technology GRC Scope */}
+            <div className="panel" style={{ padding: 14, display: "grid", gap: 10 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
+                <div>
+                  <b style={{ fontSize: 13.5, color: "#0f172a" }}>IFB Banking-Specific Technology GRC Scope</b>
+                  <div className="muted" style={{ fontSize: 11 }}>
+                    Technology GRC tracks Shariah-impact referrals and approval status only — Shariah rulings remain exclusively with the authorized Shariah governance function.
+                  </div>
+                </div>
+              </div>
+              <div className="tablewrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>BANKING TECHNOLOGY AREA</th>
+                      <th>REQUIRED GRC TREATMENT</th>
+                      <th>ACTION</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {IFB_TECH_GRC_SCOPE_MATRIX.map((row) => (
+                      <tr key={row.area}>
+                        <td><b>{row.area}</b></td>
+                        <td>{row.treatment}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="mini-btn whitespace-nowrap"
+                            onClick={() =>
+                              onSelectNavId ? onSelectNavId(row.navId) : onNavigate(row.targetView)
+                            }
+                          >
+                            Open view <ArrowRight size={11} />
+                          </button>
+                        </td>
+                      </tr>
                     ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* 9-Domain Module Launcher Grid */}
+            <div className="panel" style={{ padding: 14, display: "grid", gap: 12 }}>
+              <b style={{ fontSize: 13.5, color: "#0f172a" }}>9 Technology &amp; IT GRC Domains</b>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 10 }}>
+                {TECH_GRC_DOMAIN_GROUPS.map((dom) => (
+                  <div
+                    key={dom.id}
+                    style={{
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 10,
+                      padding: 12,
+                      background: "#f8fafc",
+                      display: "grid",
+                      gap: 7,
+                      alignContent: "start",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onExpandDomain?.(dom.id)}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 6,
+                        border: 0,
+                        background: "transparent",
+                        padding: 0,
+                        textAlign: "left",
+                        cursor: "pointer",
+                      }}
+                    >
+                      <small style={{ fontSize: 10, fontWeight: 800, color: "#0f766e", letterSpacing: "0.06em" }}>
+                        {dom.number} · {dom.label}
+                      </small>
+                      <ArrowRight size={12} color="#0f766e" />
+                    </button>
+                    <div style={{ display: "grid", gap: 5 }}>
+                      {dom.subcategories.map((sub) => (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          onClick={() =>
+                            onSelectNavId && sub.items[0]
+                              ? onSelectNavId(sub.items[0].id)
+                              : onNavigate(sub.items[0]?.targetView || "IT GRC Dashboard")
+                          }
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            padding: "6px 8px",
+                            borderRadius: 6,
+                            border: "1px solid #e2e8f0",
+                            background: "#fff",
+                            color: "#0f172a",
+                            fontSize: 11.2,
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            textAlign: "left",
+                          }}
+                        >
+                          <span>{sub.label}</span>
+                          <span style={{ fontSize: 10, color: "#64748b", fontWeight: 700 }}>
+                            {sub.items.length}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>
