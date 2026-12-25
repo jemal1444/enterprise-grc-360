@@ -148,6 +148,7 @@ const VIEW_TO_COLLECTION: Partial<Record<ItGrcViewKey, ItGrcCollectionKey>> = {
   "Cybersecurity GRC": "itFrameworks",
   "Vulnerability & Patch": "vulnerabilities",
   "SOC & Security Assurance": "socAlerts",
+  "IAM & Access Governance": "iamAccessReviews",
   "Network, DMZ & Firewall": "networkRules",
   "Data Center & Database": "dcDbAssurance",
   "IT Asset & CMDB": "itAssets",
@@ -191,6 +192,22 @@ export default function TechnologyItGrcWorkspace({
   const [activeCollection, setActiveCollection] = useState<ItGrcCollectionKey | null>(null);
   const [formState, setFormState] = useState<Record<string, string | number | boolean>>({});
   const [saving, setSaving] = useState(false);
+
+  // IFB Shariah-impact referral tracking modal (for Change & CAB Management)
+  const [referralTarget, setReferralTarget] = useState<Record<string, unknown> | null>(null);
+  const [referralDraft, setReferralDraft] = useState({
+    shariahImpactRequired: true,
+    shariahClearance: "PENDING",
+    shariahReferralRef: "",
+    shariahReferredTo: "Shariah Supervisory Board Secretariat",
+    shariahReferralDate: "",
+    shariahDecisionDate: "",
+    shariahReferralNotes: "",
+  });
+  const [savingReferral, setSavingReferral] = useState(false);
+
+  // Printable NBE / INSA & Board Technology Risk Readiness Report modal
+  const [reportModalOpen, setReportModalOpen] = useState(false);
 
   const apiFetch = useCallback(
     async (path: string, init?: RequestInit): Promise<Response> => {
@@ -341,6 +358,107 @@ export default function TechnologyItGrcWorkspace({
     } else {
       onNotify("Unable to submit approval request.");
     }
+  };
+
+  const openReferralModal = (rfc: Record<string, unknown>) => {
+    setReferralTarget(rfc);
+    setReferralDraft({
+      shariahImpactRequired: Boolean(rfc.shariah_impact_required),
+      shariahClearance: String(rfc.shariah_clearance || "PENDING"),
+      shariahReferralRef: String(rfc.shariah_referral_ref || ""),
+      shariahReferredTo: String(
+        rfc.shariah_referred_to || "Shariah Supervisory Board Secretariat"
+      ),
+      shariahReferralDate: String(rfc.shariah_referral_date || ""),
+      shariahDecisionDate: String(rfc.shariah_decision_date || ""),
+      shariahReferralNotes: String(rfc.shariah_referral_notes || ""),
+    });
+  };
+
+  const handleSaveReferral = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!referralTarget) return;
+    setSavingReferral(true);
+    try {
+      const res = await apiFetch(`/changes/${Number(referralTarget.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(referralDraft),
+      });
+      if (res.ok) {
+        setReferralTarget(null);
+        onNotify(`Updated IFB Shariah referral record for ${String(referralTarget.rfc_code)}.`);
+        await loadSnapshot();
+      } else {
+        onNotify("Unable to update referral — check your role permissions.");
+      }
+    } finally {
+      setSavingReferral(false);
+    }
+  };
+
+  const triggerPrintBoardReport = () => {
+    document.body.classList.add("it-grc-report-printing");
+    window.print();
+    setTimeout(() => {
+      document.body.classList.remove("it-grc-report-printing");
+    }, 300);
+  };
+
+  const renderRegulatoryReadinessStrip = () => {
+    if (!data) return null;
+    const targets = [
+      { code: "NBE-IT", label: "NBE IT Directives", navId: "d02-nbe-comp" },
+      { code: "INSA", label: "INSA National Cyber", navId: "d02-insa-req" },
+      { code: "SWIFT-CSP", label: "SWIFT CSP", navId: "d02-swift-csp" },
+      { code: "PCI-DSS", label: "PCI DSS v4.0.1", navId: "d02-pci-dss" },
+    ];
+    return (
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 10 }}>
+        {targets.map((t) => {
+          const fw = data.itGrc.itFrameworks.find((f) => f.code === t.code);
+          const pct = fw?.compliancePct ?? 0;
+          const color = pct >= 85 ? "#0f766e" : pct >= 75 ? "#b45309" : "#b91c1c";
+          const bg = pct >= 85 ? "#f0fdfa" : pct >= 75 ? "#fffbeb" : "#fef2f2";
+          const bd = pct >= 85 ? "#99f6e4" : pct >= 75 ? "#fde68a" : "#fecaca";
+          return (
+            <button
+              key={t.code}
+              type="button"
+              onClick={() => (onSelectNavId ? onSelectNavId(t.navId) : onNavigate("Tech Compliance Dashboard"))}
+              style={{
+                textAlign: "left",
+                padding: "12px 14px",
+                borderRadius: 10,
+                border: `1px solid ${bd}`,
+                background: bg,
+                cursor: "pointer",
+                display: "grid",
+                gap: 4,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <small style={{ fontSize: 10, fontWeight: 800, color: "#334155", letterSpacing: "0.04em" }}>
+                  {t.label}
+                </small>
+                <span style={{ fontSize: 9.5, fontWeight: 700, color, border: `1px solid ${bd}`, background: "#fff", padding: "1px 6px", borderRadius: 4 }}>
+                  {fw?.legalStatus || "REGULATORY"}
+                </span>
+              </div>
+              <div className="tabular-nums" style={{ fontSize: 22, fontWeight: 800, color }}>
+                {pct}%
+              </div>
+              <div style={{ height: 5, borderRadius: 999, background: "rgba(15,23,42,0.08)", overflow: "hidden" }}>
+                <div style={{ width: `${Math.min(100, Math.max(0, pct))}%`, height: "100%", background: color }} />
+              </div>
+              <small style={{ fontSize: 10.5, color: "#475569" }}>
+                {fw?.mappedControls ?? 0} mapped controls · {fw?.edition || "Active"}
+              </small>
+            </button>
+          );
+        })}
+      </div>
+    );
   };
 
   const renderRegister = (collection: ItGrcCollectionKey) => {
@@ -885,6 +1003,14 @@ export default function TechnologyItGrcWorkspace({
             <button
               type="button"
               className="secondary"
+              onClick={() => setReportModalOpen(true)}
+              style={{ fontSize: 11.5, background: "rgba(255,255,255,0.16)", color: "#fff", borderColor: "rgba(255,255,255,0.34)" }}
+            >
+              <Printer size={13} /> Board / NBE Report
+            </button>
+            <button
+              type="button"
+              className="secondary"
               onClick={() => void loadSnapshot()}
               style={{ fontSize: 11.5, background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" }}
             >
@@ -1235,6 +1361,9 @@ export default function TechnologyItGrcWorkspace({
         {/* HEATMAP */}
         {view === "IT Risk Heatmap" && renderHeatmap()}
 
+        {/* REGULATORY READINESS STRIP */}
+        {view === "Tech Compliance Dashboard" && renderRegulatoryReadinessStrip()}
+
         {/* SCHEMA-DRIVEN REGISTERS */}
         {boundCollection && renderRegister(boundCollection)}
 
@@ -1332,20 +1461,100 @@ export default function TechnologyItGrcWorkspace({
           </div>
         )}
 
-        {view === "Change & CAB Management" &&
-          renderSharedProxy(
-            "IT Change & CAB Management (Shared RFC Register)",
-            "Standard, Normal, and Emergency changes with security clearance, Shariah gate, and CAB approval status.",
-            "Cybersecurity GRC",
-            data?.shared.changeRequests || [],
-            [
-              { key: "rfc_code", label: "RFC", mono: true },
-              { key: "title", label: "CHANGE TITLE" },
-              { key: "system_tier", label: "SYSTEM TIER" },
-              { key: "security_clearance", label: "SECURITY GATE", badge: true },
-              { key: "cab_status", label: "CAB STATUS", badge: true },
-            ]
-          )}
+        {view === "Change & CAB Management" && (
+          <div className="panel" style={{ display: "grid", gap: 12 }}>
+            <div className="panel-head" style={{ flexWrap: "wrap", gap: 10 }}>
+              <div>
+                <h3>IT Change, CAB &amp; IFB Shariah-Impact Referral Tracking</h3>
+                <p>
+                  Standard, Normal, and Emergency technology RFCs with security gate, CAB status,
+                  and Shariah-impact referral tracking. Technology GRC only records referral status
+                  and never issues Shariah rulings.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="primary whitespace-nowrap"
+                onClick={() => onNavigate("Cybersecurity GRC")}
+              >
+                Open Cybersecurity GRC <ArrowRight size={14} />
+              </button>
+            </div>
+            <div className="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>RFC</th>
+                    <th>CHANGE TITLE</th>
+                    <th>SYSTEM TIER</th>
+                    <th>SECURITY GATE</th>
+                    <th>SHARIAH REFERRAL</th>
+                    <th>REFERRAL REF / TO</th>
+                    <th>CAB STATUS</th>
+                    <th>ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.shared.changeRequests || []).map((rfc, idx) => {
+                    const secStyle = getBadgeStyle(String(rfc.security_clearance || "PENDING"));
+                    const shStyle = getBadgeStyle(String(rfc.shariah_clearance || "NOT_REQUIRED"));
+                    const cabStyle = getBadgeStyle(String(rfc.cab_status || "CAB_REVIEW"));
+                    return (
+                      <tr key={String(rfc.id ?? idx)}>
+                        <td className="mono-cell">{fmtCell(rfc.rfc_code)}</td>
+                        <td>
+                          <b>{fmtCell(rfc.title)}</b>
+                          {rfc.shariah_referral_date ? (
+                            <div style={{ fontSize: 10, color: "#64748b" }}>
+                              Referred: {fmtCell(rfc.shariah_referral_date)}
+                              {rfc.shariah_decision_date
+                                ? ` · Decision: ${fmtCell(rfc.shariah_decision_date)}`
+                                : ""}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td>{fmtCell(rfc.system_tier)}</td>
+                        <td>
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 5, background: secStyle.bg, color: secStyle.fg, border: `1px solid ${secStyle.bd}`, whiteSpace: "nowrap" }}>
+                            {fmtCell(rfc.security_clearance).replaceAll("_", " ")}
+                          </span>
+                        </td>
+                        <td>
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 5, background: shStyle.bg, color: shStyle.fg, border: `1px solid ${shStyle.bd}`, whiteSpace: "nowrap" }}>
+                            {fmtCell(rfc.shariah_clearance).replaceAll("_", " ")}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ fontSize: 11 }}>
+                            <span className="mono-cell">{fmtCell(rfc.shariah_referral_ref)}</span>
+                            <div style={{ fontSize: 10, color: "#64748b" }}>
+                              {fmtCell(rfc.shariah_referred_to)}
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 5, background: cabStyle.bg, color: cabStyle.fg, border: `1px solid ${cabStyle.bd}`, whiteSpace: "nowrap" }}>
+                            {fmtCell(rfc.cab_status).replaceAll("_", " ")}
+                          </span>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="mini-btn whitespace-nowrap"
+                            disabled={!canEdit}
+                            onClick={() => openReferralModal(rfc)}
+                          >
+                            <Edit3 size={12} /> Referral
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
 
         {view === "Tech Incident Management" &&
           renderSharedProxy(
@@ -1436,12 +1645,14 @@ export default function TechnologyItGrcWorkspace({
                 <button
                   type="button"
                   className="primary"
-                  onClick={() => window.print()}
+                  onClick={() => setReportModalOpen(true)}
                 >
-                  <Printer size={14} /> Print / Save PDF
+                  <Printer size={14} /> Open Printable NBE / Board Report
                 </button>
               </div>
             </div>
+
+            {renderRegulatoryReadinessStrip()}
 
             {renderDashboardCharts()}
 
@@ -1560,6 +1771,338 @@ export default function TechnologyItGrcWorkspace({
                 </button>
               </div>
             </form>
+          </div>
+        )}
+
+        {/* IFB SHARIAH-IMPACT REFERRAL MODAL */}
+        {referralTarget && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setReferralTarget(null)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15,23,42,0.45)",
+              zIndex: 95,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 16,
+            }}
+          >
+            <form
+              onSubmit={handleSaveReferral}
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "100%",
+                maxWidth: 600,
+                maxHeight: "88vh",
+                overflowY: "auto",
+                background: "#fff",
+                borderRadius: 12,
+                padding: 18,
+                display: "grid",
+                gap: 12,
+                boxShadow: "0 20px 50px rgba(15,23,42,0.24)",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 700, color: "#b45309", letterSpacing: "0.06em" }}>
+                    IFB SHARIAH REFERRAL TRACKING
+                  </div>
+                  <h3 style={{ margin: "2px 0 0", fontSize: 15 }}>
+                    {fmtCell(referralTarget.rfc_code)} — {fmtCell(referralTarget.title)}
+                  </h3>
+                </div>
+                <button type="button" className="iconbtn" onClick={() => setReferralTarget(null)}>
+                  <X size={16} />
+                </button>
+              </div>
+              <div
+                style={{
+                  fontSize: 11,
+                  padding: "8px 11px",
+                  borderRadius: 8,
+                  background: "#fffbeb",
+                  border: "1px solid #fde68a",
+                  color: "#78350f",
+                }}
+              >
+                <b>Governance Separation Notice:</b> This record tracks referral dispatch and
+                received approval status only. It does <b>not</b> issue Shariah rulings or replace
+                the Shariah Supervisory Board.
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 11.5, fontWeight: 600, color: "#334155" }}>
+                  <input
+                    type="checkbox"
+                    checked={referralDraft.shariahImpactRequired}
+                    onChange={(e) =>
+                      setReferralDraft((prev) => ({
+                        ...prev,
+                        shariahImpactRequired: e.target.checked,
+                      }))
+                    }
+                    style={{ width: 16, height: 16 }}
+                  />
+                  Shariah-Impact Referral Required
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 11.5, fontWeight: 600, color: "#334155" }}>
+                  <span>Referral Status</span>
+                  <select
+                    value={referralDraft.shariahClearance}
+                    onChange={(e) =>
+                      setReferralDraft((prev) => ({ ...prev, shariahClearance: e.target.value }))
+                    }
+                  >
+                    <option value="NOT_REQUIRED">NOT_REQUIRED</option>
+                    <option value="PENDING">PENDING</option>
+                    <option value="REFERRED">REFERRED</option>
+                    <option value="CLEARED">CLEARED</option>
+                    <option value="CONDITIONAL">CONDITIONAL</option>
+                    <option value="REJECTED">REJECTED</option>
+                  </select>
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 11.5, fontWeight: 600, color: "#334155" }}>
+                  <span>Referral Reference Code</span>
+                  <input
+                    type="text"
+                    placeholder="e.g. SHR-REF-2026-014"
+                    value={referralDraft.shariahReferralRef}
+                    onChange={(e) =>
+                      setReferralDraft((prev) => ({ ...prev, shariahReferralRef: e.target.value }))
+                    }
+                  />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 11.5, fontWeight: 600, color: "#334155" }}>
+                  <span>Referred To (Authorized Function)</span>
+                  <input
+                    type="text"
+                    value={referralDraft.shariahReferredTo}
+                    onChange={(e) =>
+                      setReferralDraft((prev) => ({ ...prev, shariahReferredTo: e.target.value }))
+                    }
+                  />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 11.5, fontWeight: 600, color: "#334155" }}>
+                  <span>Referral Date</span>
+                  <input
+                    type="date"
+                    value={referralDraft.shariahReferralDate}
+                    onChange={(e) =>
+                      setReferralDraft((prev) => ({ ...prev, shariahReferralDate: e.target.value }))
+                    }
+                  />
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 11.5, fontWeight: 600, color: "#334155" }}>
+                  <span>Decision Received Date</span>
+                  <input
+                    type="date"
+                    value={referralDraft.shariahDecisionDate}
+                    onChange={(e) =>
+                      setReferralDraft((prev) => ({ ...prev, shariahDecisionDate: e.target.value }))
+                    }
+                  />
+                </label>
+              </div>
+              <label style={{ display: "grid", gap: 4, fontSize: 11.5, fontWeight: 600, color: "#334155" }}>
+                <span>Referral Summary / Conditions Received</span>
+                <textarea
+                  rows={3}
+                  placeholder="Record referral rationale, conditions, or memo summary..."
+                  value={referralDraft.shariahReferralNotes}
+                  onChange={(e) =>
+                    setReferralDraft((prev) => ({ ...prev, shariahReferralNotes: e.target.value }))
+                  }
+                />
+              </label>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, paddingTop: 6, borderTop: "1px solid #e2e8f0" }}>
+                <button type="button" className="secondary" onClick={() => setReferralTarget(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="primary" disabled={savingReferral}>
+                  {savingReferral ? "Saving..." : "Save Referral Status"}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* PRINTABLE NBE / INSA & BOARD TECHNOLOGY RISK READINESS REPORT */}
+        {reportModalOpen && data && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={() => setReportModalOpen(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15,23,42,0.52)",
+              zIndex: 96,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 16,
+            }}
+          >
+            <div
+              id="it-grc-board-report-sheet"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "100%",
+                maxWidth: 920,
+                maxHeight: "90vh",
+                overflowY: "auto",
+                background: "#fff",
+                borderRadius: 12,
+                padding: 24,
+                display: "grid",
+                gap: 16,
+                boxShadow: "0 24px 60px rgba(15,23,42,0.28)",
+                color: "#0f172a",
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, borderBottom: "2px solid #182e4b", paddingBottom: 12 }}>
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 800, color: "#0f766e", letterSpacing: "0.08em" }}>
+                    HIJRA BANK · TECHNOLOGY &amp; IT GRC 360
+                  </div>
+                  <h2 style={{ margin: "2px 0 0", fontSize: 20 }}>
+                    NBE / INSA &amp; Board Technology Risk Readiness Report
+                  </h2>
+                  <small style={{ color: "#475569" }}>
+                    Generated as of {data.asOfDate} · Confidential — Board Risk &amp; IT Committee / CISO / CIO
+                  </small>
+                </div>
+                <div className="no-print" style={{ display: "flex", gap: 8 }}>
+                  <button type="button" className="primary" onClick={triggerPrintBoardReport}>
+                    <Printer size={14} /> Print / Save PDF
+                  </button>
+                  <button type="button" className="iconbtn" onClick={() => setReportModalOpen(false)}>
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10 }}>
+                {[
+                  { label: "Open IT Risks", value: data.summary.itRisksCount },
+                  { label: "Control Effectiveness", value: `${data.summary.controlCompliancePct}%` },
+                  { label: "Avg Regulatory Readiness", value: `${data.summary.avgFrameworkCompliancePct}%` },
+                  { label: "Overdue CAPA / CVEs / DR", value: data.summary.overdueCapaCount },
+                ].map((k) => (
+                  <div key={k.label} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: "10px 12px", background: "#f8fafc" }}>
+                    <small style={{ fontSize: 10, fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
+                      {k.label}
+                    </small>
+                    <div className="tabular-nums" style={{ fontSize: 22, fontWeight: 800, color: "#182e4b" }}>
+                      {k.value}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div>
+                <h4 style={{ margin: "0 0 6px", fontSize: 13 }}>1. Regulatory &amp; Mandatory Framework Readiness</h4>
+                <div className="tablewrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>FRAMEWORK</th>
+                        <th>EDITION</th>
+                        <th>STATUS</th>
+                        <th>MAPPED CONTROLS</th>
+                        <th>READINESS</th>
+                        <th>OWNER</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.itGrc.itFrameworks
+                        .filter((f) => ["NBE-IT", "INSA", "SWIFT-CSP", "PCI-DSS", "ISO27001"].includes(f.code))
+                        .map((f) => (
+                          <tr key={f.code}>
+                            <td><b>{f.name}</b></td>
+                            <td className="mono-cell">{f.edition}</td>
+                            <td>{f.legalStatus}</td>
+                            <td className="tabular-nums">{f.mappedControls}</td>
+                            <td className="tabular-nums"><b>{f.compliancePct}%</b></td>
+                            <td>{f.owner}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
+                <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 12 }}>
+                  <h4 style={{ margin: "0 0 6px", fontSize: 12.5 }}>2. ISO/IEC 27001 SoA Summary</h4>
+                  <div style={{ display: "grid", gap: 4, fontSize: 11.5 }}>
+                    <div>Implemented: <b>{data.itGrc.ismsSoa.filter((x) => x.implementationStatus === "IMPLEMENTED").length}</b></div>
+                    <div>Partial / Remediation: <b>{data.itGrc.ismsSoa.filter((x) => x.implementationStatus === "PARTIAL").length}</b></div>
+                    <div>Planned: <b>{data.itGrc.ismsSoa.filter((x) => x.implementationStatus === "PLANNED").length}</b></div>
+                    <div>IAM/SoD Overdue or Open Exceptions: <b>{data.itGrc.iamAccessReviews.filter((r) => r.status === "OVERDUE" || r.status === "OPEN_EXCEPTION").length}</b></div>
+                  </div>
+                </div>
+                <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 12 }}>
+                  <h4 style={{ margin: "0 0 6px", fontSize: 12.5 }}>3. Vulnerability, DR &amp; Availability</h4>
+                  <div style={{ display: "grid", gap: 4, fontSize: 11.5 }}>
+                    <div>Critical/High Open CVEs: <b>{data.summary.criticalVulnsOpen}</b></div>
+                    <div>Overdue Firewall Rules: <b>{data.summary.overdueFirewallRules}</b></div>
+                    <div>DR Plans Certified: <b>{data.itGrc.bcpDrPlans.filter((p) => p.status === "CERTIFIED").length} / {data.itGrc.bcpDrPlans.length}</b></div>
+                    <div>Average Core System Uptime: <b>{data.summary.avgUptimePct}%</b> ({data.summary.spofCount} SPOF)</div>
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ border: "1px solid #fde68a", background: "#fffbeb", borderRadius: 8, padding: 12 }}>
+                <h4 style={{ margin: "0 0 4px", fontSize: 12.5, color: "#78350f" }}>
+                  4. IFB Shariah-Impact Change Referrals Summary
+                </h4>
+                <div style={{ fontSize: 11.5, color: "#78350f" }}>
+                  Total RFCs tracked: <b>{data.shared.changeRequests.length}</b> · Requiring Shariah
+                  Referral:{" "}
+                  <b>{data.shared.changeRequests.filter((c) => Boolean(c.shariah_impact_required)).length}</b>{" "}
+                  · Pending / Referred:{" "}
+                  <b>
+                    {
+                      data.shared.changeRequests.filter((c) =>
+                        ["PENDING", "REFERRED"].includes(String(c.shariah_clearance || "").toUpperCase())
+                      ).length
+                    }
+                  </b>{" "}
+                  · Cleared:{" "}
+                  <b>
+                    {
+                      data.shared.changeRequests.filter(
+                        (c) => String(c.shariah_clearance || "").toUpperCase() === "CLEARED"
+                      ).length
+                    }
+                  </b>
+                  <div style={{ fontSize: 10.5, marginTop: 4 }}>
+                    Boundary Note: Technology GRC logs referral status only. Shariah rulings remain
+                    exclusively with the Shariah Supervisory Board / authorized Shariah function.
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, paddingTop: 18, borderTop: "1px solid #cbd5e1", fontSize: 11 }}>
+                <div>
+                  <div style={{ borderBottom: "1px solid #475569", height: 28 }} />
+                  <b style={{ display: "block", marginTop: 4 }}>Prepared By — CISO / IT Risk</b>
+                </div>
+                <div>
+                  <div style={{ borderBottom: "1px solid #475569", height: 28 }} />
+                  <b style={{ display: "block", marginTop: 4 }}>Reviewed By — Chief IS &amp; Tech Officer</b>
+                </div>
+                <div>
+                  <div style={{ borderBottom: "1px solid #475569", height: 28 }} />
+                  <b style={{ display: "block", marginTop: 4 }}>Acknowledged By — Board IT Risk Chair</b>
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </motion.section>

@@ -8,7 +8,15 @@ import {
   toPublicUser,
 } from "@/lib/grc-store";
 
-const VALID_ROLES = new Set<GrcRole>(["GRC_ADMIN", "INTERNAL_AUDITOR", "EXECUTIVE_VIEWER"]);
+const VALID_ROLES = new Set<GrcRole>([
+  "GRC_ADMIN",
+  "INTERNAL_AUDITOR",
+  "IT_RISK_MANAGER",
+  "IS_SECURITY_OFFICER",
+  "COMPLIANCE_OFFICER",
+  "IT_CONTROL_OWNER",
+  "EXECUTIVE_VIEWER",
+]);
 
 export async function GET(req: NextRequest) {
   const session = requireRoles(
@@ -48,7 +56,11 @@ export async function POST(req: NextRequest) {
     }
     if (!VALID_ROLES.has(role)) {
       return NextResponse.json(
-        { error: "validation_error", message: "Role must be GRC_ADMIN, INTERNAL_AUDITOR, or EXECUTIVE_VIEWER." },
+        {
+          error: "validation_error",
+          message:
+            "Role must be one of GRC_ADMIN, INTERNAL_AUDITOR, IT_RISK_MANAGER, IS_SECURITY_OFFICER, COMPLIANCE_OFFICER, IT_CONTROL_OWNER, or EXECUTIVE_VIEWER.",
+        },
         { status: 400 }
       );
     }
@@ -78,6 +90,14 @@ export async function POST(req: NextRequest) {
           ? "Internal Audit"
           : role === "GRC_ADMIN"
           ? "Enterprise GRC Administration"
+          : role === "IT_RISK_MANAGER"
+          ? "IT Risk Management"
+          : role === "IS_SECURITY_OFFICER"
+          ? "Information Security / CISO"
+          : role === "COMPLIANCE_OFFICER"
+          ? "Regulatory Compliance"
+          : role === "IT_CONTROL_OWNER"
+          ? "IT Operations & Engineering"
           : "Executive Leadership"),
       role,
       passwordHash: hashPassword(password),

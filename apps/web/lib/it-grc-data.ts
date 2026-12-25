@@ -23,6 +23,7 @@ export type ItGrcViewKey =
   | "Cybersecurity GRC"
   | "Vulnerability & Patch"
   | "SOC & Security Assurance"
+  | "IAM & Access Governance"
   | "IT Infra Risk Assessment"
   | "Network, DMZ & Firewall"
   | "Data Center & Database"
@@ -74,6 +75,7 @@ export const IT_GRC_NAV_GROUPS: ItGrcNavGroup[] = [
       { key: "Cybersecurity GRC", label: "Cybersecurity GRC" },
       { key: "Vulnerability & Patch", label: "Vulnerability & Patch" },
       { key: "SOC & Security Assurance", label: "SOC & Security Assurance" },
+      { key: "IAM & Access Governance", label: "IAM & SoD Governance" },
     ],
   },
   {
@@ -368,6 +370,20 @@ export interface ResilienceMetricRecord {
   status: "RESILIENT" | "WATCH" | "CRITICAL";
 }
 
+export interface IamAccessReviewRecord {
+  id: number;
+  reviewCode: string;
+  systemName: string;
+  accessType: "UAR" | "PAM" | "SOD" | "JML" | "MFA";
+  userOrRole: string;
+  conflictOrFinding: string;
+  riskLevel: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+  owner: string;
+  dueDate: string;
+  linkedControl: string;
+  status: "CERTIFIED" | "OPEN_EXCEPTION" | "IN_REVIEW" | "OVERDUE" | "REMEDIATED";
+}
+
 export interface ItGrcStoreState {
   govDecisions: ItGovDecision[];
   itProjects: ItProjectRecord[];
@@ -377,6 +393,7 @@ export interface ItGrcStoreState {
   itFrameworks: ItFrameworkRecord[];
   vulnerabilities: ItVulnerabilityRecord[];
   socAlerts: SocAlertRecord[];
+  iamAccessReviews: IamAccessReviewRecord[];
   networkRules: NetworkFirewallRule[];
   dcDbAssurance: DataCenterDbRecord[];
   itAssets: ItAssetCmdbRecord[];
@@ -397,6 +414,7 @@ export const IT_GRC_COLLECTION_KEYS: ItGrcCollectionKey[] = [
   "itFrameworks",
   "vulnerabilities",
   "socAlerts",
+  "iamAccessReviews",
   "networkRules",
   "dcDbAssurance",
   "itAssets",
@@ -492,6 +510,15 @@ export function createInitialItGrcState(): ItGrcStoreState {
       { id: 2, alertId: "SOC-8842", ruleName: "WAF SQLi Probe Blocked on Mobile Banking API", source: "FortiWeb", severity: "MEDIUM", tactic: "Initial Access", status: "CONTAINED", responseSlaMinutes: 30, analyst: "SOC Tier-1", linkedControl: "ITG-010", detectedAt: "2026-12-24T01:05:00Z" },
       { id: 3, alertId: "SOC-8843", ruleName: "Abnormal Outbound TLS Burst to Unknown ASN", source: "FortiGate", severity: "CRITICAL", tactic: "Exfiltration", status: "TRIAGING", responseSlaMinutes: 10, analyst: "SOC Lead", linkedControl: "ITG-008", detectedAt: "2026-12-24T02:40:00Z" },
       { id: 4, alertId: "SOC-8835", ruleName: "Endpoint AV Agent Heartbeat Lost (30m)", source: "EDR", severity: "LOW", tactic: "Defense Evasion", status: "CLOSED", responseSlaMinutes: 60, analyst: "SOC Tier-1", linkedControl: "ITG-002", detectedAt: "2026-12-22T14:20:00Z" },
+    ],
+    iamAccessReviews: [
+      { id: 1, reviewCode: "IAM-UAR-001", systemName: "CBS", accessType: "UAR", userOrRole: "CBS_BRANCH_SUPERVISOR (42 users)", conflictOrFinding: "3 transferred staff retained elevated approval role past 30 days", riskLevel: "HIGH", owner: "IAM Lead", dueDate: "2027-01-12", linkedControl: "ITG-003", status: "IN_REVIEW" },
+      { id: 2, reviewCode: "IAM-PAM-002", systemName: "Oracle DB", accessType: "PAM", userOrRole: "SYSDBA / CBS_ADMIN Vaulted Accounts", conflictOrFinding: "Quarterly session recording review completed; 1 break-glass ticket verified", riskLevel: "MEDIUM", owner: "DBA Manager", dueDate: "2027-03-31", linkedControl: "ITG-003", status: "CERTIFIED" },
+      { id: 3, reviewCode: "IAM-SOD-003", systemName: "SWIFT Alliance", accessType: "SOD", userOrRole: "MT103 Creator vs. Verifier", conflictOrFinding: "Zero dual-role conflicts detected after Q4 maker-checker enforcement", riskLevel: "LOW", owner: "SWIFT Security Officer", dueDate: "2027-03-15", linkedControl: "ITG-003", status: "CERTIFIED" },
+      { id: 4, reviewCode: "IAM-SOD-004", systemName: "CBS", accessType: "SOD", userOrRole: "IFB Murabaha Entry vs. Profit Posting", conflictOrFinding: "Dual-entitlement conflict flagged for 2 senior operations analysts", riskLevel: "CRITICAL", owner: "Core Banking Director", dueDate: "2026-12-18", linkedControl: "ITG-003", status: "OVERDUE" },
+      { id: 5, reviewCode: "IAM-JML-005", systemName: "Active Directory", accessType: "JML", userOrRole: "Q4 Leaver De-provisioning Cohort (19 staff)", conflictOrFinding: "1 contractor account disabled 48h after HR exit date (SLA breach)", riskLevel: "HIGH", owner: "HR & IT Ops", dueDate: "2027-01-05", linkedControl: "ITG-003", status: "OPEN_EXCEPTION" },
+      { id: 6, reviewCode: "IAM-MFA-006", systemName: "Firewall", accessType: "MFA", userOrRole: "FortiGate SSL-VPN & Admin Consoles", conflictOrFinding: "MFA enforced on 100% of external admin logins; hardware tokens synced", riskLevel: "LOW", owner: "Network Security Lead", dueDate: "2027-06-30", linkedControl: "ITG-002", status: "CERTIFIED" },
+      { id: 7, reviewCode: "IAM-MFA-007", systemName: "API Gateway", accessType: "MFA", userOrRole: "Partner Service Accounts (EthSwitch / Telebirr)", conflictOrFinding: "Legacy non-expiring API token pending migration to mTLS + OAuth2 rotation", riskLevel: "HIGH", owner: "API Platform Lead", dueDate: "2027-01-20", linkedControl: "ITG-010", status: "IN_REVIEW" },
     ],
     networkRules: [
       { id: 1, ruleId: "FW-104", zone: "DMZ", device: "FW-BOLE-EDGE-01", source: "EthSwitch Peer Subnet", destination: "API-GW-01", portProtocol: "443/TCP", action: "ALLOW", recertStatus: "CERTIFIED", lastReviewed: "2026-11-12", expiryDate: "2027-05-12", owner: "Network Security Lead" },

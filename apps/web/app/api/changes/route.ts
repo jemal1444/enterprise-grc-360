@@ -8,7 +8,17 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = requireRoles(req, ["GRC_ADMIN"], "Only GRC Administrators can manage CAB change requests.");
+  const session = requireRoles(
+    req,
+    [
+      "GRC_ADMIN",
+      "IT_RISK_MANAGER",
+      "IS_SECURITY_OFFICER",
+      "COMPLIANCE_OFFICER",
+      "IT_CONTROL_OWNER",
+    ],
+    "Only authorized GRC or IT Governance roles can manage CAB change requests."
+  );
   if (session instanceof NextResponse) return session;
   const body = await req.json();
   if (!body?.rfcCode || !body?.title) {
@@ -37,6 +47,26 @@ export async function POST(req: NextRequest) {
       : shariahReq
         ? "PENDING"
         : "NOT_REQUIRED",
+    shariah_referral_ref:
+      typeof body.shariahReferralRef === "string" && body.shariahReferralRef.trim()
+        ? body.shariahReferralRef.trim()
+        : null,
+    shariah_referred_to:
+      typeof body.shariahReferredTo === "string" && body.shariahReferredTo.trim()
+        ? body.shariahReferredTo.trim()
+        : null,
+    shariah_referral_date:
+      typeof body.shariahReferralDate === "string" && body.shariahReferralDate.trim()
+        ? body.shariahReferralDate.trim()
+        : null,
+    shariah_decision_date:
+      typeof body.shariahDecisionDate === "string" && body.shariahDecisionDate.trim()
+        ? body.shariahDecisionDate.trim()
+        : null,
+    shariah_referral_notes:
+      typeof body.shariahReferralNotes === "string" && body.shariahReferralNotes.trim()
+        ? body.shariahReferralNotes.trim()
+        : null,
     cab_status: body.cabStatus ? String(body.cabStatus).trim().toUpperCase() : "CAB_REVIEW",
     owner: body.owner ? String(body.owner).trim() : null,
     target_date: body.targetDate ? String(body.targetDate).trim() : null,

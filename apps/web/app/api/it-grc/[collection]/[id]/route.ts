@@ -15,8 +15,15 @@ export async function PATCH(
 ) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
-    "Only GRC Administrators or Internal Auditors can update Technology IT GRC records."
+    [
+      "GRC_ADMIN",
+      "INTERNAL_AUDITOR",
+      "IT_RISK_MANAGER",
+      "IS_SECURITY_OFFICER",
+      "COMPLIANCE_OFFICER",
+      "IT_CONTROL_OWNER",
+    ],
+    "Only authorized Technology IT GRC roles can update Technology IT GRC records."
   );
   if (session instanceof NextResponse) return session;
 
@@ -49,8 +56,15 @@ export async function DELETE(
 ) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
-    "Only GRC Administrators or Internal Auditors can delete Technology IT GRC records."
+    [
+      "GRC_ADMIN",
+      "INTERNAL_AUDITOR",
+      "IT_RISK_MANAGER",
+      "IS_SECURITY_OFFICER",
+      "COMPLIANCE_OFFICER",
+      "IT_CONTROL_OWNER",
+    ],
+    "Only authorized Technology IT GRC roles can delete Technology IT GRC records."
   );
   if (session instanceof NextResponse) return session;
 

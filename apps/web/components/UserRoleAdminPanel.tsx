@@ -40,20 +40,47 @@ interface PermissionBreakdownRow {
   differsAdminVsAuditor: boolean;
 }
 
-const ROLE_OPTIONS: Array<{ value: GrcRole; label: string; scope: string }> = [
+const ROLE_OPTIONS: Array<{ value: GrcRole; label: string; department: string; scope: string }> = [
   {
     value: "GRC_ADMIN",
     label: "GRC Administrator",
+    department: "Enterprise GRC Administration",
     scope: "Full read/write across all GRC, Audit, Risk, IFB Catalog, Users & Configuration",
   },
   {
     value: "INTERNAL_AUDITOR",
     label: "Internal Auditor",
-    scope: "Executive Dashboard view + full edit in Internal Audit & NBE Audit; non-audit GRC read-only",
+    department: "Internal Audit",
+    scope: "Full edit in Internal Audit, NBE Audit & Technology GRC assurance; non-audit GRC read-only",
+  },
+  {
+    value: "IT_RISK_MANAGER",
+    label: "IT Risk Manager",
+    department: "Technology Risk Management",
+    scope: "Read/write Technology IT GRC, IT Risk, RCSA, BCP/DR, and CAB change referrals; Admin locked",
+  },
+  {
+    value: "IS_SECURITY_OFFICER",
+    label: "IS Security Officer",
+    department: "Information Security & Cyber",
+    scope: "Read/write ISMS, ISO 27001, Vulnerabilities, SOC/SIEM, IAM/SoD, Firewall & CAB security gates",
+  },
+  {
+    value: "COMPLIANCE_OFFICER",
+    label: "Compliance Officer",
+    department: "Regulatory Compliance",
+    scope: "Read/write regulatory obligations, NBE/INSA/SWIFT/PCI readiness, policies & IT GRC registers",
+  },
+  {
+    value: "IT_CONTROL_OWNER",
+    label: "IT Control Owner",
+    department: "IT Operations & Engineering",
+    scope: "Read/write assigned IT GRC controls, RCSA attestations, asset/CMDB, patching & CAB requests",
   },
   {
     value: "EXECUTIVE_VIEWER",
     label: "Executive Viewer",
+    department: "Executive Leadership",
     scope: "Read-only Executive Dashboard & assurance visibility across GRC modules",
   },
 ];
@@ -145,6 +172,10 @@ const PERMISSION_BREAKDOWN: PermissionBreakdownRow[] = [
 function roleBadgeClass(role: GrcRole): string {
   if (role === "GRC_ADMIN") return "rbac-role-badge admin";
   if (role === "INTERNAL_AUDITOR") return "rbac-role-badge auditor";
+  if (role === "IT_RISK_MANAGER") return "rbac-role-badge risk";
+  if (role === "IS_SECURITY_OFFICER") return "rbac-role-badge security";
+  if (role === "COMPLIANCE_OFFICER") return "rbac-role-badge compliance";
+  if (role === "IT_CONTROL_OWNER") return "rbac-role-badge owner";
   return "rbac-role-badge viewer";
 }
 
@@ -235,15 +266,21 @@ export default function UserRoleAdminPanel({
   }, [loadUsers]);
 
   const roleCounts = useMemo(() => {
-    return {
-      GRC_ADMIN: users.filter((u) => u.role === "GRC_ADMIN" && u.enabled && !u.locked).length,
-      INTERNAL_AUDITOR: users.filter(
-        (u) => u.role === "INTERNAL_AUDITOR" && u.enabled && !u.locked
-      ).length,
-      EXECUTIVE_VIEWER: users.filter(
-        (u) => u.role === "EXECUTIVE_VIEWER" && u.enabled && !u.locked
-      ).length,
+    const counts: Record<GrcRole, number> = {
+      GRC_ADMIN: 0,
+      INTERNAL_AUDITOR: 0,
+      IT_RISK_MANAGER: 0,
+      IS_SECURITY_OFFICER: 0,
+      COMPLIANCE_OFFICER: 0,
+      IT_CONTROL_OWNER: 0,
+      EXECUTIVE_VIEWER: 0,
     };
+    for (const u of users) {
+      if (u.enabled && !u.locked && u.role in counts) {
+        counts[u.role] += 1;
+      }
+    }
+    return counts;
   }, [users]);
 
   const visiblePermissionRows = useMemo(
@@ -440,10 +477,8 @@ export default function UserRoleAdminPanel({
                     onChange={(e) => {
                       const selected = e.target.value as GrcRole;
                       setNewRole(selected);
-                      if (selected === "INTERNAL_AUDITOR") setNewDepartment("Internal Audit");
-                      else if (selected === "GRC_ADMIN")
-                        setNewDepartment("Enterprise GRC Administration");
-                      else setNewDepartment("Executive Leadership");
+                      const opt = ROLE_OPTIONS.find((r) => r.value === selected);
+                      if (opt) setNewDepartment(opt.department);
                     }}
                   >
                     {ROLE_OPTIONS.map((opt) => (
@@ -710,7 +745,7 @@ export default function UserRoleAdminPanel({
                   Edit Audit: <b>false</b>
                 </span>
                 <span>
-                  Edit Non-Audit GRC: <b>false</b>
+                  Edit IT GRC: <b>false</b>
                 </span>
                 <span>
                   Users &amp; Config: <b>false</b>
@@ -720,6 +755,38 @@ export default function UserRoleAdminPanel({
                 </span>
               </div>
             </div>
+
+            {([
+              { role: "IT_RISK_MANAGER" as GrcRole, title: "IT Risk Manager", scope: "IT GRC, RCSA, BCP/DR, CAB Referrals" },
+              { role: "IS_SECURITY_OFFICER" as GrcRole, title: "IS Security Officer", scope: "ISMS, CVEs, SOC, IAM/SoD, Firewall" },
+              { role: "COMPLIANCE_OFFICER" as GrcRole, title: "Compliance Officer", scope: "NBE/INSA/SWIFT/PCI & Policies" },
+              { role: "IT_CONTROL_OWNER" as GrcRole, title: "IT Control Owner", scope: "Controls, Attestations, CMDB, CAB" },
+            ]).map((meta) => (
+              <div key={meta.role} className="rbac-matrix-card">
+                <div className="rbac-matrix-head">
+                  <span className={roleBadgeClass(meta.role)}>{meta.role}</span>
+                  <b>{meta.title}</b>
+                  <em className="rbac-role-count tabular-nums">{roleCounts[meta.role]} active</em>
+                </div>
+                <div className="rbac-flag-grid">
+                  <span>
+                    Dashboard: <b>true</b>
+                  </span>
+                  <span>
+                    Edit IT GRC: <b>true</b>
+                  </span>
+                  <span>
+                    Edit CAB Referrals: <b>true</b>
+                  </span>
+                  <span>
+                    Edit Audit / Users: <b>false</b>
+                  </span>
+                  <span>
+                    Primary Scope: <b>{meta.scope}</b>
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="rbac-table-wrap" style={{ marginTop: 14 }}>

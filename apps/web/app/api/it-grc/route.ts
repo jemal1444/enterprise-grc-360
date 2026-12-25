@@ -115,8 +115,15 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
-    "Only GRC Administrators or Internal Auditors can add Technology IT GRC records."
+    [
+      "GRC_ADMIN",
+      "INTERNAL_AUDITOR",
+      "IT_RISK_MANAGER",
+      "IS_SECURITY_OFFICER",
+      "COMPLIANCE_OFFICER",
+      "IT_CONTROL_OWNER",
+    ],
+    "Only authorized Technology IT GRC roles can add Technology IT GRC records."
   );
   if (session instanceof NextResponse) return session;
 

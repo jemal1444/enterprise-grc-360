@@ -7,7 +7,15 @@ import {
   toPublicUser,
 } from "@/lib/grc-store";
 
-const VALID_ROLES = new Set<GrcRole>(["GRC_ADMIN", "INTERNAL_AUDITOR", "EXECUTIVE_VIEWER"]);
+const VALID_ROLES = new Set<GrcRole>([
+  "GRC_ADMIN",
+  "INTERNAL_AUDITOR",
+  "IT_RISK_MANAGER",
+  "IS_SECURITY_OFFICER",
+  "COMPLIANCE_OFFICER",
+  "IT_CONTROL_OWNER",
+  "EXECUTIVE_VIEWER",
+]);
 
 export async function PATCH(
   req: NextRequest,

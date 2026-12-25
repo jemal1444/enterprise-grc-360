@@ -82,9 +82,32 @@ const SIDEBAR_SECONDARY_GRC: Array<{ key: string; icon: typeof Landmark }> = [
 const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim() || "/api";
 
 function formatRoleLabel(role: GrcRole): string {
-  if (role === "GRC_ADMIN") return "GRC Administrator";
-  if (role === "INTERNAL_AUDITOR") return "Internal Auditor";
-  return "Executive Viewer";
+  switch (role) {
+    case "GRC_ADMIN":
+      return "GRC Administrator";
+    case "INTERNAL_AUDITOR":
+      return "Internal Auditor";
+    case "IT_RISK_MANAGER":
+      return "IT Risk Manager";
+    case "IS_SECURITY_OFFICER":
+      return "IS Security Officer";
+    case "COMPLIANCE_OFFICER":
+      return "Compliance Officer";
+    case "IT_CONTROL_OWNER":
+      return "IT Control Owner";
+    default:
+      return "Executive Viewer";
+  }
+}
+
+function getRoleBadgeClass(role: GrcRole): string {
+  if (role === "GRC_ADMIN") return "rbac-role-badge admin";
+  if (role === "INTERNAL_AUDITOR") return "rbac-role-badge auditor";
+  if (role === "IT_RISK_MANAGER") return "rbac-role-badge risk";
+  if (role === "IS_SECURITY_OFFICER") return "rbac-role-badge security";
+  if (role === "COMPLIANCE_OFFICER") return "rbac-role-badge compliance";
+  if (role === "IT_CONTROL_OWNER") return "rbac-role-badge owner";
+  return "rbac-role-badge viewer";
 }
 
 export default function GrcCatalogPage() {
@@ -614,15 +637,7 @@ export default function GrcCatalogPage() {
             <b>IFB GRC Control &amp; Framework Catalog</b>
           </div>
           <div className="headright">
-            <span
-              className={
-                role === "GRC_ADMIN"
-                  ? "rbac-role-badge admin"
-                  : role === "INTERNAL_AUDITOR"
-                  ? "rbac-role-badge auditor"
-                  : "rbac-role-badge viewer"
-              }
-            >
+            <span className={getRoleBadgeClass(role)}>
               {formatRoleLabel(role)}
             </span>
             <span className="secure">

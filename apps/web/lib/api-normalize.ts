@@ -8,6 +8,7 @@ export const DEFAULT_VIEWER_PERMISSIONS: RolePermissions = {
   canViewExecutiveDashboard: true,
   canEditAudit: false,
   canEditNonAuditGrc: false,
+  canEditItGrc: false,
   canManageUsersAndConfig: false,
   editableWorkItemModules: [],
 };
@@ -18,6 +19,12 @@ export function normalizeRole(rawRole: unknown): GrcRole {
   if (r === "INTERNAL_AUDITOR" || r === "AUDITOR" || r === "AUDIT_MANAGER") {
     return "INTERNAL_AUDITOR";
   }
+  if (r === "IT_RISK_MANAGER" || r === "IT_RISK") return "IT_RISK_MANAGER";
+  if (r === "IS_SECURITY_OFFICER" || r === "CISO" || r === "IS_SECURITY") {
+    return "IS_SECURITY_OFFICER";
+  }
+  if (r === "COMPLIANCE_OFFICER" || r === "COMPLIANCE") return "COMPLIANCE_OFFICER";
+  if (r === "IT_CONTROL_OWNER" || r === "IT_OWNER") return "IT_CONTROL_OWNER";
   return "EXECUTIVE_VIEWER";
 }
 
@@ -27,6 +34,7 @@ export function defaultPermissionsForRole(role: GrcRole): RolePermissions {
       canViewExecutiveDashboard: true,
       canEditAudit: true,
       canEditNonAuditGrc: true,
+      canEditItGrc: true,
       canManageUsersAndConfig: true,
       editableWorkItemModules: "ALL",
     };
@@ -36,8 +44,49 @@ export function defaultPermissionsForRole(role: GrcRole): RolePermissions {
       canViewExecutiveDashboard: true,
       canEditAudit: true,
       canEditNonAuditGrc: false,
+      canEditItGrc: true,
       canManageUsersAndConfig: false,
       editableWorkItemModules: ["Internal Audit", "NBE Audit"],
+    };
+  }
+  if (role === "IT_RISK_MANAGER") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: false,
+      canEditNonAuditGrc: true,
+      canEditItGrc: true,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Enterprise Risk", "Cybersecurity GRC", "IT Infrastructure Assessment", "Third-Party Risk"],
+    };
+  }
+  if (role === "IS_SECURITY_OFFICER") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: false,
+      canEditNonAuditGrc: true,
+      canEditItGrc: true,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Cybersecurity GRC", "Incident & Issue Management", "IT Infrastructure Assessment"],
+    };
+  }
+  if (role === "COMPLIANCE_OFFICER") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: false,
+      canEditNonAuditGrc: true,
+      canEditItGrc: true,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Compliance", "Control Management", "Privacy", "Governance"],
+    };
+  }
+  if (role === "IT_CONTROL_OWNER") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: false,
+      canEditNonAuditGrc: false,
+      canEditItGrc: true,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Control Management", "IT Infrastructure Assessment"],
     };
   }
   return { ...DEFAULT_VIEWER_PERMISSIONS };
@@ -70,6 +119,10 @@ export function normalizePermissions(
       typeof p.canEditNonAuditGrc === "boolean"
         ? p.canEditNonAuditGrc
         : fallback.canEditNonAuditGrc,
+    canEditItGrc:
+      typeof p.canEditItGrc === "boolean"
+        ? p.canEditItGrc
+        : fallback.canEditItGrc,
     canManageUsersAndConfig:
       typeof p.canManageUsersAndConfig === "boolean"
         ? p.canManageUsersAndConfig

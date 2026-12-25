@@ -5,7 +5,17 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const session = requireRoles(req, ["GRC_ADMIN"], "Only GRC Administrators can update CAB change requests.");
+  const session = requireRoles(
+    req,
+    [
+      "GRC_ADMIN",
+      "IT_RISK_MANAGER",
+      "IS_SECURITY_OFFICER",
+      "COMPLIANCE_OFFICER",
+      "IT_CONTROL_OWNER",
+    ],
+    "Only authorized GRC or IT Governance roles can update CAB change requests."
+  );
   if (session instanceof NextResponse) return session;
   const { id } = await context.params;
   const item = getStore().changeRequests.find((c) => c.id === Number(id));
@@ -21,6 +31,21 @@ export async function PATCH(
   if (typeof body.shariahImpactRequired === "boolean") item.shariah_impact_required = body.shariahImpactRequired;
   if (typeof body.shariahClearance === "string" && body.shariahClearance.trim()) {
     item.shariah_clearance = body.shariahClearance.trim().toUpperCase();
+  }
+  if (typeof body.shariahReferralRef === "string") {
+    item.shariah_referral_ref = body.shariahReferralRef.trim() || null;
+  }
+  if (typeof body.shariahReferredTo === "string") {
+    item.shariah_referred_to = body.shariahReferredTo.trim() || null;
+  }
+  if (typeof body.shariahReferralDate === "string") {
+    item.shariah_referral_date = body.shariahReferralDate.trim() || null;
+  }
+  if (typeof body.shariahDecisionDate === "string") {
+    item.shariah_decision_date = body.shariahDecisionDate.trim() || null;
+  }
+  if (typeof body.shariahReferralNotes === "string") {
+    item.shariah_referral_notes = body.shariahReferralNotes.trim() || null;
   }
   if (typeof body.cabStatus === "string" && body.cabStatus.trim()) item.cab_status = body.cabStatus.trim().toUpperCase();
   if (typeof body.owner === "string") item.owner = body.owner.trim() || null;

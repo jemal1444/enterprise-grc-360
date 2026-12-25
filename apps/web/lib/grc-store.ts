@@ -469,6 +469,11 @@ export interface ChangeRequestRecord {
   security_clearance: string;
   shariah_impact_required: boolean;
   shariah_clearance: string;
+  shariah_referral_ref?: string | null;
+  shariah_referred_to?: string | null;
+  shariah_referral_date?: string | null;
+  shariah_decision_date?: string | null;
+  shariah_referral_notes?: string | null;
   cab_status: string;
   owner: string | null;
   target_date: string | null;
@@ -606,12 +611,20 @@ export interface EvidenceRecord {
   data: Buffer;
 }
 
-export type GrcRole = "GRC_ADMIN" | "INTERNAL_AUDITOR" | "EXECUTIVE_VIEWER";
+export type GrcRole =
+  | "GRC_ADMIN"
+  | "INTERNAL_AUDITOR"
+  | "IT_RISK_MANAGER"
+  | "IS_SECURITY_OFFICER"
+  | "COMPLIANCE_OFFICER"
+  | "IT_CONTROL_OWNER"
+  | "EXECUTIVE_VIEWER";
 
 export interface RolePermissions {
   canViewExecutiveDashboard: boolean;
   canEditAudit: boolean;
   canEditNonAuditGrc: boolean;
+  canEditItGrc: boolean;
   canManageUsersAndConfig: boolean;
   editableWorkItemModules: "ALL" | string[];
 }
@@ -3242,6 +3255,7 @@ export function getRolePermissions(role: GrcRole): RolePermissions {
       canViewExecutiveDashboard: true,
       canEditAudit: true,
       canEditNonAuditGrc: true,
+      canEditItGrc: true,
       canManageUsersAndConfig: true,
       editableWorkItemModules: "ALL",
     };
@@ -3251,23 +3265,78 @@ export function getRolePermissions(role: GrcRole): RolePermissions {
       canViewExecutiveDashboard: true,
       canEditAudit: true,
       canEditNonAuditGrc: false,
+      canEditItGrc: true,
       canManageUsersAndConfig: false,
       editableWorkItemModules: ["Internal Audit", "NBE Audit"],
+    };
+  }
+  if (role === "IT_RISK_MANAGER") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: false,
+      canEditNonAuditGrc: true,
+      canEditItGrc: true,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Enterprise Risk", "Cybersecurity GRC", "IT Infrastructure Assessment", "Third-Party Risk"],
+    };
+  }
+  if (role === "IS_SECURITY_OFFICER") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: false,
+      canEditNonAuditGrc: true,
+      canEditItGrc: true,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Cybersecurity GRC", "Incident & Issue Management", "IT Infrastructure Assessment"],
+    };
+  }
+  if (role === "COMPLIANCE_OFFICER") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: false,
+      canEditNonAuditGrc: true,
+      canEditItGrc: true,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Compliance", "Control Management", "Privacy", "Governance"],
+    };
+  }
+  if (role === "IT_CONTROL_OWNER") {
+    return {
+      canViewExecutiveDashboard: true,
+      canEditAudit: false,
+      canEditNonAuditGrc: false,
+      canEditItGrc: true,
+      canManageUsersAndConfig: false,
+      editableWorkItemModules: ["Control Management", "IT Infrastructure Assessment"],
     };
   }
   return {
     canViewExecutiveDashboard: true,
     canEditAudit: false,
     canEditNonAuditGrc: false,
+    canEditItGrc: false,
     canManageUsersAndConfig: false,
     editableWorkItemModules: [],
   };
 }
 
 export function getRoleLabel(role: GrcRole): string {
-  if (role === "GRC_ADMIN") return "GRC Administrator";
-  if (role === "INTERNAL_AUDITOR") return "Internal Auditor";
-  return "Executive Viewer";
+  switch (role) {
+    case "GRC_ADMIN":
+      return "GRC Administrator";
+    case "INTERNAL_AUDITOR":
+      return "Internal Auditor";
+    case "IT_RISK_MANAGER":
+      return "IT Risk Manager";
+    case "IS_SECURITY_OFFICER":
+      return "IS Security Officer";
+    case "COMPLIANCE_OFFICER":
+      return "Compliance Officer";
+    case "IT_CONTROL_OWNER":
+      return "IT Control Owner";
+    default:
+      return "Executive Viewer";
+  }
 }
 
 export function hashPassword(password: string): string {

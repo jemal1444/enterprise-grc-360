@@ -95,9 +95,32 @@ import type { GrcRole, RolePermissions, WorkspaceConfigRecord } from "@/lib/grc-
 const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim() || "/api";
 
 function formatRoleLabel(role: GrcRole): string {
-  if (role === "GRC_ADMIN") return "GRC Administrator";
-  if (role === "INTERNAL_AUDITOR") return "Internal Auditor";
-  return "Executive Viewer";
+  switch (role) {
+    case "GRC_ADMIN":
+      return "GRC Administrator";
+    case "INTERNAL_AUDITOR":
+      return "Internal Auditor";
+    case "IT_RISK_MANAGER":
+      return "IT Risk Manager";
+    case "IS_SECURITY_OFFICER":
+      return "IS Security Officer";
+    case "COMPLIANCE_OFFICER":
+      return "Compliance Officer";
+    case "IT_CONTROL_OWNER":
+      return "IT Control Owner";
+    default:
+      return "Executive Viewer";
+  }
+}
+
+function getRoleBadgeClass(role: GrcRole): string {
+  if (role === "GRC_ADMIN") return "rbac-role-badge admin";
+  if (role === "INTERNAL_AUDITOR") return "rbac-role-badge auditor";
+  if (role === "IT_RISK_MANAGER") return "rbac-role-badge risk";
+  if (role === "IS_SECURITY_OFFICER") return "rbac-role-badge security";
+  if (role === "COMPLIANCE_OFFICER") return "rbac-role-badge compliance";
+  if (role === "IT_CONTROL_OWNER") return "rbac-role-badge owner";
+  return "rbac-role-badge viewer";
 }
 
 const modules: [string, string, string][] = [
@@ -203,6 +226,9 @@ export default function Home() {
   const [mobileNav, setMobileNav] = useState(false);
   const [expandedDomains, setExpandedDomains] = useState<Record<string, boolean>>({});
   const [expandedSubcats, setExpandedSubcats] = useState<Record<string, boolean>>({});
+  const [navSearch, setNavSearch] = useState("");
+  const [activeOnlyNav, setActiveOnlyNav] = useState(false);
+  const [navPrefsHydrated, setNavPrefsHydrated] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [toast, setToast] = useState("");
@@ -276,36 +302,145 @@ export default function Home() {
     return findNavSelectionByTargetView(effectiveActive);
   }, [selectedNavId, effectiveActive]);
 
-  const navigateByNavId = useCallback((navId: string) => {
-    const resolved = resolveNavItemById(navId);
-    if (!resolved) return;
-    setSelectedNavId(resolved.itemId);
-    setActive(resolved.targetView);
-    if (resolved.domainId) {
-      setExpandedDomains((prev) => ({ ...prev, [resolved.domainId!]: true }));
-    }
-    if (resolved.subcatId) {
-      setExpandedSubcats((prev) => ({ ...prev, [resolved.subcatId!]: true }));
-    }
-    setMobileNav(false);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const rawDom = window.localStorage.getItem("hijra_nav_expanded_domains_v1");
+        const rawSub = window.localStorage.getItem("hijra_nav_expanded_subcats_v1");
+        const rawActiveOnly = window.localStorage.getItem("hijra_nav_active_only_v1");
+        if (rawDom) setExpandedDomains(JSON.parse(rawDom) as Record<string, boolean>);
+        if (rawSub) setExpandedSubcats(JSON.parse(rawSub) as Record<string, boolean>);
+        if (rawActiveOnly === "true") setActiveOnlyNav(true);
+      } catch {
+        // ignore storage errors
+      } finally {
+        setNavPrefsHydrated(true);
+      }
+    }, 0);
+    return () => clearTimeout(t);
   }, []);
 
-  const navigateByView = useCallback((targetView: string) => {
-    setActive(targetView);
-    const matched = findNavSelectionByTargetView(targetView);
-    if (matched) {
-      setSelectedNavId(matched.itemId);
-      if (matched.domainId) {
-        setExpandedDomains((prev) => ({ ...prev, [matched.domainId!]: true }));
-      }
-      if (matched.subcatId) {
-        setExpandedSubcats((prev) => ({ ...prev, [matched.subcatId!]: true }));
-      }
-    } else {
-      setSelectedNavId("");
+  useEffect(() => {
+    if (!navPrefsHydrated) return;
+    try {
+      window.localStorage.setItem("hijra_nav_expanded_domains_v1", JSON.stringify(expandedDomains));
+    } catch {
+      // ignore storage errors
     }
-    setMobileNav(false);
+  }, [expandedDomains, navPrefsHydrated]);
+
+  useEffect(() => {
+    if (!navPrefsHydrated) return;
+    try {
+      window.localStorage.setItem("hijra_nav_expanded_subcats_v1", JSON.stringify(expandedSubcats));
+    } catch {
+      // ignore storage errors
+    }
+  }, [expandedSubcats, navPrefsHydrated]);
+
+  useEffect(() => {
+    if (!navPrefsHydrated) return;
+    try {
+      window.localStorage.setItem("hijra_nav_active_only_v1", String(activeOnlyNav));
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeOnlyNav, navPrefsHydrated]);
+
+  const navigateByNavId = useCallback(
+    (navId: string) => {
+      const resolved = resolveNavItemById(navId);
+      if (!resolved) return;
+      setSelectedNavId(resolved.itemId);
+      setActive(resolved.targetView);
+      if (resolved.domainId) {
+        setExpandedDomains((prev) =>
+          activeOnlyNav
+            ? { [resolved.domainId!]: true }
+            : { ...prev, [resolved.domainId!]: true }
+        );
+      } else if (activeOnlyNav) {
+        setExpandedDomains({});
+      }
+      if (resolved.subcatId) {
+        setExpandedSubcats((prev) =>
+          activeOnlyNav
+            ? { [resolved.subcatId!]: true }
+            : { ...prev, [resolved.subcatId!]: true }
+        );
+      } else if (activeOnlyNav) {
+        setExpandedSubcats({});
+      }
+      setMobileNav(false);
+    },
+    [activeOnlyNav]
+  );
+
+  const navigateByView = useCallback(
+    (targetView: string) => {
+      setActive(targetView);
+      const matched = findNavSelectionByTargetView(targetView);
+      if (matched) {
+        setSelectedNavId(matched.itemId);
+        if (matched.domainId) {
+          setExpandedDomains((prev) =>
+            activeOnlyNav
+              ? { [matched.domainId!]: true }
+              : { ...prev, [matched.domainId!]: true }
+          );
+        }
+        if (matched.subcatId) {
+          setExpandedSubcats((prev) =>
+            activeOnlyNav
+              ? { [matched.subcatId!]: true }
+              : { ...prev, [matched.subcatId!]: true }
+          );
+        }
+      } else {
+        setSelectedNavId("");
+      }
+      setMobileNav(false);
+    },
+    [activeOnlyNav]
+  );
+
+  const expandAllNav = useCallback(() => {
+    const nextDom: Record<string, boolean> = {};
+    const nextSub: Record<string, boolean> = {};
+    for (const dom of TECH_GRC_DOMAIN_GROUPS) {
+      nextDom[dom.id] = true;
+      for (const sub of dom.subcategories) {
+        nextSub[sub.id] = true;
+      }
+    }
+    setActiveOnlyNav(false);
+    setExpandedDomains(nextDom);
+    setExpandedSubcats(nextSub);
   }, []);
+
+  const collapseAllNav = useCallback(() => {
+    setExpandedDomains({});
+    setExpandedSubcats({});
+  }, []);
+
+  const toggleActiveOnlyNav = useCallback(() => {
+    setActiveOnlyNav((prev) => {
+      const next = !prev;
+      if (next) {
+        if (activeNavSelection?.domainId) {
+          setExpandedDomains({ [activeNavSelection.domainId]: true });
+        } else {
+          setExpandedDomains({});
+        }
+        if (activeNavSelection?.subcatId) {
+          setExpandedSubcats({ [activeNavSelection.subcatId]: true });
+        } else {
+          setExpandedSubcats({});
+        }
+      }
+      return next;
+    });
+  }, [activeNavSelection]);
 
   const isInternalAuditView = INTERNAL_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
   const isNbeAuditView = NBE_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
@@ -1241,115 +1376,195 @@ export default function Home() {
 
           <div className="nav-domains-divider" />
 
-          {TECH_GRC_DOMAIN_GROUPS.map((dom) => {
-            const visibleSubcats = dom.subcategories
-              .map((sub) => ({
-                ...sub,
-                items: sub.items.filter((item) => {
-                  if (item.adminOnly && !permissions.canManageUsersAndConfig) return false;
-                  if (
-                    item.requiresAuditOrAdmin &&
-                    !permissions.canManageUsersAndConfig &&
-                    !permissions.canEditAudit
-                  ) {
-                    return false;
-                  }
-                  return true;
-                }),
-              }))
-              .filter((sub) => sub.items.length > 0);
+          <div className="nav-search-wrap">
+            <Search size={13} className="nav-search-icon" />
+            <input
+              type="text"
+              className="nav-search-input"
+              placeholder="Filter domains & pages..."
+              aria-label="Filter navigation"
+              value={navSearch}
+              onChange={(e) => setNavSearch(e.target.value)}
+            />
+            {navSearch && (
+              <button
+                type="button"
+                className="nav-search-clear"
+                aria-label="Clear filter"
+                onClick={() => setNavSearch("")}
+              >
+                <X size={12} />
+              </button>
+            )}
+          </div>
 
-            if (visibleSubcats.length === 0) return null;
+          <div className="nav-toolbar">
+            <button type="button" className="nav-tool-btn" onClick={expandAllNav} title="Expand all domains">
+              Expand all
+            </button>
+            <button type="button" className="nav-tool-btn" onClick={collapseAllNav} title="Collapse all domains">
+              Collapse
+            </button>
+            <button
+              type="button"
+              className={`nav-tool-btn ${activeOnlyNav ? "active" : ""}`}
+              onClick={toggleActiveOnlyNav}
+              title="Keep only the active domain and subcategory expanded"
+            >
+              Active only
+            </button>
+          </div>
 
-            const domainHasActive = activeNavSelection?.domainId === dom.id;
-            const domainExpanded = Boolean(expandedDomains[dom.id]);
-            const totalDomainItems = visibleSubcats.reduce((s, sc) => s + sc.items.length, 0);
+          {(() => {
+            const q = navSearch.trim().toLowerCase();
+            let totalMatchedPages = 0;
+            const renderedDomains = TECH_GRC_DOMAIN_GROUPS.map((dom) => {
+              const domMatches = q && (`${dom.number} ${dom.label}`).toLowerCase().includes(q);
+              const visibleSubcats = dom.subcategories
+                .map((sub) => {
+                  const subMatches = q && sub.label.toLowerCase().includes(q);
+                  const items = sub.items.filter((item) => {
+                    if (item.adminOnly && !permissions.canManageUsersAndConfig) return false;
+                    if (
+                      item.requiresAuditOrAdmin &&
+                      !permissions.canManageUsersAndConfig &&
+                      !permissions.canEditAudit
+                    ) {
+                      return false;
+                    }
+                    if (!q || domMatches || subMatches) return true;
+                    return `${item.label} ${item.sharedBadge || ""} ${item.targetView}`
+                      .toLowerCase()
+                      .includes(q);
+                  });
+                  return { ...sub, items };
+                })
+                .filter((sub) => sub.items.length > 0);
 
-            return (
-              <div key={dom.id} className="nav-domain-wrap">
-                <button
-                  type="button"
-                  className={`nav-domain-btn ${domainExpanded ? "expanded" : ""} ${
-                    domainHasActive ? "has-active" : ""
-                  }`}
-                  aria-expanded={domainExpanded}
-                  title={`${dom.number} · ${dom.label}`}
-                  onClick={() =>
-                    setExpandedDomains((prev) => ({ ...prev, [dom.id]: !prev[dom.id] }))
-                  }
-                >
-                  <span className="nav-domain-left">
-                    {domainExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-                    <span className="nav-domain-num">{dom.number}</span>
-                    <span className="nav-domain-title">{dom.label}</span>
-                  </span>
-                  <span className="nav-domain-count">{totalDomainItems}</span>
-                </button>
+              if (visibleSubcats.length === 0) return null;
 
-                {domainExpanded && (
-                  <div className="nav-domain-body">
-                    {visibleSubcats.map((sub) => {
-                      const subHasActive = activeNavSelection?.subcatId === sub.id;
-                      const subExpanded =
-                        expandedSubcats[sub.id] !== undefined
+              const domainHasActive = activeNavSelection?.domainId === dom.id;
+              const domainExpanded = q ? true : Boolean(expandedDomains[dom.id]);
+              const totalDomainItems = visibleSubcats.reduce((s, sc) => s + sc.items.length, 0);
+              totalMatchedPages += totalDomainItems;
+
+              return (
+                <div key={dom.id} className="nav-domain-wrap">
+                  <button
+                    type="button"
+                    className={`nav-domain-btn ${domainExpanded ? "expanded" : ""} ${
+                      domainHasActive ? "has-active" : ""
+                    }`}
+                    aria-expanded={domainExpanded}
+                    title={`${dom.number} · ${dom.label}`}
+                    onClick={() =>
+                      setExpandedDomains((prev) =>
+                        activeOnlyNav
+                          ? prev[dom.id]
+                            ? {}
+                            : { [dom.id]: true }
+                          : { ...prev, [dom.id]: !prev[dom.id] }
+                      )
+                    }
+                  >
+                    <span className="nav-domain-left">
+                      {domainExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                      <span className="nav-domain-num">{dom.number}</span>
+                      <span className="nav-domain-title">{dom.label}</span>
+                    </span>
+                    <span className="nav-domain-count">{totalDomainItems}</span>
+                  </button>
+
+                  {domainExpanded && (
+                    <div className="nav-domain-body">
+                      {visibleSubcats.map((sub) => {
+                        const subHasActive = activeNavSelection?.subcatId === sub.id;
+                        const subExpanded = q
+                          ? true
+                          : expandedSubcats[sub.id] !== undefined
                           ? expandedSubcats[sub.id]
                           : subHasActive || visibleSubcats.length === 1;
-                      return (
-                        <div key={sub.id} className="nav-subcat-wrap">
-                          <button
-                            type="button"
-                            className={`nav-subcat-btn ${subHasActive ? "has-active" : ""}`}
-                            aria-expanded={subExpanded}
-                            title={sub.label}
-                            onClick={() =>
-                              setExpandedSubcats((prev) => ({
-                                ...prev,
-                                [sub.id]: !subExpanded,
-                              }))
-                            }
-                          >
-                            <span className="nav-subcat-left">
-                              {subExpanded ? (
-                                <ChevronDown size={11} />
-                              ) : (
-                                <ChevronRight size={11} />
-                              )}
-                              <span>{sub.label}</span>
-                            </span>
-                            <span className="nav-subcat-count">{sub.items.length}</span>
-                          </button>
+                        return (
+                          <div key={sub.id} className="nav-subcat-wrap">
+                            <button
+                              type="button"
+                              className={`nav-subcat-btn ${subHasActive ? "has-active" : ""}`}
+                              aria-expanded={subExpanded}
+                              title={sub.label}
+                              onClick={() =>
+                                setExpandedSubcats((prev) =>
+                                  activeOnlyNav
+                                    ? subExpanded
+                                      ? {}
+                                      : { [sub.id]: true }
+                                    : { ...prev, [sub.id]: !subExpanded }
+                                )
+                              }
+                            >
+                              <span className="nav-subcat-left">
+                                {subExpanded ? (
+                                  <ChevronDown size={11} />
+                                ) : (
+                                  <ChevronRight size={11} />
+                                )}
+                                <span>{sub.label}</span>
+                              </span>
+                              <span className="nav-subcat-count">{sub.items.length}</span>
+                            </button>
 
-                          {subExpanded && (
-                            <div className="nav-leaf-list">
-                              {sub.items.map((item) => {
-                                const isActiveLeaf = activeNavSelection?.itemId === item.id;
-                                return (
-                                  <button
-                                    key={item.id}
-                                    type="button"
-                                    title={
-                                      item.sharedBadge
-                                        ? `${item.label} (${item.sharedBadge})`
-                                        : item.label
-                                    }
-                                    className={`nav-leaf-btn ${isActiveLeaf ? "active" : ""}`}
-                                    onClick={() => navigateByNavId(item.id)}
-                                  >
-                                    <span className="nav-leaf-dot" />
-                                    <span className="nav-leaf-label">{item.label}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                            {subExpanded && (
+                              <div className="nav-leaf-list">
+                                {sub.items.map((item) => {
+                                  const isActiveLeaf = activeNavSelection?.itemId === item.id;
+                                  return (
+                                    <button
+                                      key={item.id}
+                                      type="button"
+                                      title={
+                                        item.sharedBadge
+                                          ? `${item.label} (${item.sharedBadge})`
+                                          : item.label
+                                      }
+                                      className={`nav-leaf-btn ${isActiveLeaf ? "active" : ""}`}
+                                      onClick={() => navigateByNavId(item.id)}
+                                    >
+                                      <span
+                                        className={
+                                          item.sharedBadge && !isActiveLeaf
+                                            ? "nav-leaf-shared-dot"
+                                            : "nav-leaf-dot"
+                                        }
+                                      />
+                                      <span className="nav-leaf-label">{item.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            });
+
+            return (
+              <>
+                {q && (
+                  <div className="nav-search-meta">
+                    {totalMatchedPages} matching page{totalMatchedPages === 1 ? "" : "s"}
                   </div>
                 )}
-              </div>
+                {q && totalMatchedPages === 0 ? (
+                  <div className="nav-no-match">No pages match &ldquo;{navSearch}&rdquo;</div>
+                ) : (
+                  renderedDomains
+                )}
+              </>
             );
-          })}
+          })()}
 
           <div className="nav-quick-enterprise">
             <div className="navlabel" style={{ paddingTop: 2 }}>
@@ -1441,15 +1656,7 @@ export default function Home() {
             )}
           </div>
           <div className="headright">
-            <span
-              className={
-                role === "GRC_ADMIN"
-                  ? "rbac-role-badge admin"
-                  : role === "INTERNAL_AUDITOR"
-                  ? "rbac-role-badge auditor"
-                  : "rbac-role-badge viewer"
-              }
-            >
+            <span className={getRoleBadgeClass(role)}>
               {formatRoleLabel(role)}
             </span>
             <span className="secure">
@@ -1901,7 +2108,7 @@ export default function Home() {
               view={effectiveActive as ItGrcViewKey}
               apiBase={activeApiBase}
               token={token}
-              canEdit={permissions.canEditNonAuditGrc || permissions.canEditAudit}
+              canEdit={permissions.canEditItGrc}
               pageContext={activeNavSelection?.pageContext}
               onSelectNavId={navigateByNavId}
               onExpandDomain={(domainId) =>
