@@ -3246,7 +3246,8 @@ export function isAuditWorkItemModule(moduleName: string | null | undefined): bo
 }
 
 export function isAuditEvidenceEntity(entityType: string | null | undefined): boolean {
-  return AUDIT_EVIDENCE_ENTITY_TYPES.has((entityType || "").trim().toUpperCase());
+  const normalized = (entityType || "").trim().toUpperCase();
+  return AUDIT_EVIDENCE_ENTITY_TYPES.has(normalized) || normalized.startsWith("IT_GRC_");
 }
 
 export function getRolePermissions(role: GrcRole): RolePermissions {
@@ -3576,6 +3577,27 @@ export function extractBearerOrCookieToken(req: NextRequest): {
   return { token: cookieToken, viaCookie: Boolean(cookieToken) };
 }
 
+export function isCrossOriginCookieRequest(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  const rawHost = req.headers.get("x-forwarded-host") || req.headers.get("host") || "";
+  const host = rawHost.split(",")[0]?.trim().toLowerCase() || "";
+  if (!origin || !host) return false;
+  try {
+    const originUrl = new URL(origin);
+    const originHost = originUrl.host.toLowerCase();
+    if (originHost === host) return false;
+    // Nginx sets `X-Forwarded-Host $host` (without port), so local proxy requests on :8080 arrive with `127.0.0.1` or `localhost`
+    const isLoopbackHost =
+      !host.includes(":") && (host === "127.0.0.1" || host === "localhost" || host === "[::1]");
+    if (isLoopbackHost && originUrl.hostname.toLowerCase() === host) {
+      return false;
+    }
+    return true;
+  } catch {
+    return true;
+  }
+}
+
 export function authenticateSession(req: NextRequest): AuthSession | NextResponse {
   const { token, viaCookie } = extractBearerOrCookieToken(req);
   if (!token) {
@@ -3584,24 +3606,15 @@ export function authenticateSession(req: NextRequest): AuthSession | NextRespons
       { status: 401 }
     );
   }
-  if (viaCookie && !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase())) {
-    const origin = req.headers.get("origin");
-    const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
-    if (origin && host) {
-      try {
-        if (new URL(origin).host !== host) {
-          return NextResponse.json(
-            { error: "forbidden", message: "Cross-origin state-changing request rejected" },
-            { status: 403 }
-          );
-        }
-      } catch {
-        return NextResponse.json(
-          { error: "forbidden", message: "Invalid request origin" },
-          { status: 403 }
-        );
-      }
-    }
+  if (
+    viaCookie &&
+    !["GET", "HEAD", "OPTIONS"].includes(req.method.toUpperCase()) &&
+    isCrossOriginCookieRequest(req)
+  ) {
+    return NextResponse.json(
+      { error: "forbidden", message: "Cross-origin state-changing request rejected" },
+      { status: 403 }
+    );
   }
   const store = getStore();
   const session = store.accessTokens.get(token);

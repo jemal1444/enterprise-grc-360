@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { getStore, requireRoles } from "@/lib/grc-store";
 import {
   IT_GRC_COLLECTION_KEYS,
+  appendItGrcAuditEvent,
+  computeItGrcDiffs,
+  getItGrcRecordCode,
   type ItGrcCollectionKey,
 } from "@/lib/it-grc-data";
 
@@ -45,8 +48,27 @@ export async function PATCH(
     return NextResponse.json({ message: "Record not found" }, { status: 404 });
   }
 
-  const updated: Record<string, unknown> = { ...list[idx], ...patch, id: list[idx].id };
+  const before = list[idx];
+  const safePatch = Object.fromEntries(
+    Object.entries(patch).filter(
+      ([k]) => k !== "__proto__" && k !== "constructor" && k !== "prototype" && k !== "id"
+    )
+  );
+  const updated: Record<string, unknown> = { ...before, ...safePatch, id: before.id };
   list[idx] = updated;
+  const diffs = computeItGrcDiffs(before, updated);
+  if (diffs.length > 0) {
+    appendItGrcAuditEvent(store.itGrc, {
+      collection,
+      recordId: numId,
+      recordCode: getItGrcRecordCode(updated, collection, numId),
+      action: "UPDATED",
+      actor: session.username,
+      actorRole: session.role,
+      comment: `Updated ${diffs.length} field${diffs.length === 1 ? "" : "s"}.`,
+      diffs,
+    });
+  }
   return NextResponse.json({ collection, item: updated });
 }
 
@@ -81,6 +103,19 @@ export async function DELETE(
     return NextResponse.json({ message: "Record not found" }, { status: 404 });
   }
 
-  list.splice(idx, 1);
+  const [removed] = list.splice(idx, 1);
+  appendItGrcAuditEvent(store.itGrc, {
+    collection,
+    recordId: numId,
+    recordCode: getItGrcRecordCode(removed || {}, collection, numId),
+    action: "DELETED",
+    actor: session.username,
+    actorRole: session.role,
+    comment: `Deleted record from ${collection}.`,
+    diffs: [],
+  });
+  if (store.itGrc.workflowStates) {
+    delete store.itGrc.workflowStates[`${collection}:${numId}`];
+  }
   return NextResponse.json({ deleted: true, id: numId });
 }

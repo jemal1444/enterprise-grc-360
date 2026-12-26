@@ -66,15 +66,18 @@ export default function GlobalCommandPalette({
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const url = `${apiBase}/search?q=${encodeURIComponent(query.trim())}&limit=32`;
+        const base = apiBase.trim().replace(/\/+$/, "") || "/api";
+        const url = `${base}/search?q=${encodeURIComponent(query.trim())}&limit=32`;
         let res = await fetch(url, {
           headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+          credentials: "same-origin",
         });
         if (res.status === 401) {
-          const refreshed = await refreshClientSession(apiBase);
+          const refreshed = await refreshClientSession(base);
           if (refreshed?.accessToken) {
             res = await fetch(url, {
               headers: { Authorization: `Bearer ${refreshed.accessToken}` },
+              credentials: "same-origin",
             });
           }
         }

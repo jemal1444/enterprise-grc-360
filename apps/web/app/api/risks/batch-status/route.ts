@@ -6,8 +6,8 @@ const ALLOWED_STATUSES = new Set(["OPEN", "MONITORING", "MITIGATED", "CLOSED"]);
 export async function PATCH(req: NextRequest) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN"],
-    "Only GRC Administrators can batch update enterprise risk review statuses."
+    ["GRC_ADMIN", "IT_RISK_MANAGER"],
+    "Only GRC Administrators and IT Risk Managers can batch update enterprise risk review statuses."
   );
   if (session instanceof NextResponse) return session;
 

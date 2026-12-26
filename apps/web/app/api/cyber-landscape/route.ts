@@ -113,8 +113,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
-    "Only GRC Administrators or Internal Auditors can add Cybersecurity Landscape capabilities."
+    ["GRC_ADMIN", "INTERNAL_AUDITOR", "IS_SECURITY_OFFICER", "IT_RISK_MANAGER"],
+    "Only GRC Administrators, Internal Auditors, IS Security Officers, or IT Risk Managers can add Cybersecurity Landscape capabilities."
   );
   if (session instanceof NextResponse) return session;
 

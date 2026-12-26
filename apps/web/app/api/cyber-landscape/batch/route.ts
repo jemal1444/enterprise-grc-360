@@ -14,8 +14,8 @@ const VALID_PRIORITIES = new Set<CyberPriority>(["CRITICAL", "HIGH", "MEDIUM", "
 export async function POST(req: NextRequest) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
-    "Only GRC Administrators or Internal Auditors can perform bulk capability updates."
+    ["GRC_ADMIN", "INTERNAL_AUDITOR", "IS_SECURITY_OFFICER", "IT_RISK_MANAGER"],
+    "Only authorized cyber, risk, or audit roles can perform bulk capability updates."
   );
   if (session instanceof NextResponse) return session;
 

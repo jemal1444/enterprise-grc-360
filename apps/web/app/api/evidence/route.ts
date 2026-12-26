@@ -41,7 +41,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
+    [
+      "GRC_ADMIN",
+      "INTERNAL_AUDITOR",
+      "IT_RISK_MANAGER",
+      "IS_SECURITY_OFFICER",
+      "COMPLIANCE_OFFICER",
+      "IT_CONTROL_OWNER",
+    ],
     "Executive Viewers cannot upload evidence files."
   );
   if (session instanceof NextResponse) return session;

@@ -5,7 +5,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const session = requireRoles(req, ["GRC_ADMIN"], "Only GRC Administrators can update incidents.");
+  const session = requireRoles(req, ["GRC_ADMIN", "IS_SECURITY_OFFICER", "IT_RISK_MANAGER"], "Only GRC Administrators, IS Security Officers, and IT Risk Managers can update incidents.");
   if (session instanceof NextResponse) return session;
   const { id } = await context.params;
   const item = getStore().incidents.find((i) => i.id === Number(id));

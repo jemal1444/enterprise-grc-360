@@ -7,8 +7,8 @@ export async function PATCH(
 ) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN"],
-    "Only GRC Administrators can update regulatory obligations."
+    ["GRC_ADMIN", "COMPLIANCE_OFFICER"],
+    "Only GRC Administrators and Compliance Officers can update regulatory obligations."
   );
   if (session instanceof NextResponse) return session;
 

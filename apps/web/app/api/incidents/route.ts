@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = requireRoles(req, ["GRC_ADMIN"], "Only GRC Administrators can log incidents.");
+  const session = requireRoles(req, ["GRC_ADMIN", "IS_SECURITY_OFFICER", "IT_RISK_MANAGER"], "Only GRC Administrators, IS Security Officers, and IT Risk Managers can log incidents.");
   if (session instanceof NextResponse) return session;
   const body = await req.json();
   if (!body?.incidentCode || !body?.title || !body?.severity) {

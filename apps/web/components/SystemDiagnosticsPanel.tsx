@@ -77,6 +77,18 @@ const PROBES: EndpointProbe[] = [
     path: "/risks",
     requiresAuth: true,
   },
+  {
+    key: "it-grc",
+    label: "Technology & IT GRC API",
+    path: "/it-grc",
+    requiresAuth: true,
+  },
+  {
+    key: "it-grc-snapshot",
+    label: "IT GRC Snapshot Backup API",
+    path: "/it-grc/snapshot",
+    requiresAuth: true,
+  },
 ];
 
 export default function SystemDiagnosticsPanel({
@@ -95,10 +107,15 @@ export default function SystemDiagnosticsPanel({
       const probeOne = async (probe: EndpointProbe): Promise<ProbeResult> => {
         const started = performance.now();
         const checkedAt = new Date().toISOString();
+        const base = apiBase.trim().replace(/\/+$/, "") || "/api";
         const doFetch = async (bearer: string) => {
           const headers: HeadersInit =
             probe.requiresAuth && bearer ? { Authorization: `Bearer ${bearer}` } : {};
-          return fetch(`${apiBase}${probe.path}`, { headers, cache: "no-store" });
+          return fetch(`${base}${probe.path}`, {
+            headers,
+            credentials: "same-origin",
+            cache: "no-store",
+          });
         };
 
         try {
@@ -128,13 +145,19 @@ export default function SystemDiagnosticsPanel({
             }
           } else if (res.ok && probe.key === "search") {
             const payload = await res.json().catch(() => null);
-            const total = Array.isArray(payload?.results)
-              ? payload.results.length
+            const total = Array.isArray(payload?.items)
+              ? payload.items.length
               : typeof payload?.total === "number"
                 ? payload.total
                 : null;
             if (total !== null) {
               note = `${total} search hit${total === 1 ? "" : "s"} for "IFB"`;
+            }
+          } else if (res.ok && probe.key === "it-grc-snapshot") {
+            const payload = await res.json().catch(() => null);
+            const keys = payload?.itGrc && typeof payload.itGrc === "object" ? Object.keys(payload.itGrc).length : 0;
+            if (keys > 0) {
+              note = `${keys} IT GRC collections ready`;
             }
           } else if (res.ok && probe.key === "risks") {
             const payload = await res.json().catch(() => null);

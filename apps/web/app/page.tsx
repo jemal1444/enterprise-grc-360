@@ -92,7 +92,8 @@ import {
 } from "@/lib/client-session";
 import type { GrcRole, RolePermissions, WorkspaceConfigRecord } from "@/lib/grc-store";
 
-const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim() || "/api";
+const CONFIGURED_API =
+  (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim().replace(/\/+$/, "") || "/api";
 
 function formatRoleLabel(role: GrcRole): string {
   switch (role) {
@@ -2108,6 +2109,8 @@ export default function Home() {
               view={effectiveActive as ItGrcViewKey}
               apiBase={activeApiBase}
               token={token}
+              role={role}
+              username={username}
               canEdit={permissions.canEditItGrc}
               pageContext={activeNavSelection?.pageContext}
               onSelectNavId={navigateByNavId}
@@ -2124,7 +2127,12 @@ export default function Home() {
             <CyberLandscapeWorkspace
               apiBase={activeApiBase}
               token={token}
-              canEdit={permissions.canEditNonAuditGrc || permissions.canEditAudit}
+              canEdit={
+                role === "GRC_ADMIN" ||
+                role === "INTERNAL_AUDITOR" ||
+                role === "IS_SECURITY_OFFICER" ||
+                role === "IT_RISK_MANAGER"
+              }
               onNavigate={navigateByView}
               onNotify={(msg) => setToast(msg)}
             />
@@ -2147,7 +2155,19 @@ export default function Home() {
               moduleName={effectiveActive as FunctionalGrcModule}
               apiBase={activeApiBase}
               token={token}
-              canEdit={permissions.canEditNonAuditGrc}
+              canEdit={
+                role === "GRC_ADMIN" ||
+                (effectiveActive === "Compliance Management" && role === "COMPLIANCE_OFFICER") ||
+                (effectiveActive === "Third-Party Risk" &&
+                  (role === "IT_RISK_MANAGER" || role === "COMPLIANCE_OFFICER")) ||
+                (effectiveActive === "Incident & Issue Management" &&
+                  (role === "IS_SECURITY_OFFICER" || role === "IT_RISK_MANAGER")) ||
+                (effectiveActive === "Governance" &&
+                  (role === "COMPLIANCE_OFFICER" || role === "IS_SECURITY_OFFICER")) ||
+                (effectiveActive === "Policy Management" &&
+                  (role === "COMPLIANCE_OFFICER" || role === "IS_SECURITY_OFFICER")) ||
+                (effectiveActive === "Data Privacy" && role === "COMPLIANCE_OFFICER")
+              }
               onNotify={(msg) => setToast(msg)}
               onRefreshParent={load}
             />
@@ -2157,7 +2177,7 @@ export default function Home() {
             <EnterpriseRiskMatrix
               apiBase={activeApiBase}
               token={token}
-              canEdit={permissions.canEditNonAuditGrc}
+              canEdit={role === "GRC_ADMIN" || role === "IT_RISK_MANAGER"}
               onNotify={(msg) => setToast(msg)}
             />
           )}
@@ -2168,7 +2188,12 @@ export default function Home() {
                 apiBase={activeApiBase}
                 token={token}
                 username={username}
-                canEdit={permissions.canEditNonAuditGrc}
+                canEdit={
+                  role === "GRC_ADMIN" ||
+                  role === "COMPLIANCE_OFFICER" ||
+                  role === "IS_SECURITY_OFFICER" ||
+                  role === "IT_CONTROL_OWNER"
+                }
                 onNotify={(msg) => setToast(msg)}
               />
             </div>

@@ -79,7 +79,8 @@ const SIDEBAR_SECONDARY_GRC: Array<{ key: string; icon: typeof Landmark }> = [
   { key: "Third-Party Risk", icon: Building2 },
 ];
 
-const CONFIGURED_API = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim() || "/api";
+const CONFIGURED_API =
+  (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim().replace(/\/+$/, "") || "/api";
 
 function formatRoleLabel(role: GrcRole): string {
   switch (role) {

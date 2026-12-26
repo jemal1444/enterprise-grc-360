@@ -384,6 +384,63 @@ export interface IamAccessReviewRecord {
   status: "CERTIFIED" | "OPEN_EXCEPTION" | "IN_REVIEW" | "OVERDUE" | "REMEDIATED";
 }
 
+export type ItGrcWorkflowStage =
+  | "DRAFT"
+  | "PENDING_REVIEW"
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "RETURNED"
+  | "REJECTED";
+
+export interface ItGrcWorkflowMeta {
+  key: string; // `${collection}:${recordId}`
+  collection: ItGrcCollectionKey;
+  recordId: number;
+  recordCode: string;
+  stage: ItGrcWorkflowStage;
+  makerUsername: string | null;
+  makerRole: string | null;
+  submittedAt: string | null;
+  reviewerUsername: string | null;
+  reviewerRole: string | null;
+  reviewedAt: string | null;
+  reviewerComment: string | null;
+  approverUsername: string | null;
+  approverRole: string | null;
+  approvedAt: string | null;
+  approverComment: string | null;
+  updatedAt: string;
+}
+
+export interface ItGrcAuditDiff {
+  field: string;
+  before: string;
+  after: string;
+}
+
+export interface ItGrcAuditEvent {
+  id: number;
+  collection: ItGrcCollectionKey | "SYSTEM";
+  recordId: number;
+  recordCode: string;
+  action:
+    | "CREATED"
+    | "UPDATED"
+    | "DELETED"
+    | "SUBMITTED"
+    | "REVIEWED"
+    | "RETURNED"
+    | "APPROVED"
+    | "REJECTED"
+    | "IMPORTED"
+    | "RESTORED";
+  actor: string;
+  actorRole: string;
+  comment: string;
+  diffs: ItGrcAuditDiff[];
+  timestamp: string;
+}
+
 export interface ItGrcStoreState {
   govDecisions: ItGovDecision[];
   itProjects: ItProjectRecord[];
@@ -401,9 +458,14 @@ export interface ItGrcStoreState {
   digitalApis: DigitalApiRecord[];
   bcpDrPlans: BcpDrPlanRecord[];
   resilienceMetrics: ResilienceMetricRecord[];
+  auditTrail?: ItGrcAuditEvent[];
+  workflowStates?: Record<string, ItGrcWorkflowMeta>;
 }
 
-export type ItGrcCollectionKey = keyof ItGrcStoreState;
+export type ItGrcCollectionKey = Exclude<
+  keyof ItGrcStoreState,
+  "auditTrail" | "workflowStates"
+>;
 
 export const IT_GRC_COLLECTION_KEYS: ItGrcCollectionKey[] = [
   "govDecisions",
@@ -567,5 +629,170 @@ export function createInitialItGrcState(): ItGrcStoreState {
       { id: 4, code: "RES-04", systemName: "Production Oracle DB Replication", layer: "DATABASE", uptimePct: 99.97, capacityHeadroomPct: 34, spofIdentified: false, concentrationRisk: "MEDIUM", outagesYtd: 0, maturityScore: 4, owner: "DBA Manager", status: "RESILIENT" },
       { id: 5, code: "RES-05", systemName: "Primary Bole Data Center Power/UPS", layer: "DATA_CENTER", uptimePct: 99.99, capacityHeadroomPct: 28, spofIdentified: false, concentrationRisk: "LOW", outagesYtd: 0, maturityScore: 4, owner: "Facilities & DC Lead", status: "RESILIENT" },
     ],
+    workflowStates: {
+      "vulnerabilities:1": {
+        key: "vulnerabilities:1",
+        collection: "vulnerabilities",
+        recordId: 1,
+        recordCode: "CVE-2025-49112",
+        stage: "PENDING_REVIEW",
+        makerUsername: "secops.lead",
+        makerRole: "IS_SECURITY_OFFICER",
+        submittedAt: "2026-12-20T09:15:00Z",
+        reviewerUsername: null,
+        reviewerRole: null,
+        reviewedAt: null,
+        reviewerComment: null,
+        approverUsername: null,
+        approverRole: null,
+        approvedAt: null,
+        approverComment: null,
+        updatedAt: "2026-12-20T09:15:00Z",
+      },
+      "bcpDrPlans:2": {
+        key: "bcpDrPlans:2",
+        collection: "bcpDrPlans",
+        recordId: 2,
+        recordCode: "DR-DIG-02",
+        stage: "PENDING_APPROVAL",
+        makerUsername: "bcm.manager",
+        makerRole: "IT_CONTROL_OWNER",
+        submittedAt: "2026-12-18T11:30:00Z",
+        reviewerUsername: "it.risk.lead",
+        reviewerRole: "IT_RISK_MANAGER",
+        reviewedAt: "2026-12-21T14:20:00Z",
+        reviewerComment: "Reviewed Hawassa failover telemetry; recommend conditional approval pending API gateway rerun.",
+        approverUsername: null,
+        approverRole: null,
+        approvedAt: null,
+        approverComment: null,
+        updatedAt: "2026-12-21T14:20:00Z",
+      },
+      "iamAccessReviews:4": {
+        key: "iamAccessReviews:4",
+        collection: "iamAccessReviews",
+        recordId: 4,
+        recordCode: "IAM-SOD-004",
+        stage: "PENDING_REVIEW",
+        makerUsername: "iam.lead",
+        makerRole: "IS_SECURITY_OFFICER",
+        submittedAt: "2026-12-22T08:40:00Z",
+        reviewerUsername: null,
+        reviewerRole: null,
+        reviewedAt: null,
+        reviewerComment: null,
+        approverUsername: null,
+        approverRole: null,
+        approvedAt: null,
+        approverComment: null,
+        updatedAt: "2026-12-22T08:40:00Z",
+      },
+    },
+    auditTrail: [
+      {
+        id: 9001,
+        collection: "vulnerabilities",
+        recordId: 1,
+        recordCode: "CVE-2025-49112",
+        action: "SUBMITTED",
+        actor: "secops.lead",
+        actorRole: "IS_SECURITY_OFFICER",
+        comment: "Submitted compensating WAF rule & exception justification for independent review.",
+        diffs: [{ field: "workflowStage", before: "DRAFT", after: "PENDING_REVIEW" }],
+        timestamp: "2026-12-20T09:15:00Z",
+      },
+      {
+        id: 9002,
+        collection: "bcpDrPlans",
+        recordId: 2,
+        recordCode: "DR-DIG-02",
+        action: "REVIEWED",
+        actor: "it.risk.lead",
+        actorRole: "IT_RISK_MANAGER",
+        comment: "Reviewed Hawassa failover telemetry; recommend conditional approval pending API gateway rerun.",
+        diffs: [{ field: "workflowStage", before: "PENDING_REVIEW", after: "PENDING_APPROVAL" }],
+        timestamp: "2026-12-21T14:20:00Z",
+      },
+      {
+        id: 9003,
+        collection: "iamAccessReviews",
+        recordId: 4,
+        recordCode: "IAM-SOD-004",
+        action: "SUBMITTED",
+        actor: "iam.lead",
+        actorRole: "IS_SECURITY_OFFICER",
+        comment: "Escalated dual-entitlement conflict on IFB Murabaha Entry vs. Profit Posting for SoD sign-off.",
+        diffs: [{ field: "status", before: "IN_REVIEW", after: "OVERDUE" }],
+        timestamp: "2026-12-22T08:40:00Z",
+      },
+    ],
   };
+}
+
+export function getItGrcRecordCode(
+  record: Record<string, unknown>,
+  fallbackCollection: string,
+  fallbackId: number
+): string {
+  const keys = [
+    "code",
+    "cveId",
+    "alertId",
+    "reviewCode",
+    "ruleId",
+    "assetTag",
+    "serviceCode",
+    "planCode",
+    "controlCode",
+    "annexRef",
+    "refCode",
+  ];
+  for (const k of keys) {
+    if (record[k] !== undefined && record[k] !== null && String(record[k]).trim() !== "") {
+      return String(record[k]);
+    }
+  }
+  return `${fallbackCollection}-${fallbackId}`;
+}
+
+export function computeItGrcDiffs(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>
+): ItGrcAuditDiff[] {
+  const diffs: ItGrcAuditDiff[] = [];
+  const allKeys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  for (const k of allKeys) {
+    if (k === "id") continue;
+    const bv = before[k] === undefined || before[k] === null ? "" : String(before[k]);
+    const av = after[k] === undefined || after[k] === null ? "" : String(after[k]);
+    if (bv !== av) {
+      diffs.push({
+        field: k,
+        before: bv.length > 80 ? `${bv.slice(0, 77)}...` : bv || "—",
+        after: av.length > 80 ? `${av.slice(0, 77)}...` : av || "—",
+      });
+    }
+  }
+  return diffs.slice(0, 20);
+}
+
+export function appendItGrcAuditEvent(
+  state: ItGrcStoreState,
+  event: Omit<ItGrcAuditEvent, "id" | "timestamp"> & { timestamp?: string }
+): ItGrcAuditEvent {
+  if (!Array.isArray(state.auditTrail)) {
+    state.auditTrail = [];
+  }
+  const nextEventId =
+    state.auditTrail.reduce((max, e) => (e.id > max ? e.id : max), 9100) + 1;
+  const full: ItGrcAuditEvent = {
+    ...event,
+    id: nextEventId,
+    timestamp: event.timestamp || new Date().toISOString(),
+  };
+  state.auditTrail.unshift(full);
+  if (state.auditTrail.length > 500) {
+    state.auditTrail.length = 500;
+  }
+  return full;
 }

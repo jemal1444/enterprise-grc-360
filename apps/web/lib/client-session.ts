@@ -51,15 +51,20 @@ export async function refreshClientSession(apiBase: string): Promise<ClientSessi
   if (refreshInFlight) return refreshInFlight;
 
   refreshInFlight = (async () => {
+    const normalizedBase = apiBase.trim().replace(/\/+$/, "") || "/api";
+    const isSameOriginProxy =
+      normalizedBase === "/api" ||
+      (typeof window !== "undefined" &&
+        normalizedBase.startsWith(`${window.location.origin}/`));
     const current = loadClientSession();
-    if (!current?.refreshToken && apiBase !== "/api") {
+    if (!current?.refreshToken && !isSameOriginProxy) {
       return null;
     }
     try {
-      const res = await fetch(`${apiBase}/auth/refresh`, {
+      const res = await fetch(`${normalizedBase}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
+        credentials: isSameOriginProxy ? "same-origin" : "omit",
         body: JSON.stringify(
           current?.refreshToken ? { refreshToken: current.refreshToken } : {}
         ),

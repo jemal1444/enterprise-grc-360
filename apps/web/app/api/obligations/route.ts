@@ -10,8 +10,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN"],
-    "Only GRC Administrators can modify regulatory obligations."
+    ["GRC_ADMIN", "COMPLIANCE_OFFICER"],
+    "Only GRC Administrators and Compliance Officers can modify regulatory obligations."
   );
   if (session instanceof NextResponse) return session;
   const body = await req.json();

@@ -105,7 +105,13 @@ export default function ApprovalsInboxModal({
   const [subDue, setSubDue] = useState("2026-12-31");
   const [submitting, setSubmitting] = useState(false);
 
-  const canDecide = currentRole === "GRC_ADMIN" || currentRole === "INTERNAL_AUDITOR";
+  const canDecide = [
+    "GRC_ADMIN",
+    "INTERNAL_AUDITOR",
+    "IT_RISK_MANAGER",
+    "IS_SECURITY_OFFICER",
+    "COMPLIANCE_OFFICER",
+  ].includes(currentRole);
   const todayIso = new Date().toISOString().slice(0, 10);
 
   const loadApprovals = useCallback(async () => {

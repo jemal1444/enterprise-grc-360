@@ -21,8 +21,8 @@ export async function PATCH(
 ) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
-    "Only GRC Administrators or Internal Auditors can update Cybersecurity Landscape capabilities."
+    ["GRC_ADMIN", "INTERNAL_AUDITOR", "IS_SECURITY_OFFICER", "IT_RISK_MANAGER"],
+    "Only authorized cyber, risk, or audit roles can update Cybersecurity Landscape capabilities."
   );
   if (session instanceof NextResponse) return session;
 
@@ -83,8 +83,8 @@ export async function DELETE(
 ) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
-    "Only GRC Administrators or Internal Auditors can delete Cybersecurity Landscape capabilities."
+    ["GRC_ADMIN", "INTERNAL_AUDITOR", "IS_SECURITY_OFFICER", "IT_RISK_MANAGER"],
+    "Only authorized cyber, risk, or audit roles can delete Cybersecurity Landscape capabilities."
   );
   if (session instanceof NextResponse) return session;
 

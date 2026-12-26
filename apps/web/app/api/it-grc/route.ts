@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { authenticate, getStore, nextId, requireRoles } from "@/lib/grc-store";
 import {
   IT_GRC_COLLECTION_KEYS,
+  appendItGrcAuditEvent,
+  getItGrcRecordCode,
   type ItGrcCollectionKey,
 } from "@/lib/it-grc-data";
 
@@ -94,8 +96,15 @@ export async function GET(req: NextRequest) {
       changeSuccessRate,
       avgUptimePct,
       evidenceCount: store.evidence.length,
-      pendingApprovalsCount: (store.approvalRequests || []).filter((a) => a.status === "PENDING")
-        .length,
+      pendingApprovalsCount:
+        (store.approvalRequests || []).filter((a) => a.status === "PENDING").length +
+        Object.values(store.itGrc.workflowStates || {}).filter(
+          (w) => w.stage === "PENDING_REVIEW" || w.stage === "PENDING_APPROVAL"
+        ).length,
+      pendingWorkflowCount: Object.values(store.itGrc.workflowStates || {}).filter(
+        (w) => w.stage === "PENDING_REVIEW" || w.stage === "PENDING_APPROVAL"
+      ).length,
+      auditTrailCount: (store.itGrc.auditTrail || []).length,
       sharedControlsCount: store.controls.length,
     },
     itGrc: store.itGrc,
@@ -141,11 +150,27 @@ export async function POST(req: NextRequest) {
 
   const store = getStore();
   const list = store.itGrc[body.collection] as unknown as Array<Record<string, unknown>>;
+  const newId = nextId();
+  const safeRecord = Object.fromEntries(
+    Object.entries(body.record).filter(
+      ([k]) => k !== "__proto__" && k !== "constructor" && k !== "prototype" && k !== "id"
+    )
+  );
   const created: Record<string, unknown> = {
-    ...body.record,
-    id: nextId(),
+    ...safeRecord,
+    id: newId,
   };
   list.unshift(created);
+  appendItGrcAuditEvent(store.itGrc, {
+    collection: body.collection,
+    recordId: newId,
+    recordCode: getItGrcRecordCode(created, body.collection, newId),
+    action: "CREATED",
+    actor: session.username,
+    actorRole: session.role,
+    comment: `Created new ${body.collection} record.`,
+    diffs: [],
+  });
 
   return NextResponse.json({ collection: body.collection, item: created }, { status: 201 });
 }

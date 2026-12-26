@@ -51,8 +51,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN"],
-    "Only GRC Administrators can create enterprise risk records."
+    ["GRC_ADMIN", "IT_RISK_MANAGER"],
+    "Only GRC Administrators and IT Risk Managers can create enterprise risk records."
   );
   if (session instanceof NextResponse) return session;
   const body = await req.json();

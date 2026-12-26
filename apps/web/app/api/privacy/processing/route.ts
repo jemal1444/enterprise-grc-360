@@ -8,7 +8,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = requireRoles(req, ["GRC_ADMIN"], "Only GRC Administrators can manage privacy RoPA records.");
+  const session = requireRoles(req, ["GRC_ADMIN", "COMPLIANCE_OFFICER"], "Only GRC Administrators and Compliance Officers can manage privacy RoPA records.");
   if (session instanceof NextResponse) return session;
   const body = await req.json();
   if (!body?.activityName || !String(body.activityName).trim()) {

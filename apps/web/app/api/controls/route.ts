@@ -32,8 +32,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN"],
-    "Only GRC Administrators can add controls to the control library."
+    ["GRC_ADMIN", "COMPLIANCE_OFFICER", "IS_SECURITY_OFFICER", "IT_CONTROL_OWNER"],
+    "Only authorized control governance roles can add controls to the control library."
   );
   if (session instanceof NextResponse) return session;
   const auth = session.username;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MotionConfig, motion } from "motion/react";
 import {
   BarChart,
@@ -16,14 +16,20 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  BookmarkPlus,
   CheckCircle2,
+  Columns3,
   Cpu,
   Download,
   Edit3,
+  FileSpreadsheet,
   FileText,
+  History,
+  Landmark,
   Layers,
   LockKeyhole,
   Network,
+  Paperclip,
   Plus,
   Printer,
   RefreshCw,
@@ -31,16 +37,38 @@ import {
   Server,
   ShieldCheck,
   Trash2,
+  Upload,
   X,
 } from "lucide-react";
 import { refreshClientSession } from "@/lib/client-session";
 import { downloadCsvFile } from "@/components/IfbCatalogChartsAndReport";
+import { downloadFormattedXlsx } from "@/lib/it-grc-xlsx";
+import {
+  ItGrcCsvImportModal,
+  ItGrcRecordHistoryDrawer,
+  ItGrcRegulatorPacksModal,
+  ItGrcRoleFocusStrip,
+  ItGrcSlaAlertsBell,
+  ItGrcSlaBanner,
+  getWorkflowStageStyle,
+  type RecordDrawerTarget,
+  type SlaAlertPayload,
+} from "@/components/ItGrcEnterpriseTools";
+import type { GrcRole } from "@/lib/grc-store";
+import {
+  ItGrcBoardReportModal,
+  ItGrcEvidenceModal,
+  ItGrcExecutiveNarrativeCard,
+  ItGrcExtendedCharts,
+  ItGrcFrameworkGapAnalysis,
+  ItGrcRfcModal,
+  type ItGrcSnapshotData,
+} from "@/components/ItGrcModalsAndAnalytics";
 import {
   IT_CORE_CONTROL_EXAMPLES,
   IT_GRC_ROLE_DASHBOARDS,
   type ItGrcCollectionKey,
   type ItGrcRoleDashboard,
-  type ItGrcStoreState,
   type ItGrcViewKey,
 } from "@/lib/it-grc-data";
 import {
@@ -54,55 +82,14 @@ import {
   type ItGrcRegisterConfig,
 } from "@/components/it-grc-schemas";
 
-interface SharedRiskItem {
-  id: number;
-  risk_code: string;
-  title: string;
-  category: string;
-  owner: string;
-  status: string;
-  inherent_likelihood?: number;
-  inherent_impact?: number;
-  residual_likelihood?: number;
-  residual_impact?: number;
-}
-
-interface ItGrcApiPayload {
-  asOfDate: string;
-  summary: {
-    itRisksCount: number;
-    totalEnterpriseRisks: number;
-    controlCompliancePct: number;
-    openFindingsCount: number;
-    overdueCapaCount: number;
-    criticalVulnsOpen: number;
-    socAlertsActive: number;
-    overdueFirewallRules: number;
-    eolAssetsCount: number;
-    spofCount: number;
-    avgFrameworkCompliancePct: number;
-    changeSuccessRate: number;
-    avgUptimePct: number;
-    evidenceCount: number;
-    pendingApprovalsCount: number;
-    sharedControlsCount: number;
-  };
-  itGrc: ItGrcStoreState;
-  shared: {
-    itRisks: SharedRiskItem[];
-    findings: Array<Record<string, unknown>>;
-    changeRequests: Array<Record<string, unknown>>;
-    incidents: Array<Record<string, unknown>>;
-    vendors: Array<Record<string, unknown>>;
-    policies: Array<Record<string, unknown>>;
-    evidenceCount: number;
-  };
-}
+type ItGrcApiPayload = ItGrcSnapshotData;
 
 interface TechnologyItGrcWorkspaceProps {
   view: ItGrcViewKey;
   apiBase: string;
   token: string;
+  role?: GrcRole;
+  username?: string;
   canEdit: boolean;
   pageContext?: TechGrcPageContext;
   onSelectNavId?: (navId: string) => void;
@@ -167,10 +154,26 @@ const PIPELINE_STEPS = [
   "CIO / CISO / Board",
 ];
 
+const AUTOSAVE_STORAGE_KEY = "hijra_it_grc_autosave_v1";
+const RESTORED_SESSION_KEY = "hijra_it_grc_restored_once";
+const PENDING_SEARCH_KEY = "hijra_it_grc_pending_search";
+const ESCALATABLE_COLLECTIONS = new Set<ItGrcCollectionKey>([
+  "controlTests",
+  "vulnerabilities",
+  "networkRules",
+  "iamAccessReviews",
+  "bcpDrPlans",
+  "ismsSoa",
+  "dcDbAssurance",
+  "itRcsa",
+]);
+
 export default function TechnologyItGrcWorkspace({
   view,
   apiBase,
   token,
+  role = "EXECUTIVE_VIEWER",
+  username = "",
   canEdit,
   pageContext,
   onSelectNavId,
@@ -180,6 +183,7 @@ export default function TechnologyItGrcWorkspace({
   onNotify,
 }: TechnologyItGrcWorkspaceProps) {
   const [data, setData] = useState<ItGrcApiPayload | null>(null);
+  const [slaAlerts, setSlaAlerts] = useState<SlaAlertPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [roleView, setRoleView] = useState<ItGrcRoleDashboard>("Board IT Risk");
   const [search, setSearch] = useState("");
@@ -209,6 +213,111 @@ export default function TechnologyItGrcWorkspace({
   // Printable NBE / INSA & Board Technology Risk Readiness Report modal
   const [reportModalOpen, setReportModalOpen] = useState(false);
 
+  // RFC Create & CAB Decision modal
+  const [rfcModalOpen, setRfcModalOpen] = useState(false);
+  const [rfcTarget, setRfcTarget] = useState<Record<string, unknown> | null>(null);
+
+  // Evidence Attachment modal
+  const [evidenceTarget, setEvidenceTarget] = useState<{
+    entityType: string;
+    entityId: number;
+    code: string;
+    title: string;
+  } | null>(null);
+
+  // Browser auto-save & JSON backup/restore state
+  const [savedAtLabel, setSavedAtLabel] = useState<string>("");
+  const [hasSavedDraft, setHasSavedDraft] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const restoreInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Enterprise GRC upgrades: Regulator packs, CSV import, Maker/Reviewer/Approver drawer, presets & column visibility
+  const [regulatorPacksOpen, setRegulatorPacksOpen] = useState(false);
+  const [csvImportCollection, setCsvImportCollection] = useState<ItGrcCollectionKey | null>(null);
+  const [historyTarget, setHistoryTarget] = useState<RecordDrawerTarget | null>(null);
+  const [colsMenuOpen, setColsMenuOpen] = useState(false);
+  const [presetNameDraft, setPresetNameDraft] = useState("");
+  const [hiddenColsByCol, setHiddenColsByCol] = useState<Record<string, string[]>>({});
+  const [savedPresetsByCol, setSavedPresetsByCol] = useState<
+    Record<string, Array<{ id: string; name: string; search: string; filterVal: string; hiddenCols: string[] }>>
+  >({});
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const colsRaw = localStorage.getItem("hijra_it_grc_hidden_cols_v1");
+        if (colsRaw) setHiddenColsByCol(JSON.parse(colsRaw) as Record<string, string[]>);
+        const presetsRaw = localStorage.getItem("hijra_it_grc_table_presets_v1");
+        if (presetsRaw) {
+          setSavedPresetsByCol(
+            JSON.parse(presetsRaw) as Record<
+              string,
+              Array<{ id: string; name: string; search: string; filterVal: string; hiddenCols: string[] }>
+            >
+          );
+        }
+      } catch {
+        // Ignore malformed local preferences
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+
+  const toggleColumnVisibility = (collection: ItGrcCollectionKey, colKey: string) => {
+    setHiddenColsByCol((prev) => {
+      const current = prev[collection] || [];
+      const nextList = current.includes(colKey)
+        ? current.filter((k) => k !== colKey)
+        : [...current, colKey];
+      const next = { ...prev, [collection]: nextList };
+      try {
+        localStorage.setItem("hijra_it_grc_hidden_cols_v1", JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+
+  const saveTablePreset = (collection: ItGrcCollectionKey) => {
+    const cleanName = presetNameDraft.trim();
+    if (!cleanName) {
+      onNotify("Enter a name for the filter preset.");
+      return;
+    }
+    const preset = {
+      id: `${Date.now()}`,
+      name: cleanName,
+      search,
+      filterVal,
+      hiddenCols: hiddenColsByCol[collection] || [],
+    };
+    setSavedPresetsByCol((prev) => {
+      const nextList = [preset, ...(prev[collection] || []).filter((p) => p.name !== cleanName)].slice(0, 8);
+      const next = { ...prev, [collection]: nextList };
+      try {
+        localStorage.setItem("hijra_it_grc_table_presets_v1", JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+    setPresetNameDraft("");
+    onNotify(`Saved view preset "${cleanName}".`);
+  };
+
+  const deleteTablePreset = (collection: ItGrcCollectionKey, presetId: string) => {
+    setSavedPresetsByCol((prev) => {
+      const next = { ...prev, [collection]: (prev[collection] || []).filter((p) => p.id !== presetId) };
+      try {
+        localStorage.setItem("hijra_it_grc_table_presets_v1", JSON.stringify(next));
+      } catch {
+        // Ignore storage error
+      }
+      return next;
+    });
+  };
+
   const apiFetch = useCallback(
     async (path: string, init?: RequestInit): Promise<Response> => {
       const headers = new Headers(init?.headers || {});
@@ -228,25 +337,68 @@ export default function TechnologyItGrcWorkspace({
     [apiBase, token]
   );
 
-  const loadSnapshot = useCallback(async () => {
-    setLoading(true);
+  const persistSnapshotToBrowser = useCallback((payload: ItGrcApiPayload) => {
     try {
-      const res = await apiFetch("/it-grc");
-      if (res.ok) {
-        setData((await res.json()) as ItGrcApiPayload);
-      } else {
-        onNotify("Unable to load Technology & IT GRC 360 snapshot.");
-      }
+      const snapshot = {
+        version: 1,
+        savedAt: new Date().toISOString(),
+        itGrc: payload.itGrc,
+        changeRequests: payload.shared.changeRequests,
+        findings: payload.shared.findings,
+      };
+      localStorage.setItem(AUTOSAVE_STORAGE_KEY, JSON.stringify(snapshot));
+      const d = new Date(snapshot.savedAt);
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      setSavedAtLabel(`${hh}:${mm}`);
+      setHasSavedDraft(false);
     } catch {
-      onNotify("Network error loading Technology & IT GRC 360.");
-    } finally {
-      setLoading(false);
+      // Ignore storage quota errors silently
     }
-  }, [apiFetch, onNotify]);
+  }, []);
+
+  const loadSnapshot = useCallback(
+    async (saveDraft = false) => {
+      setLoading(true);
+      try {
+        const [res, alertRes] = await Promise.all([
+          apiFetch("/it-grc"),
+          apiFetch("/it-grc/sla-alerts").catch(() => null),
+        ]);
+        if (res.ok) {
+          const payload = (await res.json()) as ItGrcApiPayload;
+          setData(payload);
+          if (saveDraft) {
+            persistSnapshotToBrowser(payload);
+          }
+        } else {
+          onNotify("Unable to load Technology & IT GRC 360 snapshot.");
+        }
+        if (alertRes && alertRes.ok) {
+          const alertPayload = (await alertRes.json()) as SlaAlertPayload;
+          setSlaAlerts(alertPayload);
+        }
+      } catch {
+        onNotify("Network error loading Technology & IT GRC 360.");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [apiFetch, onNotify, persistSnapshotToBrowser]
+  );
 
   useEffect(() => {
     const t = setTimeout(() => {
-      void loadSnapshot();
+      try {
+        const savedRaw = localStorage.getItem(AUTOSAVE_STORAGE_KEY);
+        const alreadyRestored = sessionStorage.getItem(RESTORED_SESSION_KEY);
+        if (savedRaw && !alreadyRestored) {
+          setHasSavedDraft(true);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+      void loadSnapshot(false);
     }, 0);
     return () => clearTimeout(t);
   }, [loadSnapshot]);
@@ -257,12 +409,153 @@ export default function TechnologyItGrcWorkspace({
 
   useEffect(() => {
     const t = setTimeout(() => {
-      setSearch(contextSearch);
-      setFilterVal(contextFilter);
+      let pending: string | null = null;
+      try {
+        pending = sessionStorage.getItem(PENDING_SEARCH_KEY);
+        if (pending !== null) sessionStorage.removeItem(PENDING_SEARCH_KEY);
+      } catch {
+        pending = null;
+      }
+      if (pending !== null) {
+        setSearch(pending);
+        setFilterVal("ALL");
+      } else {
+        setSearch(contextSearch);
+        setFilterVal(contextFilter);
+      }
       setSelectedCell(null);
     }, 0);
     return () => clearTimeout(t);
   }, [view, contextId, contextSearch, contextFilter]);
+
+  const jumpToCrossLink = (targetView: ItGrcViewKey | string, prefillSearch?: string) => {
+    if (prefillSearch) {
+      if (targetView === view) {
+        setSearch(prefillSearch);
+        setFilterVal("ALL");
+        return;
+      }
+      try {
+        sessionStorage.setItem(PENDING_SEARCH_KEY, prefillSearch);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    onNavigate(targetView);
+  };
+
+  const handleExportBackup = async () => {
+    try {
+      const res = await apiFetch("/it-grc/snapshot");
+      if (!res.ok) {
+        onNotify("Unable to export backup JSON.");
+        return;
+      }
+      const json = await res.json();
+      const blob = new Blob([JSON.stringify(json, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `hijra-it-grc-backup-${data?.asOfDate || new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      onNotify("IT GRC JSON backup exported.");
+    } catch {
+      onNotify("Backup export failed.");
+    }
+  };
+
+  const restoreSnapshotPayload = async (rawJson: unknown, successMsg: string) => {
+    setRestoring(true);
+    try {
+      const res = await apiFetch("/it-grc/snapshot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(rawJson),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        onNotify(err?.message || "Restore failed — check role permissions and JSON file.");
+        return;
+      }
+      sessionStorage.setItem(RESTORED_SESSION_KEY, "1");
+      setHasSavedDraft(false);
+      onNotify(successMsg);
+      await loadSnapshot(true);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const handleRestoreBrowserDraft = async () => {
+    try {
+      const savedRaw = localStorage.getItem(AUTOSAVE_STORAGE_KEY);
+      if (!savedRaw) {
+        setHasSavedDraft(false);
+        return;
+      }
+      const parsed = JSON.parse(savedRaw);
+      await restoreSnapshotPayload(parsed, "Restored saved browser snapshot.");
+    } catch {
+      onNotify("Saved browser snapshot could not be parsed.");
+    }
+  };
+
+  const handleRestoreFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      await restoreSnapshotPayload(parsed, `Restored backup from ${file.name}.`);
+    } catch {
+      onNotify("Invalid JSON backup file.");
+    }
+  };
+
+  const handleEscalateRow = async (cfg: ItGrcRegisterConfig, row: Record<string, unknown>) => {
+    const refCode = String(row[cfg.codeKey] || `${cfg.collection}-${row.id}`);
+    const title = String(row[cfg.nameKey] || cfg.title);
+    const sevCandidate = String(row.severity || row.riskLevel || row.riskRating || "HIGH").toUpperCase();
+    const severity = ["CRITICAL", "HIGH", "MEDIUM", "LOW"].includes(sevCandidate)
+      ? sevCandidate
+      : "HIGH";
+    const owner = String(row.owner || row.tester || "IT Control Owner");
+    const dueDate = String(row.slaDueDate || row.dueDate || row.reassessmentDate || "");
+    const description = `Escalated from ${cfg.title} (${refCode}): ${title}. Status: ${fmtCell(
+      row.status || row.recertStatus || row.implementationStatus || row.testResult
+    )}.`;
+    const res = await apiFetch("/remediation/escalate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceType: "IT_GRC_RECORD",
+        sourceId: Number(row.id) || 0,
+        refCode,
+        collectionLabel: cfg.title,
+        title,
+        description,
+        severity,
+        owner,
+        dueDate: /^\d{4}-\d{2}-\d{2}$/.test(dueDate) ? dueDate : undefined,
+      }),
+    });
+    if (res.ok) {
+      const body = await res.json().catch(() => ({}));
+      const code = body?.finding?.finding_code || `FND-IT-${refCode}`;
+      onNotify(
+        body?.alreadyExists
+          ? `Remediation finding ${code} already exists.`
+          : `Escalated to Finding ${code} (due ${body?.dueDate || "in 30 days"}).`
+      );
+      await loadSnapshot(true);
+    } else {
+      onNotify("Unable to escalate record — check your role permissions.");
+    }
+  };
 
   const openCreateModal = (cfg: ItGrcRegisterConfig) => {
     const initial: Record<string, string | number | boolean> = {};
@@ -315,7 +608,7 @@ export default function TechnologyItGrcWorkspace({
       if (res.ok) {
         setModalOpen(false);
         onNotify(editingId ? "Record updated successfully." : "Record added to register.");
-        await loadSnapshot();
+        await loadSnapshot(true);
       } else {
         onNotify("Save failed — check your role permissions and fields.");
       }
@@ -328,7 +621,7 @@ export default function TechnologyItGrcWorkspace({
     const res = await apiFetch(`/it-grc/${collection}/${id}`, { method: "DELETE" });
     if (res.ok) {
       onNotify("Record removed.");
-      await loadSnapshot();
+      await loadSnapshot(true);
     } else {
       onNotify("Unable to delete record.");
     }
@@ -388,7 +681,7 @@ export default function TechnologyItGrcWorkspace({
       if (res.ok) {
         setReferralTarget(null);
         onNotify(`Updated IFB Shariah referral record for ${String(referralTarget.rfc_code)}.`);
-        await loadSnapshot();
+        await loadSnapshot(true);
       } else {
         onNotify("Unable to update referral — check your role permissions.");
       }
@@ -480,6 +773,10 @@ export default function TechnologyItGrcWorkspace({
       return true;
     });
 
+    const hiddenCols = hiddenColsByCol[collection] || [];
+    const visibleColumns = cfg.columns.filter((c) => !hiddenCols.includes(c.key));
+    const colPresets = savedPresetsByCol[collection] || [];
+
     return (
       <div className="panel" style={{ display: "grid", gap: 12 }}>
         <div className="panel-head" style={{ flexWrap: "wrap", gap: 10 }}>
@@ -495,14 +792,54 @@ export default function TechnologyItGrcWorkspace({
               onClick={() => {
                 downloadCsvFile(
                   cfg.csvFilename,
-                  cfg.columns.map((c) => c.label),
-                  filtered.map((r) => cfg.columns.map((c) => fmtCell(r[c.key])))
+                  visibleColumns.map((c) => c.label),
+                  filtered.map((r) => visibleColumns.map((c) => fmtCell(r[c.key])))
                 );
                 onNotify(`${cfg.csvFilename} exported.`);
               }}
             >
-              <Download size={14} /> Export CSV
+              <Download size={14} /> CSV
             </button>
+            <button
+              type="button"
+              className="secondary whitespace-nowrap"
+              disabled={filtered.length === 0}
+              onClick={() => {
+                downloadFormattedXlsx({
+                  filename: cfg.csvFilename.replace(/\.csv$/i, ".xlsx"),
+                  sheetName: cfg.title.slice(0, 28),
+                  title: `Hijra Bank — ${cfg.title}`,
+                  subtitle: cfg.subtitle,
+                  headers: [...visibleColumns.map((c) => c.label), "Workflow Stage"],
+                  rows: filtered.map((r) => {
+                    const wf = data.itGrc.workflowStates?.[`${collection}:${r.id}`];
+                    return [
+                      ...visibleColumns.map((c) => {
+                        const raw = r[c.key];
+                        return c.numeric && Number.isFinite(Number(raw)) ? Number(raw) : fmtCell(raw);
+                      }),
+                      getWorkflowStageStyle(wf?.stage).label,
+                    ];
+                  }),
+                  summaryMetrics: [
+                    { label: "Total Records in Register", value: rows.length },
+                    { label: "Filtered Rows Exported", value: filtered.length },
+                  ],
+                });
+                onNotify(`Exported formatted Excel workbook for ${cfg.title}.`);
+              }}
+            >
+              <FileSpreadsheet size={14} /> XLSX
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className="secondary whitespace-nowrap"
+                onClick={() => setCsvImportCollection(collection)}
+              >
+                <Upload size={14} /> Import CSV
+              </button>
+            )}
             {canEdit && (
               <button
                 type="button"
@@ -515,7 +852,7 @@ export default function TechnologyItGrcWorkspace({
           </div>
         </div>
 
-        <div className="list-tools" style={{ gap: 8, flexWrap: "wrap" }}>
+        <div className="list-tools" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
           <div className="search" style={{ flex: 1, minWidth: 220 }}>
             <Search size={14} />
             <input
@@ -549,29 +886,135 @@ export default function TechnologyItGrcWorkspace({
               ))}
             </select>
           )}
+          <div style={{ position: "relative" }}>
+            <button
+              type="button"
+              className="secondary whitespace-nowrap"
+              style={{ fontSize: 11.5 }}
+              onClick={() => setColsMenuOpen((o) => !o)}
+            >
+              <Columns3 size={13} /> Columns ({visibleColumns.length}/{cfg.columns.length})
+            </button>
+            {colsMenuOpen && (
+              <div
+                style={{
+                  position: "absolute",
+                  right: 0,
+                  top: "calc(100% + 6px)",
+                  background: "#fff",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 10,
+                  padding: 10,
+                  boxShadow: "0 14px 32px rgba(15,23,42,0.18)",
+                  zIndex: 55,
+                  minWidth: 210,
+                  display: "grid",
+                  gap: 6,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 10.5, fontWeight: 700, color: "#475569" }}>
+                  <span>TOGGLE COLUMNS</span>
+                  <button type="button" className="iconbtn" onClick={() => setColsMenuOpen(false)}><X size={12} /></button>
+                </div>
+                {cfg.columns.map((c) => {
+                  const visible = !hiddenCols.includes(c.key);
+                  return (
+                    <label key={c.key} style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 11.5, cursor: "pointer" }}>
+                      <input
+                        type="checkbox"
+                        checked={visible}
+                        disabled={visible && visibleColumns.length <= 1}
+                        onChange={() => toggleColumnVisibility(collection, c.key)}
+                      />
+                      <span>{c.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <div style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+            <input
+              value={presetNameDraft}
+              onChange={(e) => setPresetNameDraft(e.target.value)}
+              placeholder="Save preset name..."
+              style={{ width: 138, fontSize: 11.5, padding: "5px 8px", borderRadius: 6, border: "1px solid #cbd5e1" }}
+            />
+            <button
+              type="button"
+              className="secondary whitespace-nowrap"
+              style={{ fontSize: 11.5, padding: "5px 9px" }}
+              onClick={() => saveTablePreset(collection)}
+              title="Save current search, filter, and column visibility"
+            >
+              <BookmarkPlus size={13} /> Save View
+            </button>
+          </div>
         </div>
+
+        {colPresets.length > 0 && (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", fontSize: 11 }}>
+            <span className="muted" style={{ fontWeight: 600 }}>Saved Views:</span>
+            {colPresets.map((p) => (
+              <span
+                key={p.id}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4,
+                  background: "#f1f5f9",
+                  border: "1px solid #cbd5e1",
+                  borderRadius: 999,
+                  padding: "2px 4px 2px 9px",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch(p.search);
+                    setFilterVal(p.filterVal);
+                    setHiddenColsByCol((prev) => ({ ...prev, [collection]: p.hiddenCols }));
+                    onNotify(`Applied preset "${p.name}".`);
+                  }}
+                  style={{ border: 0, background: "transparent", cursor: "pointer", fontSize: 11, fontWeight: 600, color: "#1e293b", padding: 0 }}
+                >
+                  {p.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteTablePreset(collection, p.id)}
+                  aria-label={`Delete preset ${p.name}`}
+                  style={{ border: 0, background: "transparent", cursor: "pointer", color: "#64748b", padding: "0 2px", display: "inline-flex" }}
+                >
+                  <X size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
 
         <div className="tablewrap">
           <table>
             <thead>
               <tr>
-                {cfg.columns.map((col) => (
+                {visibleColumns.map((col) => (
                   <th key={col.key}>{col.label}</th>
                 ))}
+                <th>WORKFLOW</th>
                 <th>ACTIONS</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={cfg.columns.length + 1} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>
+                  <td colSpan={visibleColumns.length + 2} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>
                     No matching records found.
                   </td>
                 </tr>
               ) : (
                 filtered.map((row) => (
                   <tr key={String(row.id)}>
-                    {cfg.columns.map((col) => {
+                    {visibleColumns.map((col) => {
                       const raw = row[col.key];
                       const text =
                         col.numeric && col.key === "investmentEtb"
@@ -598,6 +1041,58 @@ export default function TechnologyItGrcWorkspace({
                           </td>
                         );
                       }
+                      if (
+                        (col.key === "linkedControl" || col.key === "controlCode") &&
+                        text !== "—" &&
+                        collection !== "controlTests"
+                      ) {
+                        return (
+                          <td key={col.key} className="mono-cell">
+                            <button
+                              type="button"
+                              onClick={() => jumpToCrossLink("IT Control Testing", text)}
+                              style={{
+                                border: 0,
+                                background: "transparent",
+                                padding: 0,
+                                color: "#1d4ed8",
+                                textDecoration: "underline",
+                                cursor: "pointer",
+                                fontFamily: "inherit",
+                                fontSize: "inherit",
+                                fontWeight: 700,
+                              }}
+                              title={`Open IT Control Testing filtered by ${text}`}
+                            >
+                              {text}
+                            </button>
+                          </td>
+                        );
+                      }
+                      if (col.key === "assetName" && text !== "—" && collection === "vulnerabilities") {
+                        return (
+                          <td key={col.key} className="mono-cell">
+                            <button
+                              type="button"
+                              onClick={() => jumpToCrossLink("IT Asset & CMDB", text)}
+                              style={{
+                                border: 0,
+                                background: "transparent",
+                                padding: 0,
+                                color: "#0f766e",
+                                textDecoration: "underline",
+                                cursor: "pointer",
+                                fontFamily: "inherit",
+                                fontSize: "inherit",
+                                fontWeight: 600,
+                              }}
+                              title={`Open IT Asset & CMDB filtered by ${text}`}
+                            >
+                              {text}
+                            </button>
+                          </td>
+                        );
+                      }
                       return (
                         <td
                           key={col.key}
@@ -609,7 +1104,55 @@ export default function TechnologyItGrcWorkspace({
                       );
                     })}
                     <td>
-                      <div style={{ display: "flex", gap: 6 }}>
+                      {(() => {
+                        const wf = data.itGrc.workflowStates?.[`${collection}:${row.id}`];
+                        const st = getWorkflowStageStyle(wf?.stage);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setHistoryTarget({
+                                collection,
+                                recordId: Number(row.id) || 0,
+                                code: String(row[cfg.codeKey] || `${collection}-${row.id}`),
+                                title: String(row[cfg.nameKey] || cfg.title),
+                              })
+                            }
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              padding: "2px 8px",
+                              borderRadius: 999,
+                              background: st.bg,
+                              color: st.fg,
+                              border: `1px solid ${st.bd}`,
+                              whiteSpace: "nowrap",
+                              cursor: "pointer",
+                            }}
+                            title="Open Maker / Reviewer / Approver workflow & audit trail"
+                          >
+                            {st.label}
+                          </button>
+                        );
+                      })()}
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 5, flexWrap: "nowrap" }}>
+                        <button
+                          type="button"
+                          className="mini-btn whitespace-nowrap"
+                          title="Workflow approvals & change history timeline"
+                          onClick={() =>
+                            setHistoryTarget({
+                              collection,
+                              recordId: Number(row.id) || 0,
+                              code: String(row[cfg.codeKey] || `${collection}-${row.id}`),
+                              title: String(row[cfg.nameKey] || cfg.title),
+                            })
+                          }
+                        >
+                          <History size={12} />
+                        </button>
                         <button
                           type="button"
                           className="mini-btn whitespace-nowrap"
@@ -618,6 +1161,32 @@ export default function TechnologyItGrcWorkspace({
                         >
                           <Edit3 size={12} /> Edit
                         </button>
+                        <button
+                          type="button"
+                          className="mini-btn whitespace-nowrap"
+                          title="Attach or view SHA-256 evidence"
+                          onClick={() =>
+                            setEvidenceTarget({
+                              entityType: `IT_GRC_${collection.toUpperCase()}`,
+                              entityId: Number(row.id) || 0,
+                              code: String(row[cfg.codeKey] || `${collection}-${row.id}`),
+                              title: String(row[cfg.nameKey] || cfg.title),
+                            })
+                          }
+                        >
+                          <Paperclip size={12} />
+                        </button>
+                        {canEdit && ESCALATABLE_COLLECTIONS.has(collection) && (
+                          <button
+                            type="button"
+                            className="mini-btn whitespace-nowrap"
+                            style={{ color: "#9a3412", borderColor: "#fed7aa", background: "#fff7ed" }}
+                            title="Escalate to Master Finding & CAPA"
+                            onClick={() => void handleEscalateRow(cfg, row)}
+                          >
+                            <AlertTriangle size={12} /> Escalate
+                          </button>
+                        )}
                         {canEdit && cfg.approvalEntityType && (
                           <button
                             type="button"
@@ -833,7 +1402,26 @@ export default function TechnologyItGrcWorkspace({
                 const st = getBadgeStyle(r.status);
                 return (
                   <tr key={r.id}>
-                    <td className="mono-cell">{r.risk_code}</td>
+                    <td className="mono-cell">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate("Enterprise Risk")}
+                        style={{
+                          border: 0,
+                          background: "transparent",
+                          padding: 0,
+                          color: "#1d4ed8",
+                          textDecoration: "underline",
+                          cursor: "pointer",
+                          fontFamily: "inherit",
+                          fontSize: "inherit",
+                          fontWeight: 700,
+                        }}
+                        title="Open in Enterprise Risk Register"
+                      >
+                        {r.risk_code}
+                      </button>
+                    </td>
                     <td><b>{r.title}</b></td>
                     <td>{r.category}</td>
                     <td>{r.owner}</td>
@@ -897,6 +1485,55 @@ export default function TechnologyItGrcWorkspace({
                         <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 7px", borderRadius: 5, background: st.bg, color: st.fg, border: `1px solid ${st.bd}` }}>
                           {val.replaceAll("_", " ")}
                         </span>
+                      </td>
+                    );
+                  }
+                  if ((c.key === "risk_code" || c.key === "finding_code") && val !== "—") {
+                    const dest = c.key === "risk_code" ? "Enterprise Risk" : "Findings Register";
+                    return (
+                      <td key={c.key} className="mono-cell">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(dest)}
+                          style={{
+                            border: 0,
+                            background: "transparent",
+                            padding: 0,
+                            color: "#1d4ed8",
+                            textDecoration: "underline",
+                            cursor: "pointer",
+                            fontFamily: "inherit",
+                            fontSize: "inherit",
+                            fontWeight: 700,
+                          }}
+                          title={`Open in ${dest}`}
+                        >
+                          {val}
+                        </button>
+                      </td>
+                    );
+                  }
+                  if (c.key === "code" && targetModule === "Control Management" && val.startsWith("ITG-")) {
+                    return (
+                      <td key={c.key} className="mono-cell">
+                        <button
+                          type="button"
+                          onClick={() => jumpToCrossLink("IT Control Testing", val)}
+                          style={{
+                            border: 0,
+                            background: "transparent",
+                            padding: 0,
+                            color: "#0f766e",
+                            textDecoration: "underline",
+                            cursor: "pointer",
+                            fontFamily: "inherit",
+                            fontSize: "inherit",
+                            fontWeight: 700,
+                          }}
+                          title={`View test results for ${val}`}
+                        >
+                          {val}
+                        </button>
                       </td>
                     );
                   }
@@ -989,7 +1626,58 @@ export default function TechnologyItGrcWorkspace({
               </small>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <input
+              ref={restoreInputRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: "none" }}
+              onChange={(e) => void handleRestoreFileChange(e)}
+            />
+            {savedAtLabel && (
+              <span
+                style={{
+                  fontSize: 10.5,
+                  color: "rgba(255,255,255,0.85)",
+                  background: "rgba(15,118,110,0.45)",
+                  border: "1px solid rgba(255,255,255,0.22)",
+                  padding: "3px 8px",
+                  borderRadius: 6,
+                }}
+              >
+                Saved {savedAtLabel}
+              </span>
+            )}
+            {canEdit && hasSavedDraft && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={restoring}
+                onClick={() => void handleRestoreBrowserDraft()}
+                style={{ fontSize: 11, background: "#fffbeb", color: "#92400e", borderColor: "#fde68a" }}
+              >
+                Restore browser draft
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => void handleExportBackup()}
+              style={{ fontSize: 11.5, background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" }}
+            >
+              <Download size={13} /> Backup JSON
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                className="secondary"
+                disabled={restoring}
+                onClick={() => restoreInputRef.current?.click()}
+                style={{ fontSize: 11.5, background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" }}
+              >
+                <Upload size={13} /> Restore JSON
+              </button>
+            )}
             {onOpenApprovals && (
               <button
                 type="button"
@@ -1000,6 +1688,19 @@ export default function TechnologyItGrcWorkspace({
                 <ShieldCheck size={13} /> Approvals ({s?.pendingApprovalsCount ?? 0})
               </button>
             )}
+            <ItGrcSlaAlertsBell
+              alerts={slaAlerts}
+              onNavigate={onNavigate}
+              onNotify={onNotify}
+            />
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setRegulatorPacksOpen(true)}
+              style={{ fontSize: 11.5, background: "rgba(255,255,255,0.16)", color: "#fff", borderColor: "rgba(255,255,255,0.34)" }}
+            >
+              <Landmark size={13} /> Regulator Packs
+            </button>
             <button
               type="button"
               className="secondary"
@@ -1011,13 +1712,27 @@ export default function TechnologyItGrcWorkspace({
             <button
               type="button"
               className="secondary"
-              onClick={() => void loadSnapshot()}
+              onClick={() => void loadSnapshot(false)}
               style={{ fontSize: 11.5, background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" }}
             >
               <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
             </button>
           </div>
         </div>
+
+        {/* Dismissible Automated SLA Overdue Banner */}
+        <ItGrcSlaBanner
+          alerts={slaAlerts}
+          onNavigate={onNavigate}
+          onCopyDigest={() => {
+            if (slaAlerts?.digestEmailText) {
+              void navigator.clipboard
+                .writeText(slaAlerts.digestEmailText)
+                .then(() => onNotify("Copied SLA escalation digest email to clipboard."))
+                .catch(() => onNotify("Could not copy digest email."));
+            }
+          }}
+        />
 
         {/* IFB / Shariah Separation Notice for IFB-sensitive technology views */}
         {pageContext?.ifbBoundaryNote && (
@@ -1049,6 +1764,17 @@ export default function TechnologyItGrcWorkspace({
         {/* OVERVIEW DASHBOARD */}
         {view === "IT GRC Dashboard" && (
           <>
+            {/* Role-Tailored Home Dashboard Strip */}
+            {data && (
+              <ItGrcRoleFocusStrip
+                role={role}
+                data={data}
+                alerts={slaAlerts}
+                onNavigate={onNavigate}
+                onOpenRegulatorPacks={() => setRegulatorPacksOpen(true)}
+              />
+            )}
+
             {/* 4 Headline Technology Risk Overview KPIs */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: 12 }}>
               {[
@@ -1188,6 +1914,7 @@ export default function TechnologyItGrcWorkspace({
             </div>
 
             {renderDashboardCharts()}
+            {data && <ItGrcExtendedCharts data={data} />}
 
             {/* Key Technology Risk & Assurance Sections */}
             <div className="panel" style={{ padding: 14, display: "grid", gap: 10 }}>
@@ -1361,8 +2088,13 @@ export default function TechnologyItGrcWorkspace({
         {/* HEATMAP */}
         {view === "IT Risk Heatmap" && renderHeatmap()}
 
-        {/* REGULATORY READINESS STRIP */}
-        {view === "Tech Compliance Dashboard" && renderRegulatoryReadinessStrip()}
+        {/* REGULATORY READINESS STRIP & GAP ANALYSIS */}
+        {view === "Tech Compliance Dashboard" && (
+          <>
+            {renderRegulatoryReadinessStrip()}
+            {data && <ItGrcFrameworkGapAnalysis data={data} onNotify={onNotify} />}
+          </>
+        )}
 
         {/* SCHEMA-DRIVEN REGISTERS */}
         {boundCollection && renderRegister(boundCollection)}
@@ -1472,13 +2204,27 @@ export default function TechnologyItGrcWorkspace({
                   and never issues Shariah rulings.
                 </p>
               </div>
-              <button
-                type="button"
-                className="primary whitespace-nowrap"
-                onClick={() => onNavigate("Cybersecurity GRC")}
-              >
-                Open Cybersecurity GRC <ArrowRight size={14} />
-              </button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="primary whitespace-nowrap"
+                    onClick={() => {
+                      setRfcTarget(null);
+                      setRfcModalOpen(true);
+                    }}
+                  >
+                    <Plus size={14} /> New RFC
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="secondary whitespace-nowrap"
+                  onClick={() => onNavigate("Cybersecurity GRC")}
+                >
+                  Open Cybersecurity GRC <ArrowRight size={14} />
+                </button>
+              </div>
             </div>
             <div className="tablewrap">
               <table>
@@ -1538,14 +2284,27 @@ export default function TechnologyItGrcWorkspace({
                           </span>
                         </td>
                         <td>
-                          <button
-                            type="button"
-                            className="mini-btn whitespace-nowrap"
-                            disabled={!canEdit}
-                            onClick={() => openReferralModal(rfc)}
-                          >
-                            <Edit3 size={12} /> Referral
-                          </button>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <button
+                              type="button"
+                              className="mini-btn whitespace-nowrap"
+                              disabled={!canEdit}
+                              onClick={() => {
+                                setRfcTarget(rfc);
+                                setRfcModalOpen(true);
+                              }}
+                            >
+                              <ShieldCheck size={12} /> CAB Review
+                            </button>
+                            <button
+                              type="button"
+                              className="mini-btn whitespace-nowrap"
+                              disabled={!canEdit}
+                              onClick={() => openReferralModal(rfc)}
+                            >
+                              <Edit3 size={12} /> Referral
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1655,6 +2414,9 @@ export default function TechnologyItGrcWorkspace({
             {renderRegulatoryReadinessStrip()}
 
             {renderDashboardCharts()}
+            {data && <ItGrcExtendedCharts data={data} />}
+            {data && <ItGrcExecutiveNarrativeCard data={data} />}
+            {data && <ItGrcFrameworkGapAnalysis data={data} onNotify={onNotify} />}
 
             <div className="panel" style={{ padding: 14, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
               {[
@@ -1930,181 +2692,71 @@ export default function TechnologyItGrcWorkspace({
           </div>
         )}
 
-        {/* PRINTABLE NBE / INSA & BOARD TECHNOLOGY RISK READINESS REPORT */}
-        {reportModalOpen && data && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={() => setReportModalOpen(false)}
-            style={{
-              position: "fixed",
-              inset: 0,
-              background: "rgba(15,23,42,0.52)",
-              zIndex: 96,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 16,
-            }}
-          >
-            <div
-              id="it-grc-board-report-sheet"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: "100%",
-                maxWidth: 920,
-                maxHeight: "90vh",
-                overflowY: "auto",
-                background: "#fff",
-                borderRadius: 12,
-                padding: 24,
-                display: "grid",
-                gap: 16,
-                boxShadow: "0 24px 60px rgba(15,23,42,0.28)",
-                color: "#0f172a",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, borderBottom: "2px solid #182e4b", paddingBottom: 12 }}>
-                <div>
-                  <div style={{ fontSize: 10, fontWeight: 800, color: "#0f766e", letterSpacing: "0.08em" }}>
-                    HIJRA BANK · TECHNOLOGY &amp; IT GRC 360
-                  </div>
-                  <h2 style={{ margin: "2px 0 0", fontSize: 20 }}>
-                    NBE / INSA &amp; Board Technology Risk Readiness Report
-                  </h2>
-                  <small style={{ color: "#475569" }}>
-                    Generated as of {data.asOfDate} · Confidential — Board Risk &amp; IT Committee / CISO / CIO
-                  </small>
-                </div>
-                <div className="no-print" style={{ display: "flex", gap: 8 }}>
-                  <button type="button" className="primary" onClick={triggerPrintBoardReport}>
-                    <Printer size={14} /> Print / Save PDF
-                  </button>
-                  <button type="button" className="iconbtn" onClick={() => setReportModalOpen(false)}>
-                    <X size={16} />
-                  </button>
-                </div>
-              </div>
+        {/* ENRICHED PRINTABLE NBE / INSA & BOARD TECHNOLOGY RISK READINESS REPORT */}
+        <ItGrcBoardReportModal
+          open={reportModalOpen}
+          data={data}
+          onClose={() => setReportModalOpen(false)}
+          onPrint={triggerPrintBoardReport}
+        />
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 10 }}>
-                {[
-                  { label: "Open IT Risks", value: data.summary.itRisksCount },
-                  { label: "Control Effectiveness", value: `${data.summary.controlCompliancePct}%` },
-                  { label: "Avg Regulatory Readiness", value: `${data.summary.avgFrameworkCompliancePct}%` },
-                  { label: "Overdue CAPA / CVEs / DR", value: data.summary.overdueCapaCount },
-                ].map((k) => (
-                  <div key={k.label} style={{ border: "1px solid #cbd5e1", borderRadius: 8, padding: "10px 12px", background: "#f8fafc" }}>
-                    <small style={{ fontSize: 10, fontWeight: 700, color: "#475569", textTransform: "uppercase" }}>
-                      {k.label}
-                    </small>
-                    <div className="tabular-nums" style={{ fontSize: 22, fontWeight: 800, color: "#182e4b" }}>
-                      {k.value}
-                    </div>
-                  </div>
-                ))}
-              </div>
+        {/* RFC CREATE & CAB DECISION MODAL */}
+        <ItGrcRfcModal
+          open={rfcModalOpen}
+          target={rfcTarget}
+          onClose={() => setRfcModalOpen(false)}
+          apiFetch={apiFetch}
+          onSaved={async (msg) => {
+            onNotify(msg);
+            await loadSnapshot(true);
+          }}
+        />
 
-              <div>
-                <h4 style={{ margin: "0 0 6px", fontSize: 13 }}>1. Regulatory &amp; Mandatory Framework Readiness</h4>
-                <div className="tablewrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>FRAMEWORK</th>
-                        <th>EDITION</th>
-                        <th>STATUS</th>
-                        <th>MAPPED CONTROLS</th>
-                        <th>READINESS</th>
-                        <th>OWNER</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.itGrc.itFrameworks
-                        .filter((f) => ["NBE-IT", "INSA", "SWIFT-CSP", "PCI-DSS", "ISO27001"].includes(f.code))
-                        .map((f) => (
-                          <tr key={f.code}>
-                            <td><b>{f.name}</b></td>
-                            <td className="mono-cell">{f.edition}</td>
-                            <td>{f.legalStatus}</td>
-                            <td className="tabular-nums">{f.mappedControls}</td>
-                            <td className="tabular-nums"><b>{f.compliancePct}%</b></td>
-                            <td>{f.owner}</td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+        {/* EVIDENCE ATTACHMENT MODAL */}
+        <ItGrcEvidenceModal
+          target={evidenceTarget}
+          apiBase={apiBase}
+          canEdit={canEdit}
+          onClose={() => setEvidenceTarget(null)}
+          apiFetch={apiFetch}
+          onUploaded={async () => {
+            await loadSnapshot(true);
+          }}
+          onNotify={onNotify}
+        />
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
-                <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 12 }}>
-                  <h4 style={{ margin: "0 0 6px", fontSize: 12.5 }}>2. ISO/IEC 27001 SoA Summary</h4>
-                  <div style={{ display: "grid", gap: 4, fontSize: 11.5 }}>
-                    <div>Implemented: <b>{data.itGrc.ismsSoa.filter((x) => x.implementationStatus === "IMPLEMENTED").length}</b></div>
-                    <div>Partial / Remediation: <b>{data.itGrc.ismsSoa.filter((x) => x.implementationStatus === "PARTIAL").length}</b></div>
-                    <div>Planned: <b>{data.itGrc.ismsSoa.filter((x) => x.implementationStatus === "PLANNED").length}</b></div>
-                    <div>IAM/SoD Overdue or Open Exceptions: <b>{data.itGrc.iamAccessReviews.filter((r) => r.status === "OVERDUE" || r.status === "OPEN_EXCEPTION").length}</b></div>
-                  </div>
-                </div>
-                <div style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 12 }}>
-                  <h4 style={{ margin: "0 0 6px", fontSize: 12.5 }}>3. Vulnerability, DR &amp; Availability</h4>
-                  <div style={{ display: "grid", gap: 4, fontSize: 11.5 }}>
-                    <div>Critical/High Open CVEs: <b>{data.summary.criticalVulnsOpen}</b></div>
-                    <div>Overdue Firewall Rules: <b>{data.summary.overdueFirewallRules}</b></div>
-                    <div>DR Plans Certified: <b>{data.itGrc.bcpDrPlans.filter((p) => p.status === "CERTIFIED").length} / {data.itGrc.bcpDrPlans.length}</b></div>
-                    <div>Average Core System Uptime: <b>{data.summary.avgUptimePct}%</b> ({data.summary.spofCount} SPOF)</div>
-                  </div>
-                </div>
-              </div>
+        {/* MAKER / REVIEWER / APPROVER WORKFLOW & PER-RECORD AUDIT TRAIL DRAWER */}
+        <ItGrcRecordHistoryDrawer
+          target={historyTarget}
+          currentUsername={username}
+          canEdit={canEdit}
+          onClose={() => setHistoryTarget(null)}
+          apiFetch={apiFetch}
+          onWorkflowChanged={async () => {
+            await loadSnapshot(true);
+          }}
+          onNotify={onNotify}
+        />
 
-              <div style={{ border: "1px solid #fde68a", background: "#fffbeb", borderRadius: 8, padding: 12 }}>
-                <h4 style={{ margin: "0 0 4px", fontSize: 12.5, color: "#78350f" }}>
-                  4. IFB Shariah-Impact Change Referrals Summary
-                </h4>
-                <div style={{ fontSize: 11.5, color: "#78350f" }}>
-                  Total RFCs tracked: <b>{data.shared.changeRequests.length}</b> · Requiring Shariah
-                  Referral:{" "}
-                  <b>{data.shared.changeRequests.filter((c) => Boolean(c.shariah_impact_required)).length}</b>{" "}
-                  · Pending / Referred:{" "}
-                  <b>
-                    {
-                      data.shared.changeRequests.filter((c) =>
-                        ["PENDING", "REFERRED"].includes(String(c.shariah_clearance || "").toUpperCase())
-                      ).length
-                    }
-                  </b>{" "}
-                  · Cleared:{" "}
-                  <b>
-                    {
-                      data.shared.changeRequests.filter(
-                        (c) => String(c.shariah_clearance || "").toUpperCase() === "CLEARED"
-                      ).length
-                    }
-                  </b>
-                  <div style={{ fontSize: 10.5, marginTop: 4 }}>
-                    Boundary Note: Technology GRC logs referral status only. Shariah rulings remain
-                    exclusively with the Shariah Supervisory Board / authorized Shariah function.
-                  </div>
-                </div>
-              </div>
+        {/* BULK CSV IMPORT MODAL WITH PREVIEW */}
+        <ItGrcCsvImportModal
+          open={Boolean(csvImportCollection)}
+          config={csvImportCollection ? (IT_GRC_REGISTER_CONFIGS[csvImportCollection] ?? null) : null}
+          onClose={() => setCsvImportCollection(null)}
+          apiFetch={apiFetch}
+          onImported={async (msg) => {
+            onNotify(msg);
+            await loadSnapshot(true);
+          }}
+        />
 
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, paddingTop: 18, borderTop: "1px solid #cbd5e1", fontSize: 11 }}>
-                <div>
-                  <div style={{ borderBottom: "1px solid #475569", height: 28 }} />
-                  <b style={{ display: "block", marginTop: 4 }}>Prepared By — CISO / IT Risk</b>
-                </div>
-                <div>
-                  <div style={{ borderBottom: "1px solid #475569", height: 28 }} />
-                  <b style={{ display: "block", marginTop: 4 }}>Reviewed By — Chief IS &amp; Tech Officer</b>
-                </div>
-                <div>
-                  <div style={{ borderBottom: "1px solid #475569", height: 28 }} />
-                  <b style={{ display: "block", marginTop: 4 }}>Acknowledged By — Board IT Risk Chair</b>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        {/* DEDICATED PRINTABLE REGULATOR PACKS (NBE | INSA | SWIFT | PCI) */}
+        <ItGrcRegulatorPacksModal
+          open={regulatorPacksOpen}
+          data={data}
+          onClose={() => setRegulatorPacksOpen(false)}
+          onNotify={onNotify}
+        />
       </motion.section>
     </MotionConfig>
   );

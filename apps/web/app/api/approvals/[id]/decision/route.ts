@@ -12,8 +12,14 @@ export async function POST(
 ) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN", "INTERNAL_AUDITOR"],
-    "Only GRC Administrators or Internal Auditors can approve or reject workflow requests."
+    [
+      "GRC_ADMIN",
+      "INTERNAL_AUDITOR",
+      "IT_RISK_MANAGER",
+      "IS_SECURITY_OFFICER",
+      "COMPLIANCE_OFFICER",
+    ],
+    "Only authorized reviewer roles can approve or reject workflow requests."
   );
   if (session instanceof NextResponse) return session;
 

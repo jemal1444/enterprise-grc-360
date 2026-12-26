@@ -21,8 +21,8 @@ export async function PATCH(
 ) {
   const session = requireRoles(
     req,
-    ["GRC_ADMIN"],
-    "Only GRC Administrators can modify enterprise risk scores, owners, or remediation plans."
+    ["GRC_ADMIN", "IT_RISK_MANAGER"],
+    "Only GRC Administrators and IT Risk Managers can modify enterprise risk scores, owners, or remediation plans."
   );
   if (session instanceof NextResponse) return session;
   const auth = session.username;
