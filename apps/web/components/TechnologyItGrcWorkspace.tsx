@@ -18,13 +18,17 @@ import {
   ArrowRight,
   BookmarkPlus,
   CheckCircle2,
+  ClipboardCheck,
+  Clock,
   Columns3,
   Cpu,
   Download,
   Edit3,
+  FileCheck2,
   FileSpreadsheet,
   FileText,
   History,
+  Keyboard,
   Landmark,
   Layers,
   LockKeyhole,
@@ -37,8 +41,10 @@ import {
   Search,
   Server,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   Upload,
+  Users,
   X,
 } from "lucide-react";
 import { refreshClientSession } from "@/lib/client-session";
@@ -55,6 +61,20 @@ import {
   ItGrcRiskAppetitePanel,
   ItGrcThresholdsModal,
 } from "@/components/ItGrcAdvancedSuite";
+import {
+  ItGrcCommandPalette,
+  ItGrcShortcutsHelpModal,
+} from "@/components/ItGrcCommandSuite";
+import {
+  ItGrcDependencyMapModal,
+  ItGrcEvidenceRequestsModal,
+  ItGrcPirTimelineModal,
+  ItGrcPolicyAttestationsModal,
+} from "@/components/ItGrcTrackersSuite";
+import {
+  ItGrcRbacSodMatrixModal,
+  ItGrcWhatIfSimulatorModal,
+} from "@/components/ItGrcIntelligenceSuite";
 import {
   ItGrcCsvImportModal,
   ItGrcRecordHistoryDrawer,
@@ -265,6 +285,29 @@ export default function TechnologyItGrcWorkspace({
   const [bulkOwnerVal, setBulkOwnerVal] = useState("");
   const [bulkApplying, setBulkApplying] = useState(false);
 
+  // Next-Gen Suite: Cmd+K Palette, Shortcuts, Density, Trackers, PIR, Dependency Map, Simulator & RBAC Matrix
+  const [cmdPaletteOpen, setCmdPaletteOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [evRequestsOpen, setEvRequestsOpen] = useState(false);
+  const [attestationsOpen, setAttestationsOpen] = useState(false);
+  const [pirOpen, setPirOpen] = useState(false);
+  const [depMapOpen, setDepMapOpen] = useState(false);
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
+  const [rbacMatrixOpen, setRbacMatrixOpen] = useState(false);
+  const [compactDensity, setCompactDensity] = useState(false);
+
+  const toggleCompactDensity = useCallback(() => {
+    setCompactDensity((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("hijra_it_grc_compact_density_v1", next ? "1" : "0");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     const t = setTimeout(() => {
       try {
@@ -279,12 +322,53 @@ export default function TechnologyItGrcWorkspace({
             >
           );
         }
+        const densityRaw = localStorage.getItem("hijra_it_grc_compact_density_v1");
+        if (densityRaw === "1") setCompactDensity(true);
       } catch {
         // Ignore malformed local preferences
       }
     }, 0);
     return () => clearTimeout(t);
   }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      const typing = tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdPaletteOpen((o) => !o);
+        return;
+      }
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.shiftKey && e.key.toLowerCase() === "n" && canEdit) {
+        e.preventDefault();
+        setQuickCreateOpen(true);
+      } else if (e.shiftKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setAuditExplorerOpen(true);
+      } else if (e.shiftKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        setBoardDeckOpen(true);
+      } else if (e.shiftKey && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        setSimulatorOpen(true);
+      } else if (e.shiftKey && e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        setDepMapOpen(true);
+      } else if (e.shiftKey && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        toggleCompactDensity();
+      } else if (e.shiftKey && (e.key === "?" || e.key === "/")) {
+        e.preventDefault();
+        setShortcutsOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canEdit, toggleCompactDensity]);
 
   const toggleColumnVisibility = (collection: ItGrcCollectionKey, colKey: string) => {
     setHiddenColsByCol((prev) => {
@@ -1803,11 +1887,15 @@ export default function TechnologyItGrcWorkspace({
     <MotionConfig reducedMotion="user">
       <motion.section
         key={view}
+        className={compactDensity ? "it-grc-compact" : undefined}
         initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
         style={{ display: "grid", gap: 14, marginBottom: 24 }}
       >
+        {compactDensity && (
+          <style>{`.it-grc-compact table td, .it-grc-compact table th { padding: 4px 7px !important; font-size: 11px !important; line-height: 1.25 !important; }`}</style>
+        )}
         {/* Dedicated Header Banner */}
         <div
           className="panel"
@@ -1997,6 +2085,61 @@ export default function TechnologyItGrcWorkspace({
               style={{ fontSize: 11.5, background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" }}
             >
               <RefreshCw size={13} className={loading ? "animate-spin" : ""} /> Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Governance, Trackers & Intelligence Quick Toolbar */}
+        <div
+          className="panel"
+          style={{
+            padding: "8px 12px",
+            display: "flex",
+            gap: 7,
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
+            <button type="button" className="secondary whitespace-nowrap" style={{ fontSize: 11.2, padding: "5px 10px" }} onClick={() => setCmdPaletteOpen(true)}>
+              <Search size={13} /> Search <kbd style={{ fontSize: 9.5, opacity: 0.72, marginLeft: 3 }}>⌘K</kbd>
+            </button>
+            <button type="button" className="secondary whitespace-nowrap" style={{ fontSize: 11.2, padding: "5px 10px" }} onClick={() => setEvRequestsOpen(true)}>
+              <ClipboardCheck size={13} /> Evidence Requests ({data?.itGrc.evidenceRequests?.length ?? 0})
+            </button>
+            <button type="button" className="secondary whitespace-nowrap" style={{ fontSize: 11.2, padding: "5px 10px" }} onClick={() => setAttestationsOpen(true)}>
+              <FileCheck2 size={13} /> Policy Attestations ({data?.itGrc.policyAttestations?.length ?? 0})
+            </button>
+            <button type="button" className="secondary whitespace-nowrap" style={{ fontSize: 11.2, padding: "5px 10px" }} onClick={() => setPirOpen(true)}>
+              <Clock size={13} /> PIR Timeline ({data?.itGrc.postIncidentReviews?.length ?? 0})
+            </button>
+            <button type="button" className="secondary whitespace-nowrap" style={{ fontSize: 11.2, padding: "5px 10px" }} onClick={() => setDepMapOpen(true)}>
+              <Network size={13} /> Dependency Map
+            </button>
+            <button type="button" className="secondary whitespace-nowrap" style={{ fontSize: 11.2, padding: "5px 10px" }} onClick={() => setSimulatorOpen(true)}>
+              <SlidersHorizontal size={13} /> What-If Simulator
+            </button>
+            <button type="button" className="secondary whitespace-nowrap" style={{ fontSize: 11.2, padding: "5px 10px" }} onClick={() => setRbacMatrixOpen(true)}>
+              <Users size={13} /> RBAC &amp; SoD Matrix
+            </button>
+          </div>
+          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+            <button
+              type="button"
+              className="mini-btn whitespace-nowrap"
+              onClick={toggleCompactDensity}
+              title="Toggle compact table density (Shift+D)"
+            >
+              {compactDensity ? "Comfortable" : "Compact"}
+            </button>
+            <button
+              type="button"
+              className="mini-btn whitespace-nowrap"
+              onClick={() => setShortcutsOpen(true)}
+              title="View keyboard shortcuts (Shift+?)"
+            >
+              <Keyboard size={13} />
             </button>
           </div>
         </div>
@@ -3094,6 +3237,81 @@ export default function TechnologyItGrcWorkspace({
             await loadSnapshot(true);
           }}
           onNotify={onNotify}
+        />
+
+        {/* GLOBAL CMD+K SEARCH PALETTE */}
+        <ItGrcCommandPalette
+          open={cmdPaletteOpen}
+          data={data}
+          onClose={() => setCmdPaletteOpen(false)}
+          onJump={(targetView, prefillSearch) => jumpToCrossLink(targetView, prefillSearch)}
+        />
+
+        {/* KEYBOARD SHORTCUTS HELP */}
+        <ItGrcShortcutsHelpModal
+          open={shortcutsOpen}
+          onClose={() => setShortcutsOpen(false)}
+        />
+
+        {/* QUARTERLY EVIDENCE REQUEST TRACKER */}
+        <ItGrcEvidenceRequestsModal
+          open={evRequestsOpen}
+          items={data?.itGrc.evidenceRequests || []}
+          canEdit={canEdit}
+          onClose={() => setEvRequestsOpen(false)}
+          apiFetch={apiFetch}
+          onRefresh={async () => {
+            await loadSnapshot(true);
+          }}
+          onNotify={onNotify}
+        />
+
+        {/* POLICY ATTESTATION & SIGN-OFF TRACKER */}
+        <ItGrcPolicyAttestationsModal
+          open={attestationsOpen}
+          items={data?.itGrc.policyAttestations || []}
+          canEdit={canEdit}
+          onClose={() => setAttestationsOpen(false)}
+          apiFetch={apiFetch}
+          onRefresh={async () => {
+            await loadSnapshot(true);
+          }}
+          onNotify={onNotify}
+        />
+
+        {/* POST-INCIDENT REVIEW (PIR) & NBE/INSA NOTIFICATION TIMELINE */}
+        <ItGrcPirTimelineModal
+          open={pirOpen}
+          items={data?.itGrc.postIncidentReviews || []}
+          canEdit={canEdit}
+          onClose={() => setPirOpen(false)}
+          apiFetch={apiFetch}
+          onRefresh={async () => {
+            await loadSnapshot(true);
+          }}
+          onNotify={onNotify}
+        />
+
+        {/* INTERACTIVE RISK-CONTROL-ASSET DEPENDENCY MAP */}
+        <ItGrcDependencyMapModal
+          open={depMapOpen}
+          data={data}
+          onClose={() => setDepMapOpen(false)}
+          onJump={(targetView, prefillSearch) => jumpToCrossLink(targetView, prefillSearch)}
+        />
+
+        {/* WHAT-IF GAP CLOSURE SIMULATOR */}
+        <ItGrcWhatIfSimulatorModal
+          open={simulatorOpen}
+          data={data}
+          onClose={() => setSimulatorOpen(false)}
+        />
+
+        {/* 7-ROLE RBAC & SOD CONFLICT MATRIX */}
+        <ItGrcRbacSodMatrixModal
+          open={rbacMatrixOpen}
+          currentRole={role}
+          onClose={() => setRbacMatrixOpen(false)}
         />
       </motion.section>
     </MotionConfig>

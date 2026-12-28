@@ -463,6 +463,63 @@ export const DEFAULT_IT_GRC_THRESHOLDS: ItGrcThresholds = {
   minUptimePct: 99.5,
 };
 
+export interface EvidenceRequestRecord {
+  id: number;
+  reqCode: string;
+  quarter: string;
+  controlCode: string;
+  title: string;
+  framework: string;
+  owner: string;
+  department: string;
+  dueDate: string;
+  submittedAt: string | null;
+  evidenceRef: string;
+  status: "REQUESTED" | "SUBMITTED" | "ACCEPTED" | "OVERDUE" | "REJECTED";
+  notes: string;
+}
+
+export interface PolicyAttestationRecord {
+  id: number;
+  attCode: string;
+  policyCode: string;
+  policyTitle: string;
+  version: string;
+  department: string;
+  targetHeadcount: number;
+  attestedCount: number;
+  dueDate: string;
+  owner: string;
+  status: "ACTIVE" | "AT_RISK" | "COMPLETED" | "OVERDUE";
+  lastReminderAt: string | null;
+}
+
+export interface PirTimelineMilestone {
+  phase: "DETECTED" | "CONTAINED" | "NBE_NOTIFIED" | "INSA_NOTIFIED" | "RECOVERED" | "CLOSED";
+  timestamp: string;
+  owner: string;
+  summary: string;
+  completed: boolean;
+}
+
+export interface PostIncidentReviewRecord {
+  id: number;
+  pirCode: string;
+  incidentRef: string;
+  title: string;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM";
+  incidentDate: string;
+  nbeDeadline: string;
+  nbeStatus: "NOT_REQUIRED" | "PENDING" | "SUBMITTED" | "OVERDUE";
+  insaDeadline: string;
+  insaStatus: "NOT_REQUIRED" | "PENDING" | "SUBMITTED" | "OVERDUE";
+  rootCause5Whys: string[];
+  lessonsLearned: string;
+  owner: string;
+  status: "DRAFT" | "IN_REVIEW" | "APPROVED";
+  milestones: PirTimelineMilestone[];
+}
+
 export interface ItGrcStoreState {
   govDecisions: ItGovDecision[];
   itProjects: ItProjectRecord[];
@@ -483,11 +540,19 @@ export interface ItGrcStoreState {
   auditTrail?: ItGrcAuditEvent[];
   workflowStates?: Record<string, ItGrcWorkflowMeta>;
   thresholds?: ItGrcThresholds;
+  evidenceRequests?: EvidenceRequestRecord[];
+  policyAttestations?: PolicyAttestationRecord[];
+  postIncidentReviews?: PostIncidentReviewRecord[];
 }
 
 export type ItGrcCollectionKey = Exclude<
   keyof ItGrcStoreState,
-  "auditTrail" | "workflowStates" | "thresholds"
+  | "auditTrail"
+  | "workflowStates"
+  | "thresholds"
+  | "evidenceRequests"
+  | "policyAttestations"
+  | "postIncidentReviews"
 >;
 
 export const IT_GRC_COLLECTION_KEYS: ItGrcCollectionKey[] = [
@@ -750,6 +815,203 @@ export function createInitialItGrcState(): ItGrcStoreState {
       },
     ],
     thresholds: { ...DEFAULT_IT_GRC_THRESHOLDS },
+    evidenceRequests: [
+      {
+        id: 7101,
+        reqCode: "EVR-2026Q4-01",
+        quarter: "2026-Q4",
+        controlCode: "ITG-003",
+        title: "PAM Session Recording & Quarterly Privileged Account Recertification",
+        framework: "NBE-IT / ISO 27001",
+        owner: "iam.lead",
+        department: "Identity & Access Management",
+        dueDate: "2026-12-20",
+        submittedAt: null,
+        evidenceRef: "",
+        status: "OVERDUE",
+        notes: "Pending export of CyberArk vault session audit log for Core Banking DBA group.",
+      },
+      {
+        id: 7102,
+        reqCode: "EVR-2026Q4-02",
+        quarter: "2026-Q4",
+        controlCode: "ITG-004",
+        title: "Core & DMZ Firewall Rulebase Review Sign-off",
+        framework: "PCI-DSS / SWIFT-CSP",
+        owner: "netsec.lead",
+        department: "Network Security",
+        dueDate: "2027-01-05",
+        submittedAt: "2026-12-23T09:15:00Z",
+        evidenceRef: "FW-REVIEW-2026Q4.pdf",
+        status: "SUBMITTED",
+        notes: "Uploaded signed rulebase cleanup pack; 2 legacy rules marked for decommission.",
+      },
+      {
+        id: 7103,
+        reqCode: "EVR-2026Q4-03",
+        quarter: "2026-Q4",
+        controlCode: "ITG-005",
+        title: "Production Server Patching Compliance Report (Critical & High CVEs)",
+        framework: "INSA / ISO 27001",
+        owner: "secops.lead",
+        department: "SecOps & Vulnerability Mgmt",
+        dueDate: "2027-01-10",
+        submittedAt: "2026-12-24T11:30:00Z",
+        evidenceRef: "PATCH-COMPLIANCE-Q4.xlsx",
+        status: "ACCEPTED",
+        notes: "Verified by Internal Audit; 94% patch SLA compliance.",
+      },
+      {
+        id: 7104,
+        reqCode: "EVR-2026Q4-04",
+        quarter: "2026-Q4",
+        controlCode: "ITG-006",
+        title: "DR Failover Test Attendance, Timings & Application Validation Log",
+        framework: "NBE-IT / ISO 22301",
+        owner: "dr.coordinator",
+        department: "Infrastructure & DR",
+        dueDate: "2027-01-08",
+        submittedAt: null,
+        evidenceRef: "",
+        status: "REQUESTED",
+        notes: "Awaiting Hawassa DR site API gateway rerun sign-off.",
+      },
+      {
+        id: 7105,
+        reqCode: "EVR-2026Q4-05",
+        quarter: "2026-Q4",
+        controlCode: "ITG-001",
+        title: "CAB Minutes & Emergency Change Retrospective Pack",
+        framework: "COBIT / ITIL",
+        owner: "change.manager",
+        department: "IT Service Delivery",
+        dueDate: "2026-12-30",
+        submittedAt: null,
+        evidenceRef: "",
+        status: "REQUESTED",
+        notes: "Include IFB Shariah-impact referral tickets for CBS profit-distribution updates.",
+      },
+    ],
+    policyAttestations: [
+      {
+        id: 7201,
+        attCode: "ATT-2026-01",
+        policyCode: "POL-IT-001",
+        policyTitle: "Information Security & Acceptable Use Policy",
+        version: "v4.2",
+        department: "All Bank Staff",
+        targetHeadcount: 420,
+        attestedCount: 386,
+        dueDate: "2027-01-15",
+        owner: "CISO Office",
+        status: "ACTIVE",
+        lastReminderAt: "2026-12-20T08:00:00Z",
+      },
+      {
+        id: 7202,
+        attCode: "ATT-2026-02",
+        policyCode: "POL-IT-004",
+        policyTitle: "Privileged Access & Password Standard",
+        version: "v3.1",
+        department: "IT Operations & DBAs",
+        targetHeadcount: 58,
+        attestedCount: 41,
+        dueDate: "2026-12-18",
+        owner: "IAM Governance",
+        status: "OVERDUE",
+        lastReminderAt: "2026-12-22T07:30:00Z",
+      },
+      {
+        id: 7203,
+        attCode: "ATT-2026-03",
+        policyCode: "POL-IT-007",
+        policyTitle: "Secure SDLC, API & Change Management Policy",
+        version: "v2.5",
+        department: "Digital Banking & Engineering",
+        targetHeadcount: 44,
+        attestedCount: 44,
+        dueDate: "2026-12-15",
+        owner: "Head of Digital Engineering",
+        status: "COMPLETED",
+        lastReminderAt: null,
+      },
+      {
+        id: 7204,
+        attCode: "ATT-2026-04",
+        policyCode: "POL-IT-011",
+        policyTitle: "Cyber Incident Reporting & Regulatory Escalation Policy",
+        version: "v2.0",
+        department: "SOC, Risk & Compliance",
+        targetHeadcount: 36,
+        attestedCount: 27,
+        dueDate: "2026-12-31",
+        owner: "IT Risk Manager",
+        status: "AT_RISK",
+        lastReminderAt: "2026-12-24T10:00:00Z",
+      },
+    ],
+    postIncidentReviews: [
+      {
+        id: 7301,
+        pirCode: "PIR-2026-01",
+        incidentRef: "INC-2026-014",
+        title: "Mobile Banking API Gateway Latency Spike During Peak Salary Window",
+        severity: "HIGH",
+        incidentDate: "2026-12-14",
+        nbeDeadline: "2026-12-16",
+        nbeStatus: "SUBMITTED",
+        insaDeadline: "2026-12-15",
+        insaStatus: "NOT_REQUIRED",
+        rootCause5Whys: [
+          "1. Mobile API gateway exceeded p95 latency SLA for 47 minutes.",
+          "2. Worker pool saturated due to slow downstream CBS balance inquiry calls.",
+          "3. Unindexed batch reconciliation query ran inside peak window.",
+          "4. Automated DB scheduling guardrail lacked peak-hour blackout check.",
+          "5. Change checklist did not require load-profile sign-off for batch jobs.",
+        ],
+        lessonsLearned: "Enforce peak-hour batch blackout window and add circuit-breaker throttling on CBS API adapter.",
+        owner: "Head of Digital Engineering",
+        status: "IN_REVIEW",
+        milestones: [
+          { phase: "DETECTED", timestamp: "2026-12-14 09:12 UTC", owner: "SOC / APM", summary: "Alert triggered on API gateway p95 > 4.5s", completed: true },
+          { phase: "CONTAINED", timestamp: "2026-12-14 09:38 UTC", owner: "DBA Team", summary: "Terminated conflicting reconciliation query & scaled API pods", completed: true },
+          { phase: "NBE_NOTIFIED", timestamp: "2026-12-15 11:05 UTC", owner: "Compliance Officer", summary: "Filed preliminary service disruption notice to NBE", completed: true },
+          { phase: "INSA_NOTIFIED", timestamp: "—", owner: "CISO Office", summary: "Non-cyber operational event; INSA filing not required", completed: true },
+          { phase: "RECOVERED", timestamp: "2026-12-14 09:59 UTC", owner: "IT Operations", summary: "Service latency normalized to 340ms; zero transaction loss", completed: true },
+          { phase: "CLOSED", timestamp: "Pending", owner: "IT Risk Manager", summary: "Awaiting final CAB approval of permanent scheduling guardrail", completed: false },
+        ],
+      },
+      {
+        id: 7302,
+        pirCode: "PIR-2026-02",
+        incidentRef: "INC-2026-019",
+        title: "External Credential-Stuffing Attempt Against Corporate Web Portal",
+        severity: "CRITICAL",
+        incidentDate: "2026-12-22",
+        nbeDeadline: "2026-12-24",
+        nbeStatus: "OVERDUE",
+        insaDeadline: "2026-12-23",
+        insaStatus: "PENDING",
+        rootCause5Whys: [
+          "1. Automated botnet targeted legacy portal login endpoint.",
+          "2. Rate-limiting rule on secondary WAF profile was still in detect mode.",
+          "3. Rule promotion checklist skipped secondary VIP after certificate renewal.",
+          "4. WAF drift detection script was not wired into FortiSIEM alerts.",
+          "5. Quarterly WAF policy attestation lacked VIP parity verification.",
+        ],
+        lessonsLearned: "Switch all WAF VIPs to block mode immediately and enable daily automated policy drift checks.",
+        owner: "IS Security Officer",
+        status: "DRAFT",
+        milestones: [
+          { phase: "DETECTED", timestamp: "2026-12-22 21:04 UTC", owner: "FortiSIEM SOC", summary: "Detected 14,800 failed login attempts from rotating IPs", completed: true },
+          { phase: "CONTAINED", timestamp: "2026-12-22 21:29 UTC", owner: "NetSec Lead", summary: "Switched secondary WAF VIP to active block + geo-rate limit", completed: true },
+          { phase: "NBE_NOTIFIED", timestamp: "Pending", owner: "Compliance Officer", summary: "Draft report awaiting CISO sign-off (past 48h window)", completed: false },
+          { phase: "INSA_NOTIFIED", timestamp: "Pending", owner: "CISO Office", summary: "Preparing IoC package for INSA Cyber Incident Desk", completed: false },
+          { phase: "RECOVERED", timestamp: "2026-12-22 22:10 UTC", owner: "SOC Lead", summary: "Confirmed zero unauthorized logins or account lockouts", completed: true },
+          { phase: "CLOSED", timestamp: "Pending", owner: "IT Risk Manager", summary: "Open pending regulatory filings and drift automation", completed: false },
+        ],
+      },
+    ],
   };
 }
 

@@ -70,6 +70,15 @@ export async function POST(req: NextRequest) {
         ...body.itGrc.thresholds,
       } as typeof store.itGrc.thresholds;
     }
+    if (Array.isArray(body.itGrc.evidenceRequests)) {
+      store.itGrc.evidenceRequests = body.itGrc.evidenceRequests as typeof store.itGrc.evidenceRequests;
+    }
+    if (Array.isArray(body.itGrc.policyAttestations)) {
+      store.itGrc.policyAttestations = body.itGrc.policyAttestations as typeof store.itGrc.policyAttestations;
+    }
+    if (Array.isArray(body.itGrc.postIncidentReviews)) {
+      store.itGrc.postIncidentReviews = body.itGrc.postIncidentReviews as typeof store.itGrc.postIncidentReviews;
+    }
   }
   appendItGrcAuditEvent(store.itGrc, {
     collection: "SYSTEM",
