@@ -63,9 +63,11 @@ import InternalAuditWorkspace, { InternalAuditView } from "@/components/Internal
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
 import SystemDiagnosticsPanel from "@/components/SystemDiagnosticsPanel";
 import CyberLandscapeWorkspace from "@/components/CyberLandscapeWorkspace";
+import RiskFrameworksWorkspace from "@/components/RiskFrameworksWorkspace";
 import TechnologyItGrcWorkspace from "@/components/TechnologyItGrcWorkspace";
 import UserRoleAdminPanel from "@/components/UserRoleAdminPanel";
 import { CYBER_LANDSCAPE_VIEW_KEY } from "@/lib/cyber-landscape-data";
+import { RISK_FRAMEWORKS_VIEW_KEY } from "@/lib/risk-frameworks-data";
 import {
   IT_GRC_VIEW_KEYS,
   type ItGrcViewKey,
@@ -447,6 +449,7 @@ export default function Home() {
   const isNbeAuditView = NBE_AUDIT_VIEWS.some((v) => v.key === effectiveActive);
   const isItGrcView = IT_GRC_VIEW_KEYS.has(effectiveActive);
   const isCyberLandscapeView = effectiveActive === CYBER_LANDSCAPE_VIEW_KEY;
+  const isRiskFrameworksView = effectiveActive === RISK_FRAMEWORKS_VIEW_KEY;
   const canCreateAnyWorkItem = permissions.canEditNonAuditGrc || permissions.canEditAudit;
 
   const allowedWorkItemModules = useMemo(() => {
@@ -1316,6 +1319,7 @@ export default function Home() {
     !isNbeAuditView &&
     !isItGrcView &&
     !isCyberLandscapeView &&
+    !isRiskFrameworksView &&
     effectiveActive !== "Overview" &&
     effectiveActive !== "SLA & Deadlines" &&
     effectiveActive !== "User & Role Management" &&
@@ -1600,6 +1604,14 @@ export default function Home() {
             >
               <ShieldCheck size={14} /> Cyber Landscape 2027
             </button>
+            <button
+              type="button"
+              title="Risk Management Frameworks Hub"
+              className={isRiskFrameworksView ? "nav active" : "nav"}
+              onClick={() => navigateByView(RISK_FRAMEWORKS_VIEW_KEY)}
+            >
+              <Layers size={14} /> Risk Frameworks Hub
+            </button>
           </div>
         </div>
 
@@ -1646,6 +1658,8 @@ export default function Home() {
                     ? "Technology & IT GRC 360"
                     : isCyberLandscapeView
                     ? "Cybersecurity Landscape"
+                    : isRiskFrameworksView
+                    ? "Risk Management"
                     : effectiveActive === "User & Role Management" ||
                       effectiveActive === "Configuration"
                     ? "Administration"
@@ -1847,7 +1861,7 @@ export default function Home() {
         </header>
 
         <div className="page">
-          {!isInternalAuditView && !isNbeAuditView && !isItGrcView && !isCyberLandscapeView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
+          {!isInternalAuditView && !isNbeAuditView && !isItGrcView && !isCyberLandscapeView && !isRiskFrameworksView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
             <>
               <div className="welcome">
                 <div>
@@ -2016,6 +2030,20 @@ export default function Home() {
                   <button
                     type="button"
                     className="secondary"
+                    onClick={() => setActive(RISK_FRAMEWORKS_VIEW_KEY)}
+                    style={{
+                      background: "rgba(255,255,255,0.14)",
+                      color: "#fff",
+                      fontWeight: 700,
+                      fontSize: 12,
+                      border: "1px solid rgba(255,255,255,0.38)",
+                    }}
+                  >
+                    <Layers size={14} /> Risk Frameworks
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
                     onClick={() => setActive(CYBER_LANDSCAPE_VIEW_KEY)}
                     style={{
                       background: "rgba(217,164,65,0.18)",
@@ -2132,6 +2160,27 @@ export default function Home() {
                 role === "INTERNAL_AUDITOR" ||
                 role === "IS_SECURITY_OFFICER" ||
                 role === "IT_RISK_MANAGER"
+              }
+              onNavigate={navigateByView}
+              onNotify={(msg) => setToast(msg)}
+            />
+          )}
+
+          {isRiskFrameworksView && (
+            <RiskFrameworksWorkspace
+              apiBase={activeApiBase}
+              token={token}
+              canEdit={
+                role === "GRC_ADMIN" ||
+                role === "IT_RISK_MANAGER" ||
+                role === "IS_SECURITY_OFFICER" ||
+                role === "COMPLIANCE_OFFICER" ||
+                role === "INTERNAL_AUDITOR"
+              }
+              canDelete={
+                role === "GRC_ADMIN" ||
+                role === "IT_RISK_MANAGER" ||
+                role === "INTERNAL_AUDITOR"
               }
               onNavigate={navigateByView}
               onNotify={(msg) => setToast(msg)}
@@ -2384,6 +2433,7 @@ export default function Home() {
             !isNbeAuditView &&
             !isItGrcView &&
             !isCyberLandscapeView &&
+            !isRiskFrameworksView &&
             effectiveActive !== "User & Role Management" &&
             effectiveActive !== "Configuration" &&
             effectiveActive !== "SLA & Deadlines" && (

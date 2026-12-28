@@ -81,55 +81,61 @@ function fmtVal(val: unknown): string {
 
 function computeQuarterlyComparison(data: ItGrcSnapshotData) {
   const drCertified = data.itGrc.bcpDrPlans.filter((p) => p.status === "CERTIFIED").length;
-  const drTotal = Math.max(1, data.itGrc.bcpDrPlans.length);
-  const drPct = Math.round((drCertified / drTotal) * 100);
-  const rows = [
+  const drTotal = data.itGrc.bcpDrPlans.length;
+  const drPct = drTotal > 0 ? Math.round((drCertified / drTotal) * 100) : 0;
+  const rows: {
+    metric: string;
+    q3: number | null;
+    q4: number;
+    unit: string;
+    higherIsBetter: boolean;
+  }[] = [
     {
       metric: "Control Effectiveness (%)",
-      q3: 72,
+      q3: null,
       q4: data.summary.controlCompliancePct,
       unit: "%",
       higherIsBetter: true,
     },
     {
       metric: "Framework Compliance Avg (%)",
-      q3: 76,
+      q3: null,
       q4: data.summary.avgFrameworkCompliancePct,
       unit: "%",
       higherIsBetter: true,
     },
     {
       metric: "Open Critical / High CVEs",
-      q3: data.summary.criticalVulnsOpen + 3,
+      q3: null,
       q4: data.summary.criticalVulnsOpen,
       unit: "",
       higherIsBetter: false,
     },
     {
       metric: "DR Plan Certification Rate (%)",
-      q3: Math.max(0, drPct - 15),
+      q3: null,
       q4: drPct,
       unit: "%",
       higherIsBetter: true,
     },
     {
       metric: "CAB Change Success Rate (%)",
-      q3: 88,
+      q3: null,
       q4: data.summary.changeSuccessRate,
       unit: "%",
       higherIsBetter: true,
     },
     {
       metric: "Average System Uptime (%)",
-      q3: 99.82,
+      q3: null,
       q4: data.summary.avgUptimePct,
       unit: "%",
       higherIsBetter: true,
     },
   ];
   return rows.map((r) => {
-    const delta = Number((r.q4 - r.q3).toFixed(2));
-    const improved = r.higherIsBetter ? delta >= 0 : delta <= 0;
+    const delta = r.q3 === null ? null : Number((r.q4 - r.q3).toFixed(2));
+    const improved = delta === null ? true : r.higherIsBetter ? delta >= 0 : delta <= 0;
     return { ...r, delta, improved };
   });
 }
@@ -1031,14 +1037,14 @@ export function ItGrcExecutiveNarrativeCard({ data }: { data: ItGrcSnapshotData 
       </div>
 
       <div className="panel" style={{ padding: 14, display: "grid", gap: 8 }}>
-        <b style={{ fontSize: 13, color: "#0f172a" }}>Quarterly Trend Comparison (Q3 vs Q4 2026)</b>
+        <b style={{ fontSize: 13, color: "#0f172a" }}>Quarterly Trend Comparison (Prior Baseline vs Live)</b>
         <div className="tablewrap">
           <table>
             <thead>
               <tr>
                 <th>KEY INDICATOR</th>
-                <th>Q3 2026</th>
-                <th>Q4 LIVE</th>
+                <th>PRIOR BASELINE</th>
+                <th>LIVE</th>
                 <th>DELTA</th>
               </tr>
             </thead>
@@ -1047,8 +1053,7 @@ export function ItGrcExecutiveNarrativeCard({ data }: { data: ItGrcSnapshotData 
                 <tr key={r.metric}>
                   <td>{r.metric}</td>
                   <td className="tabular-nums">
-                    {r.q3}
-                    {r.unit}
+                    {r.q3 === null ? "—" : `${r.q3}${r.unit}`}
                   </td>
                   <td className="tabular-nums">
                     <b>
@@ -1057,21 +1062,25 @@ export function ItGrcExecutiveNarrativeCard({ data }: { data: ItGrcSnapshotData 
                     </b>
                   </td>
                   <td>
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 3,
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        color: r.improved ? "#166534" : "#991b1b",
-                      }}
-                    >
-                      {r.delta >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
-                      {r.delta >= 0 ? "+" : ""}
-                      {r.delta}
-                      {r.unit}
-                    </span>
+                    {r.delta === null ? (
+                      <span style={{ fontSize: 10.5, color: "#64748b" }}>No baseline</span>
+                    ) : (
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 3,
+                          fontSize: 10.5,
+                          fontWeight: 700,
+                          color: r.improved ? "#166534" : "#991b1b",
+                        }}
+                      >
+                        {r.delta >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}
+                        {r.delta >= 0 ? "+" : ""}
+                        {r.delta}
+                        {r.unit}
+                      </span>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -1202,14 +1211,14 @@ export function ItGrcBoardReportModal({
         </div>
 
         <div>
-          <h4 style={{ margin: "0 0 6px", fontSize: 13 }}>1. Quarterly Comparison (Q3 2026 Baseline vs Q4 Live)</h4>
+          <h4 style={{ margin: "0 0 6px", fontSize: 13 }}>1. Quarterly Comparison (Prior Baseline vs Live)</h4>
           <div className="tablewrap">
             <table>
               <thead>
                 <tr>
                   <th>INDICATOR</th>
-                  <th>Q3 2026 BASELINE</th>
-                  <th>Q4 2026 LIVE</th>
+                  <th>PRIOR BASELINE</th>
+                  <th>LIVE</th>
                   <th>DELTA</th>
                   <th>TREND</th>
                 </tr>
@@ -1218,11 +1227,11 @@ export function ItGrcBoardReportModal({
                 {qRows.map((r) => (
                   <tr key={r.metric}>
                     <td><b>{r.metric}</b></td>
-                    <td className="tabular-nums">{r.q3}{r.unit}</td>
+                    <td className="tabular-nums">{r.q3 === null ? "—" : `${r.q3}${r.unit}`}</td>
                     <td className="tabular-nums"><b>{r.q4}{r.unit}</b></td>
-                    <td className="tabular-nums">{r.delta >= 0 ? "+" : ""}{r.delta}{r.unit}</td>
-                    <td style={{ fontWeight: 700, color: r.improved ? "#166534" : "#991b1b" }}>
-                      {r.improved ? "IMPROVED" : "WATCH"}
+                    <td className="tabular-nums">{r.delta === null ? "—" : `${r.delta >= 0 ? "+" : ""}${r.delta}${r.unit}`}</td>
+                    <td style={{ fontWeight: 700, color: r.delta === null ? "#64748b" : r.improved ? "#166534" : "#991b1b" }}>
+                      {r.delta === null ? "BASELINE" : r.improved ? "IMPROVED" : "WATCH"}
                     </td>
                   </tr>
                 ))}

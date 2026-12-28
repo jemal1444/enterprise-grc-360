@@ -1182,7 +1182,7 @@ export default function AiGovernanceGrcWorkspace({
                 <h3>Tailored RFI / RFP Requirements Checklist (Mapped to AI Audit Findings)</h3>
                 <p>
                   Evaluate vendors against mandatory AI governance, ISO/IEC 42001, NBE residency, and
-                  the 4 scripted live demo scenarios
+                  production vendor verification scenarios
                 </p>
               </div>
               <div className="ia-header-actions no-print">

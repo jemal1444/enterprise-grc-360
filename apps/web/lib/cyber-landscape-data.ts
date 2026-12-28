@@ -1027,9 +1027,15 @@ export function createInitialCyberLandscapeState(): CyberLandscapeState {
     capabilities: SEED_CAPABILITIES.map((row, idx) => ({
       ...row,
       id: 9200 + idx,
+      status: "NOT_STARTED",
+      maturityLevel: 1,
+      coveragePct: 0,
+      lastAssessed: "",
+      evidenceRef: "",
+      notes: "",
       frameworks: [...row.frameworks],
     })),
     updatedAt: new Date().toISOString(),
-    updatedBy: "Enterprise GRC 360 Seed",
+    updatedBy: "System",
   };
 }
