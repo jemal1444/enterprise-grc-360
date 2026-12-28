@@ -441,6 +441,28 @@ export interface ItGrcAuditEvent {
   timestamp: string;
 }
 
+export interface ItGrcThresholds {
+  slaWarningDays: number;
+  highRiskScoreMin: number;
+  criticalRiskScoreMin: number;
+  maxOpenCriticalCves: number;
+  minControlEffectivenessPct: number;
+  minFrameworkReadinessPct: number;
+  maxOverdueCapa: number;
+  minUptimePct: number;
+}
+
+export const DEFAULT_IT_GRC_THRESHOLDS: ItGrcThresholds = {
+  slaWarningDays: 14,
+  highRiskScoreMin: 12,
+  criticalRiskScoreMin: 18,
+  maxOpenCriticalCves: 1,
+  minControlEffectivenessPct: 85,
+  minFrameworkReadinessPct: 80,
+  maxOverdueCapa: 3,
+  minUptimePct: 99.5,
+};
+
 export interface ItGrcStoreState {
   govDecisions: ItGovDecision[];
   itProjects: ItProjectRecord[];
@@ -460,11 +482,12 @@ export interface ItGrcStoreState {
   resilienceMetrics: ResilienceMetricRecord[];
   auditTrail?: ItGrcAuditEvent[];
   workflowStates?: Record<string, ItGrcWorkflowMeta>;
+  thresholds?: ItGrcThresholds;
 }
 
 export type ItGrcCollectionKey = Exclude<
   keyof ItGrcStoreState,
-  "auditTrail" | "workflowStates"
+  "auditTrail" | "workflowStates" | "thresholds"
 >;
 
 export const IT_GRC_COLLECTION_KEYS: ItGrcCollectionKey[] = [
@@ -726,6 +749,7 @@ export function createInitialItGrcState(): ItGrcStoreState {
         timestamp: "2026-12-22T08:40:00Z",
       },
     ],
+    thresholds: { ...DEFAULT_IT_GRC_THRESHOLDS },
   };
 }
 

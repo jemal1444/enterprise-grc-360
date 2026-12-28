@@ -64,6 +64,12 @@ export async function POST(req: NextRequest) {
     if (Array.isArray(body.itGrc.auditTrail)) {
       store.itGrc.auditTrail = body.itGrc.auditTrail as ItGrcAuditEvent[];
     }
+    if (body.itGrc.thresholds && typeof body.itGrc.thresholds === "object") {
+      store.itGrc.thresholds = {
+        ...(store.itGrc.thresholds || {}),
+        ...body.itGrc.thresholds,
+      } as typeof store.itGrc.thresholds;
+    }
   }
   appendItGrcAuditEvent(store.itGrc, {
     collection: "SYSTEM",

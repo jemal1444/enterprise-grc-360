@@ -31,6 +31,7 @@ import {
   Network,
   Paperclip,
   Plus,
+  Presentation,
   Printer,
   RefreshCw,
   Search,
@@ -42,7 +43,18 @@ import {
 } from "lucide-react";
 import { refreshClientSession } from "@/lib/client-session";
 import { downloadCsvFile } from "@/components/IfbCatalogChartsAndReport";
-import { downloadFormattedXlsx } from "@/lib/it-grc-xlsx";
+import {
+  downloadFormattedXlsx,
+  downloadMultiSheetXlsx,
+  type XlsxSheetInput,
+} from "@/lib/it-grc-xlsx";
+import {
+  ItGrcAuditExplorerModal,
+  ItGrcBoardDeckModal,
+  ItGrcQuickCreateModal,
+  ItGrcRiskAppetitePanel,
+  ItGrcThresholdsModal,
+} from "@/components/ItGrcAdvancedSuite";
 import {
   ItGrcCsvImportModal,
   ItGrcRecordHistoryDrawer,
@@ -66,6 +78,7 @@ import {
 } from "@/components/ItGrcModalsAndAnalytics";
 import {
   IT_CORE_CONTROL_EXAMPLES,
+  IT_GRC_COLLECTION_KEYS,
   IT_GRC_ROLE_DASHBOARDS,
   type ItGrcCollectionKey,
   type ItGrcRoleDashboard,
@@ -241,6 +254,16 @@ export default function TechnologyItGrcWorkspace({
   const [savedPresetsByCol, setSavedPresetsByCol] = useState<
     Record<string, Array<{ id: string; name: string; search: string; filterVal: string; hiddenCols: string[] }>>
   >({});
+
+  // Advanced Suite: Global Audit Explorer, Thresholds Admin, Board Deck, Quick Create & Bulk Row Actions
+  const [auditExplorerOpen, setAuditExplorerOpen] = useState(false);
+  const [thresholdsOpen, setThresholdsOpen] = useState(false);
+  const [boardDeckOpen, setBoardDeckOpen] = useState(false);
+  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
+  const [selectedIdsByCol, setSelectedIdsByCol] = useState<Record<string, number[]>>({});
+  const [bulkStatusVal, setBulkStatusVal] = useState("");
+  const [bulkOwnerVal, setBulkOwnerVal] = useState("");
+  const [bulkApplying, setBulkApplying] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -424,6 +447,8 @@ export default function TechnologyItGrcWorkspace({
         setFilterVal(contextFilter);
       }
       setSelectedCell(null);
+      setBulkStatusVal("");
+      setBulkOwnerVal("");
     }, 0);
     return () => clearTimeout(t);
   }, [view, contextId, contextSearch, contextFilter]);
@@ -464,6 +489,116 @@ export default function TechnologyItGrcWorkspace({
       onNotify("IT GRC JSON backup exported.");
     } catch {
       onNotify("Backup export failed.");
+    }
+  };
+
+  const handleExportAllWorkbook = () => {
+    if (!data) {
+      onNotify("Wait for data snapshot to finish loading.");
+      return;
+    }
+    const exportedAt = new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC";
+    const summarySheet: XlsxSheetInput = {
+      sheetName: "Executive Summary",
+      title: "Hijra Bank — Technology & IT GRC 360 Master Workbook",
+      subtitle: `All 16 IT GRC Registers · As of ${data.asOfDate} · Exported ${exportedAt}`,
+      headers: ["Metric / Register", "Value / Row Count", "Notes"],
+      rows: [
+        ["Open IT Risks", data.summary.itRisksCount, `Total enterprise risks: ${data.summary.totalEnterpriseRisks}`],
+        ["Control Effectiveness (%)", data.summary.controlCompliancePct, "Tested controls"],
+        ["Framework Readiness Avg (%)", data.summary.avgFrameworkCompliancePct, "Across 15 regulatory frameworks"],
+        ["Open Findings", data.summary.openFindingsCount, "Internal Audit & assessments"],
+        ["Overdue CAPA", data.summary.overdueCapaCount, "Findings, CVEs & DR"],
+        ["Critical/High Open CVEs", data.summary.criticalVulnsOpen, "Unpatched exposure"],
+        ["Active SOC Alerts", data.summary.socAlertsActive, "SIEM / WAF / EDR"],
+        ["Overdue Firewall Rules", data.summary.overdueFirewallRules, "Recertification overdue or exception"],
+        ["EOL / Extended Assets", data.summary.eolAssetsCount, "CMDB lifecycle exposure"],
+        ["SPOF Systems", data.summary.spofCount, "Resilience single points of failure"],
+        ["Change Success Rate (%)", data.summary.changeSuccessRate, "CAB approved/deployed"],
+        ["Avg System Uptime (%)", data.summary.avgUptimePct, "Core & digital systems"],
+        ...IT_GRC_COLLECTION_KEYS.map((key) => {
+          const cfg = IT_GRC_REGISTER_CONFIGS[key];
+          const rows = (data.itGrc[key] as unknown as Array<Record<string, unknown>>) || [];
+          return [cfg?.title || key, rows.length, `Sheet: ${cfg?.title || key}`];
+        }),
+      ],
+    };
+
+    const registerSheets: XlsxSheetInput[] = IT_GRC_COLLECTION_KEYS.map((key) => {
+      const cfg = IT_GRC_REGISTER_CONFIGS[key];
+      const rows = (data.itGrc[key] as unknown as Array<Record<string, unknown>>) || [];
+      if (cfg) {
+        return {
+          sheetName: cfg.title.slice(0, 28),
+          title: `Hijra Bank — ${cfg.title}`,
+          subtitle: `${cfg.subtitle} · ${rows.length} rows`,
+          headers: [...cfg.columns.map((c) => c.label), "Workflow Stage"],
+          rows: rows.map((r) => {
+            const wf = data.itGrc.workflowStates?.[`${key}:${r.id}`];
+            return [
+              ...cfg.columns.map((c) => {
+                const raw = r[c.key];
+                return c.numeric && Number.isFinite(Number(raw)) ? Number(raw) : fmtCell(raw);
+              }),
+              getWorkflowStageStyle(wf?.stage).label,
+            ];
+          }),
+        };
+      }
+      const fallbackKeys = rows.length > 0 ? Object.keys(rows[0]).filter((k) => k !== "id") : ["Record"];
+      return {
+        sheetName: key,
+        title: `Hijra Bank — ${key}`,
+        subtitle: `${rows.length} rows`,
+        headers: fallbackKeys,
+        rows: rows.map((r) => fallbackKeys.map((k) => fmtCell(r[k]))),
+      };
+    });
+
+    downloadMultiSheetXlsx({
+      filename: `hijra-it-grc-all-16-registers-${data.asOfDate}.xlsx`,
+      sheets: [summarySheet, ...registerSheets],
+    });
+    onNotify("Exported multi-sheet Excel workbook (Executive Summary + all 16 registers).");
+  };
+
+  const handleBulkUpdate = async (collection: ItGrcCollectionKey, statusKey: string) => {
+    const ids = selectedIdsByCol[collection] || [];
+    if (ids.length === 0) return;
+    if (!bulkStatusVal && !bulkOwnerVal.trim()) {
+      onNotify("Select a new status or enter a new owner to apply.");
+      return;
+    }
+    setBulkApplying(true);
+    try {
+      const res = await apiFetch("/it-grc/bulk-update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          collection,
+          ids,
+          statusKey: bulkStatusVal ? statusKey : undefined,
+          statusValue: bulkStatusVal || undefined,
+          owner: bulkOwnerVal.trim() || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        onNotify(err?.message || "Bulk update failed — check role permissions.");
+        return;
+      }
+      const payload = (await res.json()) as { updatedCount?: number };
+      onNotify(
+        `Bulk update applied to ${payload.updatedCount ?? ids.length} record${(payload.updatedCount ?? ids.length) === 1 ? "" : "s"}.`
+      );
+      setSelectedIdsByCol((prev) => ({ ...prev, [collection]: [] }));
+      setBulkStatusVal("");
+      setBulkOwnerVal("");
+      await loadSnapshot(true);
+    } catch {
+      onNotify("Network error applying bulk update.");
+    } finally {
+      setBulkApplying(false);
     }
   };
 
@@ -776,6 +911,17 @@ export default function TechnologyItGrcWorkspace({
     const hiddenCols = hiddenColsByCol[collection] || [];
     const visibleColumns = cfg.columns.filter((c) => !hiddenCols.includes(c.key));
     const colPresets = savedPresetsByCol[collection] || [];
+    const selectedIds = selectedIdsByCol[collection] || [];
+    const selectedSet = new Set(selectedIds);
+    const filteredIds = filtered.map((r) => Number(r.id)).filter((n) => Number.isFinite(n));
+    const allFilteredSelected =
+      filteredIds.length > 0 && filteredIds.every((id) => selectedSet.has(id));
+    const bulkStatusField =
+      cfg.fields.find((f) => f.type === "select" && f.key === cfg.filterKey) ||
+      cfg.fields.find((f) => f.type === "select" && /status/i.test(f.key)) ||
+      null;
+    const bulkStatusKey = bulkStatusField?.key || "status";
+    const bulkStatusOptions = bulkStatusField?.options || [];
 
     return (
       <div className="panel" style={{ display: "grid", gap: 12 }}>
@@ -993,10 +1139,90 @@ export default function TechnologyItGrcWorkspace({
           </div>
         )}
 
+        {canEdit && selectedIds.length > 0 && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              flexWrap: "wrap",
+              padding: "9px 12px",
+              borderRadius: 9,
+              background: "#eff6ff",
+              border: "1px solid #93c5fd",
+              fontSize: 11.5,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <b style={{ color: "#1e3a8a" }}>
+                {selectedIds.length} selected
+              </b>
+              {bulkStatusOptions.length > 0 && (
+                <select
+                  className="ia-inline-select"
+                  value={bulkStatusVal}
+                  onChange={(e) => setBulkStatusVal(e.target.value)}
+                  aria-label="Bulk status value"
+                >
+                  <option value="">Set {bulkStatusField?.label || "Status"}...</option>
+                  {bulkStatusOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt.replaceAll("_", " ")}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="text"
+                placeholder="Set new owner..."
+                value={bulkOwnerVal}
+                onChange={(e) => setBulkOwnerVal(e.target.value)}
+                style={{ width: 170, fontSize: 11.5, padding: "5px 8px", borderRadius: 6, border: "1px solid #93c5fd", background: "#fff" }}
+              />
+              <button
+                type="button"
+                className="primary whitespace-nowrap"
+                disabled={bulkApplying || (!bulkStatusVal && !bulkOwnerVal.trim())}
+                onClick={() => void handleBulkUpdate(collection, bulkStatusKey)}
+                style={{ fontSize: 11.5, padding: "5px 12px" }}
+              >
+                {bulkApplying ? "Applying..." : "Apply Bulk Update"}
+              </button>
+            </div>
+            <button
+              type="button"
+              className="mini-btn"
+              onClick={() => {
+                setSelectedIdsByCol((prev) => ({ ...prev, [collection]: [] }));
+                setBulkStatusVal("");
+                setBulkOwnerVal("");
+              }}
+            >
+              Clear Selection
+            </button>
+          </div>
+        )}
+
         <div className="tablewrap">
           <table>
             <thead>
               <tr>
+                {canEdit && (
+                  <th style={{ width: 32 }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all visible rows"
+                      checked={allFilteredSelected}
+                      onChange={(e) => {
+                        setSelectedIdsByCol((prev) => ({
+                          ...prev,
+                          [collection]: e.target.checked ? filteredIds : [],
+                        }));
+                      }}
+                    />
+                  </th>
+                )}
                 {visibleColumns.map((col) => (
                   <th key={col.key}>{col.label}</th>
                 ))}
@@ -1007,13 +1233,32 @@ export default function TechnologyItGrcWorkspace({
             <tbody>
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={visibleColumns.length + 2} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>
+                  <td colSpan={visibleColumns.length + (canEdit ? 3 : 2)} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>
                     No matching records found.
                   </td>
                 </tr>
               ) : (
                 filtered.map((row) => (
                   <tr key={String(row.id)}>
+                    {canEdit && (
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select row ${String(row[cfg.codeKey] || row.id)}`}
+                          checked={selectedSet.has(Number(row.id))}
+                          onChange={(e) => {
+                            const rid = Number(row.id);
+                            setSelectedIdsByCol((prev) => {
+                              const cur = prev[collection] || [];
+                              const next = e.target.checked
+                                ? Array.from(new Set([...cur, rid]))
+                                : cur.filter((x) => x !== rid);
+                              return { ...prev, [collection]: next };
+                            });
+                          }}
+                        />
+                      </td>
+                    )}
                     {visibleColumns.map((col) => {
                       const raw = row[col.key];
                       const text =
@@ -1693,6 +1938,42 @@ export default function TechnologyItGrcWorkspace({
               onNavigate={onNavigate}
               onNotify={onNotify}
             />
+            {canEdit && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => setQuickCreateOpen(true)}
+                style={{ fontSize: 11.5, background: "#0f766e", color: "#fff", borderColor: "#14b8a6" }}
+              >
+                <Plus size={13} /> Quick Create
+              </button>
+            )}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setAuditExplorerOpen(true)}
+              style={{ fontSize: 11.5, background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" }}
+            >
+              <History size={13} /> Audit Trail
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              disabled={!data}
+              onClick={handleExportAllWorkbook}
+              style={{ fontSize: 11.5, background: "rgba(255,255,255,0.12)", color: "#fff", borderColor: "rgba(255,255,255,0.28)" }}
+              title="Export Executive Summary and all 16 registers in a formatted multi-sheet Excel workbook"
+            >
+              <FileSpreadsheet size={13} /> Export All XLSX
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setBoardDeckOpen(true)}
+              style={{ fontSize: 11.5, background: "rgba(255,255,255,0.16)", color: "#fff", borderColor: "rgba(255,255,255,0.34)" }}
+            >
+              <Presentation size={13} /> Board Deck
+            </button>
             <button
               type="button"
               className="secondary"
@@ -1772,6 +2053,20 @@ export default function TechnologyItGrcWorkspace({
                 alerts={slaAlerts}
                 onNavigate={onNavigate}
                 onOpenRegulatorPacks={() => setRegulatorPacksOpen(true)}
+              />
+            )}
+
+            {/* Risk Appetite & KRI Threshold Breach Tracking + Dynamic Risk Recalculation */}
+            {data && (
+              <ItGrcRiskAppetitePanel
+                data={data}
+                role={role}
+                apiFetch={apiFetch}
+                onOpenThresholds={() => setThresholdsOpen(true)}
+                onRecalculated={async () => {
+                  await loadSnapshot(true);
+                }}
+                onNotify={onNotify}
               />
             )}
 
@@ -2755,6 +3050,49 @@ export default function TechnologyItGrcWorkspace({
           open={regulatorPacksOpen}
           data={data}
           onClose={() => setRegulatorPacksOpen(false)}
+          onNotify={onNotify}
+        />
+
+        {/* GLOBAL AUDIT TRAIL EXPLORER */}
+        <ItGrcAuditExplorerModal
+          open={auditExplorerOpen}
+          onClose={() => setAuditExplorerOpen(false)}
+          apiFetch={apiFetch}
+          onNotify={onNotify}
+        />
+
+        {/* ADMIN SLA WARNING & RISK APPETITE THRESHOLDS MODAL */}
+        <ItGrcThresholdsModal
+          open={thresholdsOpen}
+          thresholds={data?.itGrc.thresholds}
+          onClose={() => setThresholdsOpen(false)}
+          apiFetch={apiFetch}
+          onSaved={async () => {
+            await loadSnapshot(true);
+          }}
+          onNotify={onNotify}
+        />
+
+        {/* INTERACTIVE BOARD COMMITTEE PRESENTATION MODE */}
+        <ItGrcBoardDeckModal
+          open={boardDeckOpen}
+          data={data}
+          onClose={() => setBoardDeckOpen(false)}
+        />
+
+        {/* QUICK-CREATE MENU (RISK | RFC | CVE | AUDIT FINDING) */}
+        <ItGrcQuickCreateModal
+          open={quickCreateOpen}
+          role={role}
+          onClose={() => setQuickCreateOpen(false)}
+          apiFetch={apiFetch}
+          onOpenRfcModal={() => {
+            setRfcTarget(null);
+            setRfcModalOpen(true);
+          }}
+          onCreated={async () => {
+            await loadSnapshot(true);
+          }}
           onNotify={onNotify}
         />
       </motion.section>

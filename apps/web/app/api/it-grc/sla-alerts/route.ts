@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticate, getStore } from "@/lib/grc-store";
-import type { ItGrcViewKey } from "@/lib/it-grc-data";
+import { DEFAULT_IT_GRC_THRESHOLDS, type ItGrcViewKey } from "@/lib/it-grc-data";
 
 export interface ItGrcSlaAlert {
   id: string;
@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
   if (auth instanceof NextResponse) return auth;
 
   const store = getStore();
+  const warningDays = store.itGrc.thresholds?.slaWarningDays ?? DEFAULT_IT_GRC_THRESHOLDS.slaWarningDays;
   const today = new Date().toISOString().slice(0, 10);
   const alerts: ItGrcSlaAlert[] = [];
 
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
     const days = diffDays(item.dueDate, today);
     if (days < 0) {
       alerts.push({ ...item, severity: "OVERDUE", daysDelta: days });
-    } else if (days <= 14) {
+    } else if (days <= warningDays) {
       alerts.push({ ...item, severity: "DUE_SOON", daysDelta: days });
     }
   };
