@@ -25,11 +25,11 @@ import {
   FileText,
   Filter,
   Globe2,
-  KeyRound,
   Landmark,
   Layers,
   LayoutDashboard,
   ListChecks,
+  Lock,
   LockKeyhole,
   LogOut,
   Menu,
@@ -41,8 +41,10 @@ import {
   ShieldCheck,
   CheckSquare,
   FileSpreadsheet,
+  User,
   X,
 } from "lucide-react";
+import LoginHeroPanel from "@/components/LoginHeroPanel";
 import AnalyticsCharts, { AnalyticsFilter } from "@/components/AnalyticsCharts";
 import ApprovalsInboxModal from "@/components/ApprovalsInboxModal";
 import AuditReportModal from "@/components/AuditReportModal";
@@ -210,6 +212,7 @@ export default function Home() {
   const [auditorDisplayName, setAuditorDisplayName] = useState("Senior Internal Auditor");
   const [auditorPassword, setAuditorPassword] = useState("");
   const [bootstrapping, setBootstrapping] = useState(false);
+  const [showForgotHelp, setShowForgotHelp] = useState(false);
 
   const [items, setItems] = useState<Item[]>([]);
   const [summary, setSummary] = useState<Summary>({ workItems: 0, open: 0, inProgress: 0, closed: 0 });
@@ -1128,189 +1131,225 @@ export default function Home() {
 
   if (checkingSession) {
     return (
-      <div className="login">
-        <div style={{ alignSelf: "center", justifySelf: "center", color: "#53667d", fontSize: 13 }}>
-          Verifying workspace security session...
-        </div>
-        <div className="login-decoration">
-          <div className="orb orb1" />
-          <div className="orb orb2" />
-          <div className="login-copy">
-            <b>Govern with confidence.</b>
-            <span>Measure risk. Prove control. Improve continuously.</span>
+      <div className="hb-login">
+        <LoginHeroPanel />
+        <main className="hb-auth-pane">
+          <div className="hb-auth-card">
+            <h1 className="hb-auth-title">Welcome to Hijra Bank Technology GRC</h1>
+            <p className="hb-auth-subtitle">Sign in to access Technology GRC Platform</p>
+            <div className="hb-session-status">
+              <RefreshCw size={20} className="spin" />
+              <span>Verifying workspace security session...</span>
+            </div>
+            <div className="hb-auth-footer">
+              © Hijra Bank • Technology GRC Platform • Technology GRC
+            </div>
           </div>
-        </div>
+        </main>
       </div>
     );
   }
 
   if (!logged && setupRequired) {
     return (
-      <div className="login">
-        <form onSubmit={bootstrapSecurity} className="setup-form">
-          <div className="login-mark">
-            <KeyRound size={30} />
-          </div>
-          <div className="eyebrow">FIRST-RUN SECURITY INITIALIZATION</div>
-          <h1>
-            GRC <span>360</span>
-          </h1>
-          <p>
-            Configure your primary <b>GRC Administrator</b> and optional <b>Internal Auditor</b>{" "}
-            accounts to activate role-based access control.
-          </p>
+      <div className="hb-login">
+        <LoginHeroPanel
+          headline={"Role-scoped\nbank assurance."}
+          subline="Initialize administrator and audit credentials to activate role-based access control."
+          bullets={[
+            "Executive visibility for leadership.",
+            "Independent assurance for Internal Audit.",
+            "Full governance control for GRC Administrators.",
+          ]}
+        />
+        <main className="hb-auth-pane">
+          <form onSubmit={bootstrapSecurity} className="hb-auth-card hb-setup-card setup-form">
+            <h1 className="hb-auth-title">Initialize Hijra Bank Technology GRC</h1>
+            <p className="hb-auth-subtitle">
+              Configure your primary GRC Administrator and optional Internal Auditor accounts.
+            </p>
 
-          <div className="setup-section">
-            <div className="setup-section-title">1. Primary GRC Administrator (Full Access)</div>
-            <div className="setup-two-col">
-              <label>
-                Admin Username
-                <input
-                  value={adminUsername}
-                  onChange={(e) => setAdminUsername(e.target.value)}
-                  autoComplete="username"
-                  required
-                />
-              </label>
-              <label>
-                Display Name
-                <input
-                  value={adminDisplayName}
-                  onChange={(e) => setAdminDisplayName(e.target.value)}
-                />
-              </label>
-            </div>
-            <label>
-              Admin Password (min 6 characters)
-              <input
-                type="password"
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                autoComplete="new-password"
-                placeholder="Choose a strong administrator password"
-                required
-              />
-            </label>
-          </div>
-
-          <div className="setup-section">
-            <label className="setup-checkbox-row">
-              <input
-                type="checkbox"
-                checked={createAuditorToo}
-                onChange={(e) => setCreateAuditorToo(e.target.checked)}
-              />
-              <span>2. Also provision an Internal Auditor account (Audit &amp; NBE edit only)</span>
-            </label>
-            {createAuditorToo && (
-              <>
-                <div className="setup-two-col">
-                  <label>
-                    Auditor Username
-                    <input
-                      value={auditorUsername}
-                      onChange={(e) => setAuditorUsername(e.target.value)}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Display Name
-                    <input
-                      value={auditorDisplayName}
-                      onChange={(e) => setAuditorDisplayName(e.target.value)}
-                    />
-                  </label>
-                </div>
+            <div className="setup-section">
+              <div className="setup-section-title">1. Primary GRC Administrator (Full Access)</div>
+              <div className="setup-two-col">
                 <label>
-                  Auditor Password (min 6 characters)
+                  Admin Username
                   <input
-                    type="password"
-                    value={auditorPassword}
-                    onChange={(e) => setAuditorPassword(e.target.value)}
-                    autoComplete="new-password"
-                    placeholder="Choose a strong auditor password"
+                    value={adminUsername}
+                    onChange={(e) => setAdminUsername(e.target.value)}
+                    autoComplete="username"
                     required
                   />
                 </label>
-              </>
-            )}
-          </div>
+                <label>
+                  Display Name
+                  <input
+                    value={adminDisplayName}
+                    onChange={(e) => setAdminDisplayName(e.target.value)}
+                  />
+                </label>
+              </div>
+              <label>
+                Admin Password (min 6 characters)
+                <input
+                  type="password"
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  autoComplete="new-password"
+                  placeholder="Choose a strong administrator password"
+                  required
+                />
+              </label>
+            </div>
 
-          {error && <div className="error">{error}</div>}
-          <button className="primary full" disabled={bootstrapping}>
-            {bootstrapping ? "Initializing accounts..." : "Initialize workspace security"}{" "}
-            <ArrowUpRight size={16} />
-          </button>
-          <small>
-            Passwords are encrypted with salted scrypt hashing. Additional users can be added later
-            in User &amp; Role Management.
-          </small>
-        </form>
-        <div className="login-decoration">
-          <div className="orb orb1" />
-          <div className="orb orb2" />
-          <div className="login-copy">
-            <b>Role-scoped bank assurance.</b>
-            <span>
-              Executive visibility for leadership. Independent audit independence for Internal
-              Audit. Full governance control for GRC Administrators.
-            </span>
-          </div>
-        </div>
+            <div className="setup-section">
+              <label className="setup-checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={createAuditorToo}
+                  onChange={(e) => setCreateAuditorToo(e.target.checked)}
+                />
+                <span>2. Also provision an Internal Auditor account (Audit &amp; NBE edit only)</span>
+              </label>
+              {createAuditorToo && (
+                <>
+                  <div className="setup-two-col">
+                    <label>
+                      Auditor Username
+                      <input
+                        value={auditorUsername}
+                        onChange={(e) => setAuditorUsername(e.target.value)}
+                        required
+                      />
+                    </label>
+                    <label>
+                      Display Name
+                      <input
+                        value={auditorDisplayName}
+                        onChange={(e) => setAuditorDisplayName(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <label>
+                    Auditor Password (min 6 characters)
+                    <input
+                      type="password"
+                      value={auditorPassword}
+                      onChange={(e) => setAuditorPassword(e.target.value)}
+                      autoComplete="new-password"
+                      placeholder="Choose a strong auditor password"
+                      required
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+
+            {error && <div className="hb-error-box" role="alert">{error}</div>}
+            <button type="submit" className="hb-submit-btn" disabled={bootstrapping}>
+              {bootstrapping ? "Initializing accounts..." : "Initialize workspace security"}
+            </button>
+            <p className="hb-auth-hint">
+              Passwords are protected with salted scrypt hashing. Additional users can be managed
+              inside User &amp; Role Management.
+            </p>
+            <div className="hb-auth-footer">
+              © Hijra Bank • Technology GRC Platform • Technology GRC
+            </div>
+          </form>
+        </main>
       </div>
     );
   }
 
   if (!logged) {
     return (
-      <div className="login">
-        <form onSubmit={login}>
-          <div className="login-mark">
-            <ShieldCheck size={32} />
-          </div>
-          <div className="eyebrow">ENTERPRISE ASSURANCE PLATFORM</div>
-          <h1>
-            GRC <span>360</span>
-          </h1>
-          <p>One connected workspace for governance, risk, compliance and assurance.</p>
-          <label>
-            Username
-            <input
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              autoComplete="username"
+      <div className="hb-login">
+        <LoginHeroPanel />
+        <main className="hb-auth-pane">
+          <form onSubmit={login} className="hb-auth-card">
+            <h1 className="hb-auth-title">Welcome to Hijra Bank Technology GRC</h1>
+            <p className="hb-auth-subtitle">Sign in to access Technology GRC Platform</p>
+
+            <div className="hb-field">
+              <label htmlFor="hb-username">Username</label>
+              <div className="hb-input-wrap">
+                <span className="hb-input-icon" aria-hidden="true">
+                  <User size={16} />
+                </span>
+                <input
+                  id="hb-username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Enter your username"
+                  autoComplete="username"
+                  suppressHydrationWarning
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="hb-field">
+              <div className="hb-field-head">
+                <label htmlFor="hb-password">Password</label>
+                <button
+                  type="button"
+                  className="hb-forgot-btn"
+                  onClick={() => setShowForgotHelp((v) => !v)}
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <div className="hb-input-wrap">
+                <span className="hb-input-icon" aria-hidden="true">
+                  <Lock size={16} />
+                </span>
+                <input
+                  id="hb-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  suppressHydrationWarning
+                  required
+                />
+              </div>
+            </div>
+
+            {showForgotHelp && (
+              <div className="hb-help-note" role="note">
+                Password resets are managed securely by your Hijra Bank Technology GRC
+                Administrator. Please contact the IT GRC administration team to reset your
+                credentials or verify access.
+              </div>
+            )}
+
+            {error && (
+              <div className="hb-error-box" role="alert" style={{ marginTop: 12 }}>
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="hb-submit-btn"
+              disabled={loggingIn}
               suppressHydrationWarning
-              required
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              suppressHydrationWarning
-              required
-            />
-          </label>
-          {error && <div className="error">{error}</div>}
-          <button className="primary full" disabled={loggingIn} suppressHydrationWarning>
-            {loggingIn ? "Signing in..." : "Sign in securely"} <ArrowUpRight size={16} />
-          </button>
-          <small>
-            Sign in with your assigned Hijra Bank GRC username and password. Contact your GRC
-            Administrator for role access or password resets.
-          </small>
-        </form>
-        <div className="login-decoration">
-          <div className="orb orb1" />
-          <div className="orb orb2" />
-          <div className="login-copy">
-            <b>Govern with confidence.</b>
-            <span>Measure risk. Prove control. Improve continuously.</span>
-          </div>
-        </div>
+            >
+              {loggingIn ? "Signing in..." : "Sign in securely"}
+            </button>
+
+            <p className="hb-auth-hint">
+              Sign in with your assigned Hijra Bank Technology GRC username and password. Contact
+              your GRC Administrator for role access or password resets.
+            </p>
+
+            <div className="hb-auth-footer">
+              © Hijra Bank • Technology GRC Platform • Technology GRC
+            </div>
+          </form>
+        </main>
       </div>
     );
   }

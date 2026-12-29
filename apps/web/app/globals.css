@@ -2059,3 +2059,374 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
 @media(max-width:960px){.ka-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.ka-stats{grid-template-columns:1fr}}
 
+/* Hijra Bank Banking GRC Split-Screen Login (Mockup Match) */
+.hb-login{
+  min-height:100vh;
+  width:100%;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  background:#f5f7fa;
+  font-family:'Segoe UI',system-ui,-apple-system,Arial,sans-serif;
+}
+.hb-hero-panel{
+  position:relative;
+  overflow:hidden;
+  background:#0736a8 url('/assets/grc360/hijra-grc-login-bg.jpg') center/cover no-repeat;
+  color:#fff;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:48px clamp(28px,4vw,60px);
+}
+.hb-hero-panel::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(160deg,rgba(6,44,148,.18) 0%,rgba(5,31,110,.34) 100%);
+  pointer-events:none;
+}
+.hb-hero-inner{
+  position:relative;
+  z-index:2;
+  width:100%;
+  max-width:640px;
+  display:grid;
+  grid-template-columns:minmax(0,1.38fr) minmax(132px,.62fr);
+  align-items:center;
+  gap:24px;
+}
+.hb-hero-copy{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  min-width:0;
+}
+.hb-brand-lockup{
+  display:flex;
+  align-items:center;
+  gap:14px;
+  margin-bottom:44px;
+}
+.hb-brand-emblem{
+  width:64px;
+  height:64px;
+  object-fit:contain;
+  flex-shrink:0;
+  filter:drop-shadow(0 6px 14px rgba(0,0,0,.28));
+}
+.hb-brand-text{
+  display:flex;
+  flex-direction:column;
+  line-height:1.18;
+  color:#fff;
+}
+.hb-brand-am{
+  font-size:17px;
+  font-weight:700;
+  letter-spacing:.2px;
+}
+.hb-brand-en{
+  font-size:21px;
+  font-weight:800;
+  letter-spacing:.6px;
+}
+.hb-brand-ar{
+  font-size:17px;
+  font-weight:700;
+  text-align:left;
+  margin-top:1px;
+}
+.hb-hero-kicker{
+  margin:0 0 10px;
+  font-size:clamp(24px,2.2vw,32px);
+  font-weight:800;
+  letter-spacing:.3px;
+  line-height:1.1;
+  color:#fff;
+}
+.hb-hero-subline{
+  margin:0 0 38px;
+  max-width:340px;
+  font-size:16px;
+  line-height:1.45;
+  color:rgba(241,245,255,.94);
+  font-weight:400;
+}
+.hb-hero-headline{
+  margin:0 0 28px;
+  font-size:clamp(34px,3.6vw,52px);
+  font-weight:800;
+  line-height:1.06;
+  letter-spacing:-.8px;
+  color:#fff;
+}
+.hb-hero-line{
+  display:block;
+}
+.hb-hero-bullets{
+  list-style:disc;
+  padding-left:20px;
+  margin:0;
+  display:flex;
+  flex-direction:column;
+  gap:11px;
+  font-size:16px;
+  line-height:1.4;
+  color:rgba(241,245,255,.95);
+  font-weight:400;
+}
+.hb-hero-bullets li::marker{
+  color:#bfdbfe;
+}
+.hb-hero-icons{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:14px;
+  align-self:center;
+  justify-items:center;
+  padding-top:16px;
+}
+.hb-glyph-tile{
+  width:56px;
+  height:56px;
+  border-radius:13px;
+  display:grid;
+  place-items:center;
+  color:#bae6fd;
+  background:rgba(14,116,244,.16);
+  border:1px solid rgba(125,211,252,.38);
+  box-shadow:0 0 18px rgba(56,189,248,.22),inset 0 0 12px rgba(186,230,253,.1);
+  backdrop-filter:blur(2px);
+  transition:transform .2s cubic-bezier(.22,1,.36,1),border-color .2s ease,box-shadow .2s ease;
+}
+.hb-glyph-tile:hover{
+  transform:translateY(-2px) scale(1.05);
+  border-color:rgba(186,230,253,.75);
+  box-shadow:0 0 24px rgba(56,189,248,.42),inset 0 0 14px rgba(186,230,253,.2);
+}
+
+.hb-auth-pane{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:32px 24px;
+  background:#f5f7fa;
+  overflow-y:auto;
+}
+.hb-auth-card{
+  width:min(504px,100%);
+  background:#fff;
+  border:1px solid #e3e8f0;
+  border-radius:14px;
+  padding:40px 38px 30px;
+  box-shadow:0 16px 42px rgba(15,23,42,.07),0 2px 8px rgba(15,23,42,.03);
+}
+.hb-auth-card.hb-setup-card{
+  width:min(520px,100%);
+  padding:32px 32px 26px;
+}
+.hb-auth-title{
+  margin:0;
+  font-size:23.5px;
+  font-weight:800;
+  letter-spacing:-.35px;
+  color:#0f172a;
+  text-align:center;
+  line-height:1.22;
+}
+.hb-auth-subtitle{
+  margin:8px 0 30px;
+  font-size:14px;
+  color:#475569;
+  text-align:center;
+  line-height:1.45;
+}
+.hb-field{
+  margin-bottom:18px;
+}
+.hb-field-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:7px;
+}
+.hb-field-head label,
+.hb-field > label{
+  display:block;
+  font-size:13.5px;
+  font-weight:600;
+  color:#1e293b;
+  margin:0;
+}
+.hb-field > label{
+  margin-bottom:7px;
+}
+.hb-forgot-btn{
+  border:0;
+  background:transparent;
+  padding:0;
+  font-size:12.5px;
+  font-weight:600;
+  color:#334155;
+  cursor:pointer;
+  transition:color .15s ease;
+}
+.hb-forgot-btn:hover{
+  color:#0a46c6;
+  text-decoration:underline;
+}
+.hb-forgot-btn:focus-visible{
+  outline:2px solid #0a46c6;
+  outline-offset:2px;
+  border-radius:3px;
+}
+.hb-input-wrap{
+  position:relative;
+  display:flex;
+  align-items:center;
+}
+.hb-input-icon{
+  position:absolute;
+  left:13px;
+  color:#64748b;
+  pointer-events:none;
+  display:grid;
+  place-items:center;
+}
+.hb-input-wrap input,
+.hb-auth-card .setup-section input:not([type="checkbox"]){
+  width:100%;
+  height:44px;
+  border:1px solid #cbd5e1;
+  border-radius:7px;
+  background:#fff;
+  color:#0f172a;
+  font-size:14px;
+  outline:0;
+  transition:border-color .16s ease,box-shadow .16s ease;
+}
+.hb-input-wrap input{
+  padding:0 14px 0 40px;
+}
+.hb-input-wrap input::placeholder{
+  color:#94a3b8;
+}
+.hb-input-wrap input:focus,
+.hb-auth-card .setup-section input:not([type="checkbox"]):focus{
+  border-color:#0a46c6;
+  box-shadow:0 0 0 3px rgba(10,70,198,.14);
+}
+.hb-submit-btn{
+  width:100%;
+  height:44px;
+  margin-top:8px;
+  border:0;
+  border-radius:7px;
+  background:#0a46c6;
+  color:#fff;
+  font-size:14px;
+  font-weight:600;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  cursor:pointer;
+  box-shadow:0 4px 12px rgba(10,70,198,.24);
+  transition:background-color .16s ease,transform .14s ease,box-shadow .16s ease;
+}
+.hb-submit-btn:hover:not(:disabled){
+  background:#0839a6;
+  transform:translateY(-1px);
+  box-shadow:0 6px 16px rgba(10,70,198,.3);
+}
+.hb-submit-btn:active:not(:disabled){
+  transform:translateY(0);
+}
+.hb-submit-btn:focus-visible{
+  outline:2px solid #0a46c6;
+  outline-offset:2px;
+}
+.hb-submit-btn:disabled{
+  opacity:.72;
+  cursor:not-allowed;
+}
+.hb-help-note{
+  margin:14px 0 0;
+  padding:10px 12px;
+  background:#eff6ff;
+  border:1px solid #bfdbfe;
+  border-radius:7px;
+  color:#1e3a8a;
+  font-size:12.5px;
+  line-height:1.45;
+  text-align:center;
+}
+.hb-error-box{
+  margin:0 0 12px;
+  padding:10px 12px;
+  background:#fff1f2;
+  border:1px solid #fecdd3;
+  border-radius:7px;
+  color:#be123c;
+  font-size:12.5px;
+  line-height:1.4;
+}
+.hb-auth-hint{
+  margin:18px 0 0;
+  font-size:12px;
+  line-height:1.5;
+  color:#475569;
+  text-align:center;
+}
+.hb-auth-footer{
+  margin-top:24px;
+  padding-top:16px;
+  border-top:1px solid #e5eaf1;
+  font-size:11.5px;
+  color:#475569;
+  text-align:center;
+}
+.hb-session-status{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+  padding:18px 0;
+  color:#334155;
+  font-size:14px;
+  font-weight:500;
+}
+
+.hb-session-status .spin{
+  animation:hbSpin 1s linear infinite;
+}
+@keyframes hbSpin{
+  from{transform:rotate(0deg)}
+  to{transform:rotate(360deg)}
+}
+
+@media(max-width:1024px){
+  .hb-hero-inner{grid-template-columns:1fr;gap:24px}
+  .hb-hero-icons{grid-template-columns:repeat(6,1fr);gap:10px;padding-top:8px;justify-self:start}
+  .hb-glyph-tile{width:46px;height:46px}
+}
+@media(max-width:860px){
+  .hb-login{grid-template-columns:1fr}
+  .hb-hero-panel{padding:36px 24px 32px}
+  .hb-brand-lockup{margin-bottom:24px}
+  .hb-hero-subline{margin-bottom:22px}
+  .hb-hero-headline{margin-bottom:18px}
+  .hb-auth-pane{padding:28px 16px 40px}
+  .hb-auth-card{padding:30px 22px 24px}
+}
+@media(max-width:480px){
+  .hb-hero-icons{grid-template-columns:repeat(6,1fr);gap:7px;width:100%}
+  .hb-glyph-tile{width:40px;height:40px;border-radius:10px}
+}
+@media(prefers-reduced-motion:reduce){
+  .hb-glyph-tile,.hb-submit-btn{transition:none!important;transform:none!important}
+  .hb-session-status .spin{animation:none!important}
+}
+
+

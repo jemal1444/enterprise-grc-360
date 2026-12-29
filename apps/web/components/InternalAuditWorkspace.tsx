@@ -2515,6 +2515,7 @@ export default function InternalAuditWorkspace({
                                   <AnimatePresence initial={false}>
                                     {isSelected && (
                                       <motion.span
+                                        key={`ia-res-pill-bg-${item.id}-${rKey}`}
                                         layoutId={`ia-res-pill-bg-${item.id}`}
                                         initial={{ opacity: 0, scale: 0.84 }}
                                         animate={{ opacity: 1, scale: 1 }}
@@ -4580,12 +4581,12 @@ export default function InternalAuditWorkspace({
                       ref: seed.itemRef,
                       result: seed.result,
                     }))
-                ).map((ctl) => {
+                ).map((ctl, ctlIdx) => {
                   const meta = AI_CONTROL_META[ctl.ref];
                   const statusSlug = ctl.result.toLowerCase().replace("/", "");
                   return (
                     <button
-                      key={ctl.ref}
+                      key={`${ctl.ref}-${ctlIdx}`}
                       type="button"
                       className={`ia-record-ctl-chip status-${statusSlug}`}
                       title={meta ? `${ctl.ref}: ${meta.scopeLabel} (${ctl.result})` : ctl.ref}
@@ -6128,7 +6129,7 @@ export default function InternalAuditWorkspace({
           transition={{ duration: 0.24, ease: REPORT_EASE }}
           className="ia-is-dossier"
         >
-          <motion.div {...REPORT_HEADER_MOTION} className="ia-header-bar no-print">
+          <motion.div key="ai-compliance-header" {...REPORT_HEADER_MOTION} className="ia-header-bar no-print">
             <div>
               <div className="eyebrow">
                 IS AUDIT ASSESSMENT CONTROL · INTERACTIVE COMPLIANCE CHECKLIST
@@ -6357,6 +6358,7 @@ export default function InternalAuditWorkspace({
                                         <AnimatePresence initial={false}>
                                           {isSelected && (
                                             <motion.span
+                                              key={`ia-fw-pill-bg-${item.id}-${rKey}`}
                                               layoutId={`ia-fw-pill-bg-${item.id}`}
                                               initial={{ opacity: 0, scale: 0.84 }}
                                               animate={{ opacity: 1, scale: 1 }}
@@ -7304,6 +7306,7 @@ export default function InternalAuditWorkspace({
         <AnimatePresence>
           {mappingModalOpen && (
             <motion.div
+              key="ia-mapping-modal-overlay"
               className="overlay"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
