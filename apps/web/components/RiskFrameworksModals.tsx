@@ -15,7 +15,9 @@ export type RfCollectionKey =
   | "cosoObjectives"
   | "iso27005Risks"
   | "biaRecords"
-  | "aiRiskRecords";
+  | "aiRiskRecords"
+  | "iso37000Charter"
+  | "iso37301Obligations";
 
 interface ReqAssessModalProps {
   requirement: RiskFrameworkRequirement | null;
@@ -216,6 +218,8 @@ const COLLECTION_TITLE: Record<RfCollectionKey, string> = {
   iso27005Risks: "Asset-Threat-Vulnerability Risk (ISO/IEC 27005)",
   biaRecords: "Business Impact Analysis Entry (ISO 22301)",
   aiRiskRecords: "AI System Risk Profile (NIST AI RMF)",
+  iso37000Charter: "Governance Charter & Mandate (ISO 37000)",
+  iso37301Obligations: "Compliance Obligation & KCI (ISO 37301)",
 };
 
 function defaultDraft(
@@ -236,6 +240,12 @@ function defaultDraft(
   }
   if (collection === "biaRecords") {
     return { refCode: "", processName: "", businessUnit: "", tier: "TIER_1", mtpdHours: 4, rtoHours: 2, rpoMinutes: 15, impact2h: "HIGH", impact24h: "SEVERE", impact72h: "SEVERE", recoveryStrategy: "", dependencies: "", lastTestDate: "", testOutcome: "NOT_TESTED", owner: "" };
+  }
+  if (collection === "iso37000Charter") {
+    return { refCode: "", principleRef: "P1", bodyOrRole: "", charterItem: "", decisionRights: "", kpiMetric: "", status: "DRAFT", owner: "", approvalDate: "" };
+  }
+  if (collection === "iso37301Obligations") {
+    return { refCode: "", sourceType: "REGULATOR", obligationTitle: "", authority: "", kciMetric: "", controlRef: "", complianceStatus: "NOT_ASSESSED", owner: "", nextReviewDate: "" };
   }
   return { refCode: "", systemName: "", businessUnit: "", vendorOrModel: "", riskTier: "LIMITED", rmfStage: "MAP", dataResidency: "PENDING", humanOversight: "HUMAN_IN_LOOP", biasStatus: "NOT_TESTED", explainabilityStatus: "NOT_ASSESSED", owner: "", nextReviewDate: "", status: "PILOT" };
 }
@@ -690,6 +700,108 @@ export function RegisterRecordModal({
                   <option value="RESTRICTED">Restricted</option>
                   <option value="RETIRED">Retired</option>
                 </select>
+              </label>
+              <label className="rf-field">
+                Next review date
+                <input type="date" value={String(draft.nextReviewDate || "")} onChange={(e) => setField("nextReviewDate", e.target.value)} />
+              </label>
+            </div>
+          )}
+
+          {collection === "iso37000Charter" && (
+            <div className="rf-form-grid">
+              <label className="rf-field">
+                Ref code
+                <input value={String(draft.refCode || "")} onChange={(e) => setField("refCode", e.target.value)} placeholder="Auto (e.g., GOV-001)" />
+              </label>
+              <label className="rf-field">
+                ISO 37000 principle
+                <select value={String(draft.principleRef || "P1")} onChange={(e) => setField("principleRef", e.target.value)}>
+                  {["P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11"].map((p) => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="rf-field rf-span2">
+                Charter item / governance mandate *
+                <input required value={String(draft.charterItem || "")} onChange={(e) => setField("charterItem", e.target.value)} placeholder="e.g., Board Risk Committee Oversight Mandate" />
+              </label>
+              <label className="rf-field">
+                Committee / body / role
+                <input value={String(draft.bodyOrRole || "")} onChange={(e) => setField("bodyOrRole", e.target.value)} placeholder="e.g., Board Risk & IT Committee" />
+              </label>
+              <label className="rf-field">
+                Status
+                <select value={String(draft.status || "DRAFT")} onChange={(e) => setField("status", e.target.value)}>
+                  <option value="DRAFT">Draft</option>
+                  <option value="UNDER_REVIEW">Under Review</option>
+                  <option value="ACTIVE">Active / Approved</option>
+                  <option value="GAP">Gap Identified</option>
+                </select>
+              </label>
+              <label className="rf-field rf-span2">
+                Decision rights / authority scope
+                <textarea rows={2} value={String(draft.decisionRights || "")} onChange={(e) => setField("decisionRights", e.target.value)} />
+              </label>
+              <label className="rf-field">
+                Strategic KPI metric
+                <input value={String(draft.kpiMetric || "")} onChange={(e) => setField("kpiMetric", e.target.value)} placeholder="e.g., 100% quarterly charter reviews" />
+              </label>
+              <label className="rf-field">
+                Owner
+                <input value={String(draft.owner || "")} onChange={(e) => setField("owner", e.target.value)} />
+              </label>
+              <label className="rf-field">
+                Approval date
+                <input type="date" value={String(draft.approvalDate || "")} onChange={(e) => setField("approvalDate", e.target.value)} />
+              </label>
+            </div>
+          )}
+
+          {collection === "iso37301Obligations" && (
+            <div className="rf-form-grid">
+              <label className="rf-field">
+                Ref code
+                <input value={String(draft.refCode || "")} onChange={(e) => setField("refCode", e.target.value)} placeholder="Auto (e.g., CMS-001)" />
+              </label>
+              <label className="rf-field">
+                Source type
+                <select value={String(draft.sourceType || "REGULATOR")} onChange={(e) => setField("sourceType", e.target.value)}>
+                  <option value="REGULATOR">Regulator Directive</option>
+                  <option value="LAW">Law / Proclamation</option>
+                  <option value="CONTRACT">Contract / SLA</option>
+                  <option value="POLICY">Internal Policy</option>
+                  <option value="SHARIAH">Shariah Ruling</option>
+                </select>
+              </label>
+              <label className="rf-field rf-span2">
+                Obligation title *
+                <input required value={String(draft.obligationTitle || "")} onChange={(e) => setField("obligationTitle", e.target.value)} placeholder="e.g., NBE Cyber Security Incident Notification Window" />
+              </label>
+              <label className="rf-field">
+                Issuing authority
+                <input value={String(draft.authority || "")} onChange={(e) => setField("authority", e.target.value)} placeholder="e.g., NBE / INSA / PCI SSC" />
+              </label>
+              <label className="rf-field">
+                Compliance status
+                <select value={String(draft.complianceStatus || "NOT_ASSESSED")} onChange={(e) => setField("complianceStatus", e.target.value)}>
+                  <option value="NOT_ASSESSED">Not Assessed</option>
+                  <option value="COMPLIANT">Compliant</option>
+                  <option value="PARTIAL">Partial</option>
+                  <option value="NON_COMPLIANT">Non-Compliant</option>
+                </select>
+              </label>
+              <label className="rf-field">
+                Linked KCI metric
+                <input value={String(draft.kciMetric || "")} onChange={(e) => setField("kciMetric", e.target.value)} placeholder="e.g., KCI-04 Patch SLA %" />
+              </label>
+              <label className="rf-field">
+                Control reference
+                <input value={String(draft.controlRef || "")} onChange={(e) => setField("controlRef", e.target.value)} placeholder="e.g., CTRL-CYB-012" />
+              </label>
+              <label className="rf-field">
+                Owner
+                <input value={String(draft.owner || "")} onChange={(e) => setField("owner", e.target.value)} />
               </label>
               <label className="rf-field">
                 Next review date

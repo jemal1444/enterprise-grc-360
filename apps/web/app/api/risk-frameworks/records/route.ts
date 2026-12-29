@@ -5,6 +5,8 @@ import {
   type BiaRecord,
   type CosoObjectiveLink,
   type Iso27005RiskRecord,
+  type Iso37000CharterRecord,
+  type Iso37301ObligationRecord,
   type NistAiRiskRecord,
   type RiskAppetiteStatement,
   type RiskFrameworkId,
@@ -27,7 +29,9 @@ type CollectionKey =
   | "cosoObjectives"
   | "iso27005Risks"
   | "biaRecords"
-  | "aiRiskRecords";
+  | "aiRiskRecords"
+  | "iso37000Charter"
+  | "iso37301Obligations";
 
 const COLLECTION_TO_FRAMEWORK: Record<CollectionKey, RiskFrameworkId> = {
   appetiteStatements: "ISO_31000",
@@ -36,6 +40,8 @@ const COLLECTION_TO_FRAMEWORK: Record<CollectionKey, RiskFrameworkId> = {
   iso27005Risks: "ISO_27005",
   biaRecords: "ISO_22301",
   aiRiskRecords: "NIST_AI_RMF",
+  iso37000Charter: "ISO_37000",
+  iso37301Obligations: "ISO_37301",
 };
 
 function clamp1to5(val: unknown, fallback = 3): 1 | 2 | 3 | 4 | 5 {
@@ -292,6 +298,61 @@ export async function POST(req: NextRequest) {
       updatedAt: now,
     };
     rf.aiRiskRecords.unshift(rec);
+    created = rec;
+    targetRef = refCode;
+  } else if (body.collection === "iso37000Charter") {
+    if (!Array.isArray(rf.iso37000Charter)) rf.iso37000Charter = [];
+    const charterItem = cleanStr(d.charterItem, 300);
+    if (!charterItem) {
+      return NextResponse.json({ message: "Charter item title is required." }, { status: 400 });
+    }
+    const statusSet = new Set(["ACTIVE", "UNDER_REVIEW", "GAP", "DRAFT"]);
+    const refCode = cleanStr(d.refCode, 40) || `GOV-${String(rf.iso37000Charter.length + 1).padStart(3, "0")}`;
+    const rec: Iso37000CharterRecord = {
+      id,
+      refCode,
+      principleRef: cleanStr(d.principleRef, 20) || "P1",
+      bodyOrRole: cleanStr(d.bodyOrRole, 160),
+      charterItem,
+      decisionRights: cleanStr(d.decisionRights, 400),
+      kpiMetric: cleanStr(d.kpiMetric, 200),
+      status: statusSet.has(String(d.status))
+        ? (d.status as Iso37000CharterRecord["status"])
+        : "DRAFT",
+      owner: cleanStr(d.owner, 120),
+      approvalDate: cleanDate(d.approvalDate),
+      updatedAt: now,
+    };
+    rf.iso37000Charter.unshift(rec);
+    created = rec;
+    targetRef = refCode;
+  } else if (body.collection === "iso37301Obligations") {
+    if (!Array.isArray(rf.iso37301Obligations)) rf.iso37301Obligations = [];
+    const obligationTitle = cleanStr(d.obligationTitle, 300);
+    if (!obligationTitle) {
+      return NextResponse.json({ message: "Obligation title is required." }, { status: 400 });
+    }
+    const sourceSet = new Set(["LAW", "REGULATOR", "CONTRACT", "POLICY", "SHARIAH"]);
+    const statusSet = new Set(["COMPLIANT", "PARTIAL", "NON_COMPLIANT", "NOT_ASSESSED"]);
+    const refCode = cleanStr(d.refCode, 40) || `CMS-${String(rf.iso37301Obligations.length + 1).padStart(3, "0")}`;
+    const rec: Iso37301ObligationRecord = {
+      id,
+      refCode,
+      sourceType: sourceSet.has(String(d.sourceType))
+        ? (d.sourceType as Iso37301ObligationRecord["sourceType"])
+        : "REGULATOR",
+      obligationTitle,
+      authority: cleanStr(d.authority, 160),
+      kciMetric: cleanStr(d.kciMetric, 200),
+      controlRef: cleanStr(d.controlRef, 120),
+      complianceStatus: statusSet.has(String(d.complianceStatus))
+        ? (d.complianceStatus as Iso37301ObligationRecord["complianceStatus"])
+        : "NOT_ASSESSED",
+      owner: cleanStr(d.owner, 120),
+      nextReviewDate: cleanDate(d.nextReviewDate),
+      updatedAt: now,
+    };
+    rf.iso37301Obligations.unshift(rec);
     created = rec;
     targetRef = refCode;
   }

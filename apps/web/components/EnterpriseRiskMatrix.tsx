@@ -45,6 +45,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import KpiEmailAlertsPanel from "@/components/KpiEmailAlertsPanel";
 import RiskMatrixReportModal from "@/components/RiskMatrixReportModal";
 import { normalizeArrayPayload } from "@/lib/api-normalize";
 import { refreshClientSession } from "@/lib/client-session";
@@ -1411,6 +1412,8 @@ export default function EnterpriseRiskMatrix({
           </div>
         </div>
       )}
+
+      <KpiEmailAlertsPanel apiBase={apiBase} token={token} onNotify={onNotify} />
 
       <div className="rm-filter-bar" role="region" aria-label="Enterprise Risk module filters">
         <div className="rm-header-search">

@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BookOpen,
   BrainCircuit,
+  ClipboardCheck,
   Clock,
   Compass,
   Download,
@@ -19,6 +20,7 @@ import {
   Plus,
   Printer,
   RefreshCw,
+  Scale,
   Search,
   Shield,
   Target,
@@ -29,11 +31,15 @@ import {
   computeRiskRatingLabel,
   FRAMEWORK_CATEGORY_LABELS,
   ISO_31000_GUIDELINES,
+  ISO_37000_PRINCIPLES,
+  ISO_37301_GUIDELINES,
   type BiaRecord,
   type CosoObjectiveLink,
   type FrameworkCategory,
   type IecTechniqueRef,
   type Iso27005RiskRecord,
+  type Iso37000CharterRecord,
+  type Iso37301ObligationRecord,
   type NistAiRiskRecord,
   type RequirementStatus,
   type RiskAppetiteStatement,
@@ -104,6 +110,8 @@ const FRAMEWORK_COLLECTION: Record<RiskFrameworkId, RfCollectionKey> = {
   ISO_27005: "iso27005Risks",
   ISO_22301: "biaRecords",
   NIST_AI_RMF: "aiRiskRecords",
+  ISO_37000: "iso37000Charter",
+  ISO_37301: "iso37301Obligations",
 };
 
 const FRAMEWORK_REGISTER_LABEL: Record<RiskFrameworkId, string> = {
@@ -113,6 +121,8 @@ const FRAMEWORK_REGISTER_LABEL: Record<RiskFrameworkId, string> = {
   ISO_27005: "ATVC Risk Register",
   ISO_22301: "Business Impact Analysis",
   NIST_AI_RMF: "AI System Risk Register",
+  ISO_37000: "Governance Charter & Mandate Register",
+  ISO_37301: "Compliance Obligations & KCI Register",
 };
 
 function fwIcon(id: RiskFrameworkId, size = 17) {
@@ -129,6 +139,10 @@ function fwIcon(id: RiskFrameworkId, size = 17) {
       return <Clock size={size} />;
     case "NIST_AI_RMF":
       return <BrainCircuit size={size} />;
+    case "ISO_37000":
+      return <Scale size={size} />;
+    case "ISO_37301":
+      return <ClipboardCheck size={size} />;
   }
 }
 
@@ -142,17 +156,17 @@ function statusLabel(raw: string): string {
 function toneClass(raw: string): string {
   const s = raw.toUpperCase();
   if (
-    ["IMPLEMENTED", "WITHIN_APPETITE", "ON_TRACK", "PASS", "VERIFIED", "ACCEPTED", "CLOSED", "COMPLETED", "REVIEWED", "DOCUMENTED", "ON_PREM_ET"].includes(s)
+    ["IMPLEMENTED", "WITHIN_APPETITE", "ON_TRACK", "PASS", "VERIFIED", "ACCEPTED", "CLOSED", "COMPLETED", "REVIEWED", "DOCUMENTED", "ON_PREM_ET", "ACTIVE", "COMPLIANT"].includes(s)
   ) {
     return "rf-tone-good";
   }
   if (
-    ["GAP", "BREACHED", "OFF_TRACK", "FAIL", "CRITICAL", "UNACCEPTABLE", "ISSUE_FOUND", "OPAQUE", "NONE", "SEVERE"].includes(s)
+    ["GAP", "BREACHED", "OFF_TRACK", "FAIL", "CRITICAL", "UNACCEPTABLE", "ISSUE_FOUND", "OPAQUE", "NONE", "SEVERE", "NON_COMPLIANT"].includes(s)
   ) {
     return "rf-tone-bad";
   }
   if (
-    ["PARTIAL", "NEAR_LIMIT", "AT_RISK", "HIGH", "PASS_WITH_GAPS", "IN_PROGRESS", "TESTING", "PENDING_ACCEPTANCE", "CROSS_BORDER_REVIEW"].includes(s)
+    ["PARTIAL", "NEAR_LIMIT", "AT_RISK", "HIGH", "PASS_WITH_GAPS", "IN_PROGRESS", "TESTING", "PENDING_ACCEPTANCE", "CROSS_BORDER_REVIEW", "UNDER_REVIEW"].includes(s)
   ) {
     return "rf-tone-warn";
   }
@@ -389,6 +403,12 @@ export default function RiskFrameworksWorkspace({
       if (id === "COSO_ERM") {
         return data.state.cosoObjectives.filter((r) => r.alignmentStatus === "OFF_TRACK").length;
       }
+      if (id === "ISO_37000") {
+        return (data.state.iso37000Charter || []).filter((r) => r.status === "GAP").length;
+      }
+      if (id === "ISO_37301") {
+        return (data.state.iso37301Obligations || []).filter((r) => r.complianceStatus === "NON_COMPLIANT").length;
+      }
       return 0;
     },
     [data]
@@ -505,10 +525,10 @@ export default function RiskFrameworksWorkspace({
     <div className="rf-root">
       <div className="rf-head">
         <div>
-          <div className="rf-kicker">Enterprise Risk Governance · Six Core Standards</div>
-          <h2 className="rf-title">Risk Management Frameworks Hub</h2>
+          <div className="rf-kicker">Enterprise GRC Governance · Eight Core Standards</div>
+          <h2 className="rf-title">Risk, Governance &amp; Compliance Frameworks Hub</h2>
           <p className="rf-sub">
-            Operationalize ISO 31000, IEC 31010, COSO ERM, ISO/IEC 27005, ISO 22301, and NIST AI RMF in one bank-ready workspace with live registers, clause assessments, and audit trail logging.
+            Operationalize ISO 37000, ISO 31000, ISO 37301, IEC 31010, COSO ERM, ISO/IEC 27005, ISO 22301, and NIST AI RMF in one bank-ready workspace with live registers, clause assessments, and audit trail logging.
           </p>
         </div>
         <div className="rf-actions no-print">
@@ -539,7 +559,9 @@ export default function RiskFrameworksWorkspace({
         {(
           [
             { key: "OVERVIEW", label: "Overview" },
+            { key: "ISO_37000", label: "ISO 37000" },
             { key: "ISO_31000", label: "ISO 31000" },
+            { key: "ISO_37301", label: "ISO 37301" },
             { key: "IEC_31010", label: "IEC 31010" },
             { key: "COSO_ERM", label: "COSO ERM" },
             { key: "ISO_27005", label: "ISO/IEC 27005" },
@@ -681,7 +703,7 @@ export default function RiskFrameworksWorkspace({
                   / {data.overview.totalGaps} gaps
                 </span>
               </div>
-              <div className="rf-kpi-sub">Across 6 active standards</div>
+              <div className="rf-kpi-sub">Across 8 active standards</div>
             </div>
             <div className="rf-kpi">
               <div className="rf-kpi-label">Framework Register Records</div>
@@ -707,7 +729,7 @@ export default function RiskFrameworksWorkspace({
           {filteredDefinitions.length === 0 ? (
             <div className="rf-empty">
               <b>No risk frameworks match your active filters</b>
-              <p>Adjust your search keyword, category, or compliance filter to view all six standards.</p>
+              <p>Adjust your search keyword, category, or compliance filter to view all eight standards.</p>
               <button type="button" onClick={clearAllFilters} className="secondary" style={{ marginTop: 12 }}>
                 Reset Filters
               </button>
@@ -972,6 +994,64 @@ export default function RiskFrameworksWorkspace({
                   )}
                 </>
               )}
+            </div>
+          )}
+
+          {activeDef.id === "ISO_37000" && (
+            <div className="rf-panel">
+              <div className="rf-panel-head">
+                <div>
+                  <h4 style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                    <Scale size={15} color="#182e4b" />
+                    ISO 37000:2021 — 11 Principles of Governance
+                  </h4>
+                  <p>Board direction, accountability, ethics, data-driven decisions, and long-term banking viability.</p>
+                </div>
+              </div>
+              <div className="rf-guide-grid">
+                {ISO_37000_PRINCIPLES.map((item) => (
+                  <div key={item.ref} className="rf-guide-card">
+                    <div className="rf-guide-card-head">
+                      <h5>{item.title}</h5>
+                      <span className="rf-mono">{item.ref}</span>
+                    </div>
+                    <p>{item.guidance}</p>
+                    <div className="rf-guide-check">
+                      <b>Banking checkpoint: </b>
+                      {item.bankingCheckpoint}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {activeDef.id === "ISO_37301" && (
+            <div className="rf-panel">
+              <div className="rf-panel-head">
+                <div>
+                  <h4 style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+                    <ClipboardCheck size={15} color="#182e4b" />
+                    ISO 37301:2021 — Compliance Management System Guidelines
+                  </h4>
+                  <p>Certifiable CMS lifecycle connecting obligations, controls, KCIs, speak-up channels, and investigations.</p>
+                </div>
+              </div>
+              <div className="rf-guide-grid">
+                {ISO_37301_GUIDELINES.map((item) => (
+                  <div key={item.ref} className="rf-guide-card">
+                    <div className="rf-guide-card-head">
+                      <h5>{item.title}</h5>
+                      <span className="rf-mono">{item.ref}</span>
+                    </div>
+                    <p>{item.guidance}</p>
+                    <div className="rf-guide-check">
+                      <b>Banking checkpoint: </b>
+                      {item.bankingCheckpoint}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -1545,6 +1625,107 @@ function renderFrameworkRegister({
                 </tr>
               );
             })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (frameworkId === "ISO_37000") {
+    const rows = (state.iso37000Charter || []).filter(
+      (r: Iso37000CharterRecord) =>
+        !q ||
+        r.charterItem.toLowerCase().includes(q) ||
+        r.bodyOrRole.toLowerCase().includes(q) ||
+        r.refCode.toLowerCase().includes(q)
+    );
+    if (rows.length === 0) return emptyBlock("ISO 37000 governance charter records");
+    return (
+      <div className="rf-table-wrap">
+        <table className="rf-table">
+          <thead>
+            <tr>
+              <th>Ref / Principle</th>
+              <th>Charter Mandate &amp; Body</th>
+              <th>Decision Rights</th>
+              <th>Strategic KPI</th>
+              <th>Status</th>
+              <th>Owner / Approved</th>
+              <th className="rf-act no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <span className="rf-mono">{r.refCode}</span>
+                  <small>{r.principleRef}</small>
+                </td>
+                <td>
+                  <strong>{r.charterItem}</strong>
+                  <small>{r.bodyOrRole || "—"}</small>
+                </td>
+                <td>{r.decisionRights || "—"}</td>
+                <td>{r.kpiMetric || "—"}</td>
+                <td className={toneClass(r.status)}>{statusLabel(r.status)}</td>
+                <td>
+                  <div>{r.owner || "—"}</div>
+                  <small className="tabular-nums">{r.approvalDate || "Pending"}</small>
+                </td>
+                {rowActions(r as unknown as Record<string, unknown>, r.refCode)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  if (frameworkId === "ISO_37301") {
+    const rows = (state.iso37301Obligations || []).filter(
+      (r: Iso37301ObligationRecord) =>
+        !q ||
+        r.obligationTitle.toLowerCase().includes(q) ||
+        r.authority.toLowerCase().includes(q) ||
+        r.refCode.toLowerCase().includes(q)
+    );
+    if (rows.length === 0) return emptyBlock("ISO 37301 compliance obligations");
+    return (
+      <div className="rf-table-wrap">
+        <table className="rf-table">
+          <thead>
+            <tr>
+              <th>Ref / Source</th>
+              <th>Obligation &amp; Authority</th>
+              <th>Linked KCI / Control</th>
+              <th>Compliance</th>
+              <th>Owner / Review</th>
+              <th className="rf-act no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>
+                  <span className="rf-mono">{r.refCode}</span>
+                  <small>{statusLabel(r.sourceType)}</small>
+                </td>
+                <td>
+                  <strong>{r.obligationTitle}</strong>
+                  <small>{r.authority || "—"}</small>
+                </td>
+                <td>
+                  <div>{r.kciMetric || "—"}</div>
+                  <small className="rf-mono">{r.controlRef || "Unmapped"}</small>
+                </td>
+                <td className={toneClass(r.complianceStatus)}>{statusLabel(r.complianceStatus)}</td>
+                <td>
+                  <div>{r.owner || "—"}</div>
+                  <small className="tabular-nums">{r.nextReviewDate || "—"}</small>
+                </td>
+                {rowActions(r as unknown as Record<string, unknown>, r.refCode)}
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>

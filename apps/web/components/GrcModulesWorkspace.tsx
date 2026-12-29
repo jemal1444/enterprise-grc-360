@@ -2432,10 +2432,9 @@ export default function GrcModulesWorkspace({
             <div className="panel">
               <div className="panel-head" style={{ flexWrap: "wrap", gap: 10 }}>
                 <div>
-                  <h3>Live KRI &amp; KPI Threshold Monitoring</h3>
+                  <h3>Live KPI, KRI &amp; KCI Threshold Monitoring</h3>
                   <p>
-                    Record live operational readings; breach status (GREEN / AMBER / RED) is
-                    automatically evaluated against appetite thresholds.
+                    Track strategic performance (KPI), risk exposure (KRI), and control effectiveness (KCI) readings; breach status (GREEN / AMBER / RED) is evaluated automatically against thresholds.
                   </p>
                 </div>
                 {canEdit && (
@@ -2483,6 +2482,11 @@ export default function GrcModulesWorkspace({
                   </b>
                 </div>
               </div>
+              <div className="tabular-nums" style={{ fontSize: 11.5, color: "#475569", marginBottom: 12 }}>
+                {indicators.filter((i) => i.indicator_type === "KPI").length} KPI ·{" "}
+                {indicators.filter((i) => i.indicator_type === "KRI").length} KRI ·{" "}
+                {indicators.filter((i) => i.indicator_type === "KCI").length} KCI
+              </div>
 
               <div className="list-tools" style={{ marginBottom: 12 }}>
                 <div className="search" style={{ flex: 1 }}>
@@ -2498,9 +2502,10 @@ export default function GrcModulesWorkspace({
                   value={indTypeFilter}
                   onChange={(e) => setIndTypeFilter(e.target.value)}
                 >
-                  <option value="ALL">KPI &amp; KRI</option>
-                  <option value="KRI">KRI Only</option>
-                  <option value="KPI">KPI Only</option>
+                  <option value="ALL">KPI, KRI &amp; KCI</option>
+                  <option value="KRI">KRI Only (Risk)</option>
+                  <option value="KPI">KPI Only (Performance)</option>
+                  <option value="KCI">KCI Only (Control)</option>
                 </select>
                 <button
                   type="button"
@@ -2508,7 +2513,7 @@ export default function GrcModulesWorkspace({
                   disabled={filteredIndicators.length === 0}
                   onClick={() => {
                     downloadModuleCsv(
-                      "hijra-kpi-kri.csv",
+                      "hijra-kpi-kri-kci.csv",
                       [
                         "Code",
                         "Type",
@@ -2534,7 +2539,7 @@ export default function GrcModulesWorkspace({
                         ind.owner || "",
                       ])
                     );
-                    onNotify("KPI & KRI indicators exported to CSV");
+                    onNotify("KPI, KRI & KCI indicators exported to CSV");
                   }}
                 >
                   <Download size={14} /> Export CSV
@@ -4148,10 +4153,19 @@ export default function GrcModulesWorkspace({
                   Type
                   <select
                     value={String(formState.indicatorType || "KRI")}
-                    onChange={(e) => setFormState({ ...formState, indicatorType: e.target.value })}
+                    onChange={(e) => {
+                      const nextType = e.target.value;
+                      const currentCode = String(formState.code || "");
+                      const updatedCode =
+                        modalMode === "indicator-create" && /^(KPI|KRI|KCI)-\d+$/.test(currentCode)
+                          ? `${nextType}-${currentCode.split("-")[1]}`
+                          : currentCode;
+                      setFormState({ ...formState, indicatorType: nextType, code: updatedCode });
+                    }}
                   >
-                    <option value="KRI">KRI</option>
-                    <option value="KPI">KPI</option>
+                    <option value="KRI">KRI — Key Risk Indicator</option>
+                    <option value="KPI">KPI — Key Performance Indicator</option>
+                    <option value="KCI">KCI — Key Control Indicator</option>
                   </select>
                 </label>
                 <label style={{ gridColumn: "span 2" }}>

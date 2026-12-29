@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authenticate, computeBreachStatus, getStore, nextId, requireRoles } from "@/lib/grc-store";
+import { evaluateAndRecordBreachAlert } from "@/lib/kpi-alerts";
 
 export async function GET(req: NextRequest) {
   const auth = authenticate(req);
@@ -29,11 +30,18 @@ export async function POST(req: NextRequest) {
     String(body.direction || "LOWER_IS_BETTER").trim().toUpperCase() === "HIGHER_IS_BETTER"
       ? ("HIGHER_IS_BETTER" as const)
       : ("LOWER_IS_BETTER" as const);
+  const indicatorType = String(body.indicatorType).trim().toUpperCase();
+  if (!["KPI", "KRI", "KCI"].includes(indicatorType)) {
+    return NextResponse.json(
+      { error: "bad_request", message: "indicatorType must be KPI, KRI, or KCI" },
+      { status: 400 }
+    );
+  }
   const created = {
     id: nextId(),
     code,
     name: String(body.name).trim(),
-    indicator_type: String(body.indicatorType).trim().toUpperCase(),
+    indicator_type: indicatorType,
     domain: body.domain ? String(body.domain).trim() : "Enterprise Risk",
     threshold,
     current_value: currentValue,
@@ -47,5 +55,16 @@ export async function POST(req: NextRequest) {
     last_measured_at: new Date().toISOString(),
   };
   store.indicators.push(created);
-  return NextResponse.json(created, { status: 201 });
+
+  const alertTriggered = await evaluateAndRecordBreachAlert({
+    state: store.kpiAlerts,
+    indicator: created,
+    previousStatus: "NEW",
+    triggeredBy: session.username,
+  });
+
+  return NextResponse.json(
+    { ...created, alert_triggered: alertTriggered ? { id: alertTriggered.id, deliveryStatus: alertTriggered.deliveryStatus } : null },
+    { status: 201 }
+  );
 }

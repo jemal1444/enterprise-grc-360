@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { computeBreachStatus, getStore, requireRoles } from "@/lib/grc-store";
+import { evaluateAndRecordBreachAlert } from "@/lib/kpi-alerts";
 
 export async function PATCH(
   req: NextRequest,
@@ -8,10 +9,16 @@ export async function PATCH(
   const session = requireRoles(req, ["GRC_ADMIN"], "Only GRC Administrators can update indicators.");
   if (session instanceof NextResponse) return session;
   const { id } = await context.params;
-  const item = getStore().indicators.find((i) => i.id === Number(id));
+  const store = getStore();
+  const item = store.indicators.find((i) => i.id === Number(id));
   if (!item) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  const previousStatus = item.breach_status;
   const body = await req.json();
   if (typeof body.name === "string" && body.name.trim()) item.name = body.name.trim();
+  if (typeof body.indicatorType === "string") {
+    const t = body.indicatorType.trim().toUpperCase();
+    if (["KPI", "KRI", "KCI"].includes(t)) item.indicator_type = t;
+  }
   if (typeof body.domain === "string" && body.domain.trim()) item.domain = body.domain.trim();
   if (body.threshold !== undefined && Number.isFinite(Number(body.threshold))) item.threshold = Number(body.threshold);
   if (body.currentValue !== undefined && Number.isFinite(Number(body.currentValue))) {
@@ -30,5 +37,18 @@ export async function PATCH(
   if (typeof body.escalationNote === "string") item.escalation_note = body.escalationNote.trim() || null;
   item.breach_status = computeBreachStatus(item.current_value, item.threshold, item.direction);
   item.last_measured_at = new Date().toISOString();
-  return NextResponse.json(item);
+
+  const alertTriggered = await evaluateAndRecordBreachAlert({
+    state: store.kpiAlerts,
+    indicator: item,
+    previousStatus,
+    triggeredBy: session.username,
+  });
+
+  return NextResponse.json({
+    ...item,
+    alert_triggered: alertTriggered
+      ? { id: alertTriggered.id, deliveryStatus: alertTriggered.deliveryStatus }
+      : null,
+  });
 }

@@ -4,6 +4,7 @@ import {
   IEC_31010_TECHNIQUES,
   RISK_FRAMEWORK_DEFINITIONS,
   computeFrameworkSummary,
+  createInitialRiskFrameworksState,
 } from "@/lib/risk-frameworks-data";
 
 export async function GET(req: NextRequest) {
@@ -12,6 +13,14 @@ export async function GET(req: NextRequest) {
 
   const store = getStore();
   const state = store.riskFrameworks;
+  if (!Array.isArray(state.iso37000Charter)) state.iso37000Charter = [];
+  if (!Array.isArray(state.iso37301Obligations)) state.iso37301Obligations = [];
+  const seeded = createInitialRiskFrameworksState().requirements;
+  for (const reqTpl of seeded) {
+    if (!state.requirements.some((r) => r.id === reqTpl.id)) {
+      state.requirements.push(reqTpl);
+    }
+  }
 
   const summaries = RISK_FRAMEWORK_DEFINITIONS.map((def) =>
     computeFrameworkSummary(state, def.id)

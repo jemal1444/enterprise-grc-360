@@ -37,6 +37,14 @@ import {
   createInitialRiskFrameworksState,
   type RiskFrameworksStoreState,
 } from "./risk-frameworks-data";
+import {
+  createInitialIntegratedGrcState,
+  type IntegratedGrcStoreState,
+} from "./integrated-grc-data";
+import {
+  createInitialKpiAlertState,
+  type KpiAlertsStoreState,
+} from "./kpi-alerts";
 
 export interface WorkItem {
   id: number;
@@ -759,6 +767,8 @@ interface GrcStore {
   itGrc: ItGrcStoreState;
   cyberLandscape: CyberLandscapeState;
   riskFrameworks: RiskFrameworksStoreState;
+  integratedGrc: IntegratedGrcStoreState;
+  kpiAlerts: KpiAlertsStoreState;
 }
 
 function createInitialStore(): GrcStore {
@@ -908,6 +918,8 @@ function createInitialStore(): GrcStore {
     itGrc: createInitialItGrcState(),
     cyberLandscape: createInitialCyberLandscapeState(),
     riskFrameworks: createInitialRiskFrameworksState(),
+    integratedGrc: createInitialIntegratedGrcState(),
+    kpiAlerts: createInitialKpiAlertState(),
   };
 }
 
@@ -924,6 +936,8 @@ export function getStore(): GrcStore {
     if (!s.itGrc) s.itGrc = createInitialItGrcState();
     if (!s.cyberLandscape) s.cyberLandscape = createInitialCyberLandscapeState();
     if (!s.riskFrameworks) s.riskFrameworks = createInitialRiskFrameworksState();
+    if (!s.integratedGrc) s.integratedGrc = createInitialIntegratedGrcState();
+    if (!s.kpiAlerts) s.kpiAlerts = createInitialKpiAlertState();
     if (!s.controlDomains || s.controlDomains.length < 13 || !s.grcFrameworks || s.grcFrameworks.length < 25 || s.controls.length < 119) {
       const fresh = createInitialStore();
       s.controlDomains = fresh.controlDomains;

@@ -1946,7 +1946,9 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
 .rf-ref-strip-copy{max-width:740px}
 .rf-ref-strip-copy strong{display:block;font-size:12.5px;color:#182e4b}
 .rf-ref-strip-copy p{margin:3px 0 0;font-size:11.5px;line-height:1.5;color:#475569}
-@media(max-width:1100px){.rf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rf-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ig-lifecycle-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.ig-c{text-align:center!important;white-space:nowrap}
+@media(max-width:1100px){.rf-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rf-kpis,.ig-lifecycle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.rf-grid,.rf-kpis,.rf-form-grid,.rf-form-grid3,.rf-guide-grid{grid-template-columns:1fr}.rf-span2{grid-column:auto}.rf-search input{width:100%}.rf-banner-score{text-align:left}.rf-filter-controls{width:100%}}
 @media print{
   .rf-root .no-print{display:none!important}
@@ -1954,3 +1956,106 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
   .rf-table{min-width:0!important;font-size:9px!important}
   .rf-card,.rf-kpi,.rf-banner,.rf-panel,.rf-guide-card{break-inside:avoid;box-shadow:none!important}
 }
+
+/* Dashboard KPI Card Interactive Hover Scaling & Transitions */
+.dash-kpi-card,
+.stat,
+.cat-stat-card,
+.ia-iso-kpi-cell,
+.cl-kpi-card,
+.rf-kpi,
+.ia-rating-cell{
+  transition:transform .22s cubic-bezier(.22,1,.36,1),box-shadow .22s cubic-bezier(.22,1,.36,1),border-color .22s ease,background-color .22s ease;
+  will-change:transform;
+}
+.dash-kpi-card:hover,
+.stat:hover,
+.cat-stat-card:hover,
+.ia-iso-kpi-cell:hover,
+.cl-kpi-card:hover,
+.rf-kpi:hover,
+.ia-rating-cell:hover{
+  transform:translateY(-3px) scale(1.018);
+  box-shadow:0 10px 24px rgba(24,46,75,.11),0 2px 6px rgba(24,46,75,.05);
+}
+.dash-kpi-card:active,
+.stat:active,
+.cat-stat-card:active,
+.cl-kpi-card:active,
+.rf-kpi:active{
+  transform:translateY(-1px) scale(.996);
+  transition-duration:.1s;
+}
+.dash-kpi-card:focus-visible,
+.rf-kpi:focus-visible{
+  outline:2px solid #2563eb;
+  outline-offset:2px;
+}
+.dash-kpi-card .dash-kpi-icon,
+.stat .stat-icon{
+  transition:transform .22s cubic-bezier(.22,1,.36,1);
+}
+.dash-kpi-card:hover .dash-kpi-icon,
+.stat:hover .stat-icon{
+  transform:scale(1.08);
+}
+.stat:hover{border-color:#cbd5e1}
+.cat-stat-card:hover,
+.ia-iso-kpi-cell:hover,
+.cl-kpi-card:hover,
+.rf-kpi:hover{border-color:#94a3b8}
+.dash-kpi-card.kpi-blue:hover{border-color:#60a5fa}
+.dash-kpi-card.kpi-red:hover,.dash-kpi-card.kpi-rose:hover{border-color:#fda4af}
+.dash-kpi-card.kpi-amber:hover{border-color:#fdba74}
+.dash-kpi-card.kpi-green:hover{border-color:#86efac}
+.dash-kpi-card.kpi-indigo:hover{border-color:#a5b4fc}
+.rm-audit-kpi:hover{transform:translateY(-1px) scale(1.02);box-shadow:0 4px 10px rgba(24,46,75,.08)}
+
+@media(prefers-reduced-motion:reduce){
+  .dash-kpi-card,.stat,.cat-stat-card,.ia-iso-kpi-cell,.cl-kpi-card,.rf-kpi,.ia-rating-cell,.dash-kpi-card .dash-kpi-icon,.stat .stat-icon,.rm-audit-kpi{
+    transition:none!important;
+    transform:none!important;
+    will-change:auto;
+  }
+}
+
+/* KPI Threshold Email Alerts Panel (Enterprise Risk Workspace) */
+.ka-panel{margin:14px 0 18px;background:#fff;border:1px solid #dbe4ee;border-radius:11px;padding:15px 16px;display:flex;flex-direction:column;gap:12px}
+.ka-panel.has-breach{border-color:#fecdd3;background:linear-gradient(180deg,#fff9fa 0%,#fff 46%)}
+.ka-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ka-title{display:flex;align-items:flex-start;gap:10px;min-width:0}
+.ka-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex-shrink:0;background:#eef4fc;color:#182e4b;border:1px solid #d5e2f2}
+.ka-icon.alert{background:#fff1f2;color:#be123c;border-color:#fecdd3}
+.ka-title h3{margin:0;font-size:13.5px;font-weight:700;color:#182e4b}
+.ka-title p{margin:2px 0 0;font-size:11px;color:#64748b;line-height:1.45}
+.ka-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ka-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.ka-stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:2px;transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s ease,border-color .2s ease}
+.ka-stat:hover{transform:translateY(-2px) scale(1.015);box-shadow:0 6px 14px rgba(24,46,75,.07);border-color:#cbd5e1}
+.ka-stat.bad{background:#fff1f2;border-color:#fecdd3}
+.ka-stat.ok{background:#f0fdf4;border-color:#bbf7d0}
+.ka-stat small{font-size:10px;font-weight:600;color:#64748b}
+.ka-stat strong{font-size:15px;font-weight:800;color:#182e4b;line-height:1.2}
+.ka-stat.bad strong{color:#be123c}
+.ka-stat.ok strong{color:#15803d}
+.ka-stat span{font-size:10px;color:#64748b}
+.ka-body{display:flex;flex-direction:column;gap:10px;padding-top:4px;border-top:1px solid #eef2f7}
+.ka-breach-list{display:flex;flex-direction:column;gap:6px}
+.ka-breach-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#fff8f8;border:1px solid #fde2e5;border-radius:7px;padding:8px 11px;font-size:11px;color:#334155}
+.ka-breach-row.amber{background:#fffbeb;border-color:#fde68a}
+.ka-breach-row strong{color:#0f172a}
+.ka-breach-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:10.5px;color:#475569}
+.ka-sev{font-weight:700;font-size:10px;letter-spacing:.3px;text-transform:uppercase}
+.ka-sev.red{color:#be123c}
+.ka-sev.amber{color:#b45309}
+.ka-sev.dispatched{color:#15803d}
+.ka-sev.logged{color:#1d4ed8}
+.ka-sev.failed{color:#b91c1c}
+.ka-preview{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;line-height:1.5;color:#1e293b;white-space:pre-wrap;max-height:180px;overflow:auto;margin:0}
+.ka-checks{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:4px}
+.ka-check{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:#334155;font-weight:600;margin:0!important}
+.ka-check input{width:auto!important;margin:0!important;padding:0!important}
+.ka-note{font-size:11px;color:#475569;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:8px 11px;line-height:1.45}
+@media(max-width:960px){.ka-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.ka-stats{grid-template-columns:1fr}}
+

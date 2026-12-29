@@ -6,7 +6,9 @@ export type RiskFrameworkId =
   | "COSO_ERM"
   | "ISO_27005"
   | "ISO_22301"
-  | "NIST_AI_RMF";
+  | "NIST_AI_RMF"
+  | "ISO_37000"
+  | "ISO_37301";
 
 export type RequirementStatus =
   | "NOT_STARTED"
@@ -17,17 +19,21 @@ export type RequirementStatus =
   | "NOT_APPLICABLE";
 
 export type FrameworkCategory =
+  | "GOVERNANCE"
   | "ENTERPRISE"
   | "ASSESSMENT"
   | "STRATEGY"
+  | "COMPLIANCE"
   | "CYBER"
   | "RESILIENCE"
   | "AI_GOVERNANCE";
 
 export const FRAMEWORK_CATEGORY_LABELS: Record<FrameworkCategory, string> = {
+  GOVERNANCE: "Governance & Ethics",
   ENTERPRISE: "Enterprise ERM",
   ASSESSMENT: "Assessment Methods",
   STRATEGY: "Strategy & Performance",
+  COMPLIANCE: "Compliance Management",
   CYBER: "Information Security",
   RESILIENCE: "Business Continuity",
   AI_GOVERNANCE: "AI Governance",
@@ -195,6 +201,34 @@ export interface RiskFrameworkAuditEvent {
   summary: string;
 }
 
+export interface Iso37000CharterRecord {
+  id: number;
+  refCode: string;
+  principleRef: string;
+  bodyOrRole: string;
+  charterItem: string;
+  decisionRights: string;
+  kpiMetric: string;
+  status: "ACTIVE" | "UNDER_REVIEW" | "GAP" | "DRAFT";
+  owner: string;
+  approvalDate: string;
+  updatedAt: string;
+}
+
+export interface Iso37301ObligationRecord {
+  id: number;
+  refCode: string;
+  sourceType: "LAW" | "REGULATOR" | "CONTRACT" | "POLICY" | "SHARIAH";
+  obligationTitle: string;
+  authority: string;
+  kciMetric: string;
+  controlRef: string;
+  complianceStatus: "COMPLIANT" | "PARTIAL" | "NON_COMPLIANT" | "NOT_ASSESSED";
+  owner: string;
+  nextReviewDate: string;
+  updatedAt: string;
+}
+
 export interface RiskFrameworksStoreState {
   requirements: RiskFrameworkRequirement[];
   appetiteStatements: RiskAppetiteStatement[];
@@ -203,6 +237,8 @@ export interface RiskFrameworksStoreState {
   iso27005Risks: Iso27005RiskRecord[];
   biaRecords: BiaRecord[];
   aiRiskRecords: NistAiRiskRecord[];
+  iso37000Charter: Iso37000CharterRecord[];
+  iso37301Obligations: Iso37301ObligationRecord[];
   auditLog: RiskFrameworkAuditEvent[];
 }
 
@@ -302,6 +338,38 @@ export const RISK_FRAMEWORK_DEFINITIONS: RiskFrameworkDefinition[] = [
     primaryOutputs: ["AI System Inventory & Tiers", "Bias & Robustness Test Logs", "Human Oversight Design", "Model Incident Playbooks"],
     keyOwnerRole: "Head of Data/AI & Model Risk Lead",
     reviewCadence: "Quarterly / Model Retraining",
+  },
+  {
+    id: "ISO_37000",
+    code: "ISO 37000",
+    name: "ISO 37000:2021",
+    edition: "2021 (1st Ed.)",
+    category: "GOVERNANCE",
+    shortTitle: "Governance of Organizations",
+    tagline: "11 governance principles establishing direction, oversight, accountability, and ethical stewardship.",
+    purpose: "Defines Board and executive governance principles—purpose, value generation, strategy, oversight, accountability, stakeholder engagement, ethics, data & decisions, risk, sustainability, and viability—aligned to banking oversight.",
+    bankingScope: "Board of Directors, Board Risk & IT Committees, Executive Management, Corporate Secretary, Shariah Board",
+    regulatoryAlignment: "NBE Corporate Governance Directive · IIA Three Lines Model · IFSB-3 (IFB Governance)",
+    lifecyclePhases: ["Direct (Purpose & Strategy)", "Oversee (Accountability & Risk)", "Steward (Ethics & Decisions)", "Evaluate (KPIs & Viability)"],
+    primaryOutputs: ["Governance Charter", "Decision Rights & DoA Matrix", "Board Oversight Calendar", "Strategic KPI Reviews"],
+    keyOwnerRole: "Board Secretary & Chief Governance Officer",
+    reviewCadence: "Annual Board Evaluation / Quarterly Oversight",
+  },
+  {
+    id: "ISO_37301",
+    code: "ISO 37301",
+    name: "ISO 37301:2021",
+    edition: "2021 (1st Ed.)",
+    category: "COMPLIANCE",
+    shortTitle: "Compliance Management Systems",
+    tagline: "Certifiable CMS framework mapping legal/regulatory obligations, controls, KCIs, and speak-up integrity.",
+    purpose: "Embeds compliance obligations from NBE, INSA, PCI DSS, SWIFT, privacy laws, and Shariah rulings into daily banking controls, KCI monitoring, regulatory change reviews, and non-retaliation concerns management.",
+    bankingScope: "Compliance Function, Legal, IT Compliance, AML/CFT, DPO, Shariah Compliance, All Control Owners",
+    regulatoryAlignment: "NBE Directives · ISO 37002 (Whistleblowing) · INSA · PCI DSS · SWIFT CSP · AML/CFT",
+    lifecyclePhases: ["Context & Obligations", "Leadership & Culture", "Planning & Controls", "Operation & Speak-Up", "KCI Evaluation", "Improvement"],
+    primaryOutputs: ["Compliance Obligations Register", "Control Effectiveness (KCI) Reports", "Regulatory Change Log", "Investigation Case Records"],
+    keyOwnerRole: "Chief Compliance Officer",
+    reviewCadence: "Continuous / Quarterly Regulatory Review",
   },
 ];
 
@@ -496,6 +564,31 @@ export const ISO_31000_GUIDELINES = {
     },
   ] as Iso31000ReferenceNote[],
 };
+
+export const ISO_37000_PRINCIPLES: Iso31000GuidelineItem[] = [
+  { ref: "P1", title: "Purpose", guidance: "Establish a clear organizational purpose defining why the bank exists and the value it intends to deliver.", bankingCheckpoint: "Board-approved mission charter aligning commercial and IFB ethical banking mandates." },
+  { ref: "P2", title: "Value generation", guidance: "Define value creation outcomes across financial stability, customer fairness, trust, and stakeholder equity.", bankingCheckpoint: "Balanced strategic KPIs measuring sustainable growth, resilience, and service availability." },
+  { ref: "P3", title: "Strategy", guidance: "Direct the bank through coherent strategies aligned to purpose, risk appetite, and capital capacity.", bankingCheckpoint: "Annual IT & Digital Banking strategy approved alongside enterprise risk appetite limits." },
+  { ref: "P4", title: "Oversight", guidance: "Assure that strategy, risk controls, and compliance perform effectively through objective challenge.", bankingCheckpoint: "Independent Board Risk & Audit Committee review of quarterly KRI/KCI/KPI packs." },
+  { ref: "P5", title: "Accountability", guidance: "Ensure clear delegation of authority, decision rights, and answerability for outcomes at every tier.", bankingCheckpoint: "Published bank-wide RACI & DoA matrix linking committees, executives, and 3LoD." },
+  { ref: "P6", title: "Stakeholder engagement", guidance: "Engage regulators, depositors, staff, shareholders, and partners transparently and responsibly.", bankingCheckpoint: "Structured NBE/INSA reporting cadence and customer grievance escalation channels." },
+  { ref: "P7", title: "Leadership", guidance: "Model ethical tone-at-the-top, integrity, inclusiveness, and sound risk culture across leadership.", bankingCheckpoint: "Executive attestation to Code of Conduct and Shariah governance principles." },
+  { ref: "P8", title: "Data and decisions", guidance: "Ground governance decisions in accurate, timely, secure, and transparent enterprise data.", bankingCheckpoint: "Data quality governance, model/AI oversight gates, and immutable audit trails." },
+  { ref: "P9", title: "Risk governance", guidance: "Integrate uncertainty management into strategic choices and safeguard enterprise resilience.", bankingCheckpoint: "Approve enterprise Risk Appetite Statement and monitor ISO 31000 escalations." },
+  { ref: "P10", title: "Social responsibility", guidance: "Operate responsibly toward communities, environment, fair finance, and privacy rights.", bankingCheckpoint: "Ethical financing, data protection (RoPA), and responsible AI policies." },
+  { ref: "P11", title: "Viability and performance over time", guidance: "Protect long-term operational continuity, solvency, and adaptability against disruption.", bankingCheckpoint: "Annual DR failover assurance, capital stress tests, and succession plans." },
+];
+
+export const ISO_37301_GUIDELINES: Iso31000GuidelineItem[] = [
+  { ref: "Cl. 4.5", title: "Compliance obligations inventory", guidance: "Systematically identify, document, and monitor applicable laws, regulations, directives, and voluntary commitments.", bankingCheckpoint: "Maintain a live register covering NBE, INSA, PCI DSS, SWIFT, privacy, and Shariah rulings." },
+  { ref: "Cl. 4.6", title: "Compliance risk assessment", guidance: "Link obligations to failure scenarios, assess likelihood/impact, and prioritize preventive controls.", bankingCheckpoint: "Map high-impact regulatory obligations directly to IT controls and KRIs/KCIs." },
+  { ref: "Cl. 5", title: "Leadership & compliance culture", guidance: "Board and management uphold independence of compliance, resource adequacy, and ethical tone.", bankingCheckpoint: "Ensure CCO direct reporting line to Board Risk/Audit Committee with zero conflict." },
+  { ref: "Cl. 8.1–8.2", title: "Operational controls & third parties", guidance: "Embed automated/manual controls across internal systems and outsourced banking vendors.", bankingCheckpoint: "Enforce Maker/Checker SoD, DLP/IAM checks, and third-party SLA compliance clauses." },
+  { ref: "Cl. 8.3", title: "Raising concerns (Speak-Up)", guidance: "Provide confidential, anonymous, non-retaliatory channels to report suspected non-compliance or misconduct.", bankingCheckpoint: "Operate a protected whistleblowing intake & triage ledger (aligned to ISO 37002)." },
+  { ref: "Cl. 8.4", title: "Investigation processes", guidance: "Investigate reported concerns promptly, objectively, and independently with root-cause documentation.", bankingCheckpoint: "Track investigation SLA, investigator independence, evidence preservation, and corrective actions." },
+  { ref: "Cl. 9.1", title: "Monitoring, measurement & KCIs", guidance: "Evaluate compliance performance using verifiable indicators, control testing, and audit evidence.", bankingCheckpoint: "Track Key Control Indicators (KCIs) with GREEN/AMBER/RED automated thresholds." },
+  { ref: "Cl. 10", title: "Nonconformity & continual improvement", guidance: "Remediate breaches systematically, track regulatory change impacts, and refine the CMS continuously.", bankingCheckpoint: "Close NBE/Audit findings with CAPA verification and periodic regulatory circular reviews." },
+];
 
 export const IEC_31010_TECHNIQUES: IecTechniqueRef[] = [
   {
@@ -727,6 +820,22 @@ const REQUIREMENT_TEMPLATES: ReqTemplate[] = [
   { id: "nistai-me2", frameworkId: "NIST_AI_RMF", section: "MEASURE", clauseRef: "MS-3 to MS-4", title: "Continuous production tracking & feedback loops", description: "Monitor live accuracy drift, override rates, false positives, and customer complaints with defined alert thresholds.", expectedEvidence: "Model monitoring dashboard & drift alert logs" },
   { id: "nistai-ma1", frameworkId: "NIST_AI_RMF", section: "MANAGE", clauseRef: "MG-1 to MG-2", title: "Risk prioritization, human oversight & fallback controls", description: "Implement human-in-the-loop checkpoints, kill-switches, manual fallbacks, and proportional treatment plans.", expectedEvidence: "Human oversight SOP & fallback test evidence" },
   { id: "nistai-ma2", frameworkId: "NIST_AI_RMF", section: "MANAGE", clauseRef: "MG-3 to MG-4", title: "Incident response, decommissioning & post-deployment review", description: "Maintain AI incident escalation playbooks, third-party exit plans, and scheduled lifecycle re-certifications.", expectedEvidence: "AI Incident Playbook & periodic review records" },
+
+  // ISO 37000:2021 (Governance of Organizations)
+  { id: "iso37000-01", frameworkId: "ISO_37000", section: "Purpose & Strategy", clauseRef: "P1–P3", title: "Organizational purpose, value model & strategic direction", description: "Define Board-approved purpose, value-generation outcomes, and technology strategy aligned to risk appetite.", expectedEvidence: "Board Charter, IT Strategy & KPI scorecard" },
+  { id: "iso37000-02", frameworkId: "ISO_37000", section: "Oversight & Accountability", clauseRef: "P4–P5", title: "Independent oversight & bank-wide decision rights", description: "Establish formal committee charters, Three Lines oversight, and clear DoA / RACI accountability.", expectedEvidence: "Approved RACI & Delegation of Authority Matrix" },
+  { id: "iso37000-03", frameworkId: "ISO_37000", section: "Stakeholders & Leadership", clauseRef: "P6–P7", title: "Stakeholder engagement, ethics & leadership tone", description: "Document transparent regulator/customer engagement and ethical conduct expectations across management.", expectedEvidence: "Code of Conduct, ethics attestations & stakeholder log" },
+  { id: "iso37000-04", frameworkId: "ISO_37000", section: "Data & Decisions", clauseRef: "P8", title: "Reliable data, AI oversight & auditable decisions", description: "Ensure Board and executive decisions rely on validated, timely data with auditable approval trails.", expectedEvidence: "Data governance policy & immutable decision logs" },
+  { id: "iso37000-05", frameworkId: "ISO_37000", section: "Risk & Resilience", clauseRef: "P9 & P11", title: "Risk governance & long-term viability", description: "Integrate ISO 31000 risk appetite and ISO 22301 resilience assurance into governing-body reviews.", expectedEvidence: "Quarterly Board Risk Pack & DR viability report" },
+  { id: "iso37000-06", frameworkId: "ISO_37000", section: "Social Responsibility", clauseRef: "P10", title: "Sustainability, privacy & ethical banking conduct", description: "Embed data privacy, IFB/Shariah ethics, and responsible digital banking into governance oversight.", expectedEvidence: "Privacy RoPA review & Shariah compliance report" },
+
+  // ISO 37301:2021 (Compliance Management Systems)
+  { id: "iso37301-01", frameworkId: "ISO_37301", section: "Context & Obligations", clauseRef: "Cl. 4.1–4.5", title: "Obligations register & regulatory horizon scanning", description: "Identify and maintain all applicable legal, NBE, INSA, PCI, SWIFT, contractual, and Shariah obligations.", expectedEvidence: "Live Obligations Register & Circular Tracker" },
+  { id: "iso37301-02", frameworkId: "ISO_37301", section: "Compliance Risk", clauseRef: "Cl. 4.6", title: "Obligation-to-risk mapping & prioritization", description: "Assess compliance breach risks across IT systems, channels, and outsourced vendors.", expectedEvidence: "Compliance Risk Assessment Matrix" },
+  { id: "iso37301-03", frameworkId: "ISO_37301", section: "Leadership & Culture", clauseRef: "Cl. 5 & 7", title: "Compliance independence, policy & awareness", description: "Guarantee CCO reporting independence, annual training, and role-based compliance attestations.", expectedEvidence: "Compliance Charter & attestation completion log" },
+  { id: "iso37301-04", frameworkId: "ISO_37301", section: "Controls & Operation", clauseRef: "Cl. 8.1–8.2", title: "Preventive/detective controls & third-party compliance", description: "Operationalize controls with assigned owners, evidence schedules, and vendor compliance clauses.", expectedEvidence: "Control matrix, SoD rules & vendor SLA reviews" },
+  { id: "iso37301-05", frameworkId: "ISO_37301", section: "Speak-Up & Investigations", clauseRef: "Cl. 8.3–8.4", title: "Confidential concerns intake & independent investigation", description: "Maintain anonymous whistleblowing channels, non-retaliation safeguards, and formal breach investigations.", expectedEvidence: "Speak-Up SOP & confidential case resolution log" },
+  { id: "iso37301-06", frameworkId: "ISO_37301", section: "Evaluation & Improvement", clauseRef: "Cl. 9–10", title: "KCI monitoring, internal audits & CAPA improvement", description: "Track control effectiveness via KCIs, independent reviews, management reviews, and corrective actions.", expectedEvidence: "KCI dashboard, audit reports & CAPA closure tracker" },
 ];
 
 export function createInitialRiskFrameworksState(): RiskFrameworksStoreState {
@@ -749,6 +858,8 @@ export function createInitialRiskFrameworksState(): RiskFrameworksStoreState {
     iso27005Risks: [],
     biaRecords: [],
     aiRiskRecords: [],
+    iso37000Charter: [],
+    iso37301Obligations: [],
     auditLog: [],
   };
 }
@@ -794,6 +905,8 @@ export function computeFrameworkSummary(
   else if (frameworkId === "ISO_27005") registerCount = state.iso27005Risks.length;
   else if (frameworkId === "ISO_22301") registerCount = state.biaRecords.length;
   else if (frameworkId === "NIST_AI_RMF") registerCount = state.aiRiskRecords.length;
+  else if (frameworkId === "ISO_37000") registerCount = state.iso37000Charter?.length ?? 0;
+  else if (frameworkId === "ISO_37301") registerCount = state.iso37301Obligations?.length ?? 0;
 
   return {
     frameworkId,
