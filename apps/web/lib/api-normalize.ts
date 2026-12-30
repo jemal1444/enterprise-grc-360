@@ -167,6 +167,7 @@ export function createEmptyExecutiveDashboardData(): ExecutiveDashboardData {
     riskByCategory: [],
     complianceByDepartment: [],
     monthlyTrend: [],
+    kriTrend12m: [],
     topOpenIssues: [],
     catalogSummary: {
       domains: 13,
@@ -236,6 +237,7 @@ export function normalizeExecutiveDashboardData(
       ? r.complianceByDepartment
       : base.complianceByDepartment,
     monthlyTrend: Array.isArray(r.monthlyTrend) ? r.monthlyTrend : base.monthlyTrend,
+    kriTrend12m: Array.isArray(r.kriTrend12m) ? r.kriTrend12m : base.kriTrend12m,
     topOpenIssues: Array.isArray(r.topOpenIssues)
       ? r.topOpenIssues.map((issue) => ({
           issueId: String(issue?.issueId ?? "GRC-000"),

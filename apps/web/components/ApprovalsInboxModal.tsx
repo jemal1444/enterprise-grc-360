@@ -275,6 +275,7 @@ export default function ApprovalsInboxModal({
     <AnimatePresence>
       {open && (
         <motion.div
+          key="approvals-inbox-overlay"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

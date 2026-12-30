@@ -56,8 +56,8 @@ export default function LoginHeroPanel({
             <Image
               src="/assets/grc360/hijra-bank-emblem-v2.png"
               alt="Hijra Bank emblem"
-              width={66}
-              height={66}
+              width={52}
+              height={52}
               priority
               referrerPolicy="no-referrer"
               className="hb-brand-emblem"
@@ -92,7 +92,7 @@ export default function LoginHeroPanel({
         <div className="hb-hero-icons" aria-hidden="true">
           {SECURITY_GLYPHS.map(({ Icon, label }) => (
             <div key={label} className="hb-glyph-tile" title={label}>
-              <Icon size={26} strokeWidth={1.6} />
+              <Icon size={21} strokeWidth={1.65} />
             </div>
           ))}
         </div>

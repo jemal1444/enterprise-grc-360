@@ -713,7 +713,7 @@ export interface ApprovalRequestRecord {
   decided_at: string | null;
 }
 
-interface GrcStore {
+export interface GrcStore {
   nextId: number;
   users: UserAccountRecord[];
   accessTokens: Map<string, { userId: number; username: string; role: GrcRole; expiresAt: number }>;
@@ -769,6 +769,7 @@ interface GrcStore {
   riskFrameworks: RiskFrameworksStoreState;
   integratedGrc: IntegratedGrcStoreState;
   kpiAlerts: KpiAlertsStoreState;
+  acknowledgedAlertIds: string[];
 }
 
 function createInitialStore(): GrcStore {
@@ -879,7 +880,7 @@ function createInitialStore(): GrcStore {
     infraResponses: [],
     workspaceConfig: {
       id: 1,
-      organization_name: "Hijra Bank · IFB Enterprise GRC 360",
+      organization_name: "Hijra Bank · Technology GRC Platform",
       ifb_operating_model: "FULL_FLEDGED_IFB",
       default_review_cadence: "Quarterly",
       risk_appetite_threshold: 12,
@@ -920,6 +921,7 @@ function createInitialStore(): GrcStore {
     riskFrameworks: createInitialRiskFrameworksState(),
     integratedGrc: createInitialIntegratedGrcState(),
     kpiAlerts: createInitialKpiAlertState(),
+    acknowledgedAlertIds: [],
   };
 }
 
@@ -938,6 +940,7 @@ export function getStore(): GrcStore {
     if (!s.riskFrameworks) s.riskFrameworks = createInitialRiskFrameworksState();
     if (!s.integratedGrc) s.integratedGrc = createInitialIntegratedGrcState();
     if (!s.kpiAlerts) s.kpiAlerts = createInitialKpiAlertState();
+    if (!Array.isArray(s.acknowledgedAlertIds)) s.acknowledgedAlertIds = [];
     if (!s.controlDomains || s.controlDomains.length < 13 || !s.grcFrameworks || s.grcFrameworks.length < 25 || s.controls.length < 119) {
       const fresh = createInitialStore();
       s.controlDomains = fresh.controlDomains;

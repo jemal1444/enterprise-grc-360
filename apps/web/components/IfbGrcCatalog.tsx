@@ -2052,6 +2052,7 @@ export default function IfbGrcCatalog({
           <AnimatePresence>
             {canEdit && selectedControlIds.length > 0 && (
               <motion.div
+                key="ifb-bulk-bar"
                 className="cat-bulk-bar"
                 initial={{ opacity: 0, y: -6, scale: 0.99 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -3562,6 +3563,7 @@ export default function IfbGrcCatalog({
             <AnimatePresence>
               {canEdit && showDirectWorkbench && (
                 <motion.form
+                  key="ifb-direct-workbench"
                   className="cat-direct-workbench"
                   onSubmit={handleCreateDirectMapping}
                   initial={{ opacity: 0, y: -8, scale: 0.985 }}

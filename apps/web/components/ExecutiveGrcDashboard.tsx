@@ -2,26 +2,43 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
+  Activity,
   AlertTriangle,
   ArrowRight,
+  ArrowUpCircle,
+  Bookmark,
   BookOpenCheck,
   Building2,
   CalendarClock,
+  Check,
   CheckCircle2,
   ClipboardCheck,
   Compass,
   Download,
+  FileText,
   FolderOpen,
   Layers,
+  Plus,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
   TrendingUp,
+  Upload,
   UserCheck,
   Users,
+  X,
 } from "lucide-react";
+import DashboardDrilldownDrawer, {
+  type DrilldownItem,
+  type DrilldownPayload,
+} from "@/components/DashboardDrilldownDrawer";
+import ExecutiveBriefPrintModal from "@/components/ExecutiveBriefPrintModal";
+import SlaBadge from "@/components/SlaBadge";
+import type { GrcRole } from "@/lib/grc-store";
 import {
   DomainRiskScoreChart,
   downloadCsvFile,
@@ -34,8 +51,10 @@ import {
   ComposedChart,
   Legend,
   Line,
+  LineChart,
   Pie,
   PieChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -89,6 +108,14 @@ export interface ExecutiveDashboardData {
     identified: number;
     mitigated: number;
     trend: number;
+  }>;
+  kriTrend12m?: Array<{
+    month: string;
+    kriRiskExposure: number;
+    controlEffectiveness: number;
+    complianceRate: number;
+    highRiskCount: number;
+    overdueCount: number;
   }>;
   topOpenIssues: Array<{
     issueId: string;
@@ -150,12 +177,46 @@ export interface DashboardFilters {
 
 interface ExecutiveGrcDashboardProps {
   username: string;
+  role?: GrcRole;
+  apiBase?: string;
+  token?: string;
+  canEscalate?: boolean;
+  canBulkImport?: boolean;
   data: ExecutiveDashboardData | null;
   loading: boolean;
   filters: DashboardFilters;
   onFiltersChange: (next: DashboardFilters) => void;
   onNavigateModule: (moduleKey: string) => void;
+  onOpenCsvImport?: () => void;
+  onOpenBoardPack?: () => void;
+  onOpenApprovals?: () => void;
+  onNotify?: (msg: string) => void;
+  onEscalated?: () => void;
 }
+
+interface FilterPreset {
+  id: string;
+  name: string;
+  filters: DashboardFilters;
+  builtIn?: boolean;
+}
+
+const PRESET_STORAGE_KEY = "grc_dashboard_presets_v1";
+const KRI_EXPOSURE_LIMIT_KEY = "grc_kri_exposure_limit_v1";
+const DEFAULT_PRESETS: FilterPreset[] = [
+  {
+    id: "preset-all-open",
+    name: "All Open Risks",
+    filters: { year: "ALL", category: "ALL", department: "ALL", status: "Open" },
+    builtIn: true,
+  },
+  {
+    id: "preset-it-cyber",
+    name: "IT Cyber 2026",
+    filters: { year: "2026", category: "Cybersecurity", department: "IT", status: "ALL" },
+    builtIn: true,
+  },
+];
 
 const emptySubscribe = () => () => {};
 
@@ -204,11 +265,21 @@ const GRC_ROLES = [
 
 export default function ExecutiveGrcDashboard({
   username,
+  role = "EXECUTIVE_VIEWER",
+  apiBase = "/api",
+  token = "",
+  canEscalate = false,
+  canBulkImport = false,
   data,
   loading,
   filters,
   onFiltersChange,
   onNavigateModule,
+  onOpenCsvImport,
+  onOpenBoardPack,
+  onOpenApprovals,
+  onNotify,
+  onEscalated,
 }: ExecutiveGrcDashboardProps) {
   const router = useRouter();
   const isClient = useSyncExternalStore(
@@ -217,6 +288,123 @@ export default function ExecutiveGrcDashboard({
     () => false
   );
   const [showOperatingModel, setShowOperatingModel] = useState(false);
+  const [kriViewMode, setKriViewMode] = useState<"rates" | "counts">("rates");
+  const [drilldown, setDrilldown] = useState<DrilldownPayload | null>(null);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [escalatingRowId, setEscalatingRowId] = useState<string | null>(null);
+  const [savingPreset, setSavingPreset] = useState(false);
+  const [presetName, setPresetName] = useState("");
+  const [presets, setPresets] = useState<FilterPreset[]>(() => {
+    if (typeof window === "undefined") return DEFAULT_PRESETS;
+    try {
+      const saved = window.localStorage.getItem(PRESET_STORAGE_KEY);
+      if (!saved) return DEFAULT_PRESETS;
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_PRESETS;
+  });
+  const [showThresholdEditor, setShowThresholdEditor] = useState(false);
+  const [riskExposureLimit, setRiskExposureLimit] = useState<number>(() => {
+    if (typeof window === "undefined") return 65;
+    const raw = Number(window.localStorage.getItem(KRI_EXPOSURE_LIMIT_KEY));
+    return Number.isFinite(raw) && raw >= 20 && raw <= 95 ? Math.round(raw) : 65;
+  });
+  const [controlTargetPct, setControlTargetPct] = useState<number>(85);
+  const [draftExposureLimit, setDraftExposureLimit] = useState<string>(() => {
+    if (typeof window === "undefined") return "65";
+    const raw = Number(window.localStorage.getItem(KRI_EXPOSURE_LIMIT_KEY));
+    return String(Number.isFinite(raw) && raw >= 20 && raw <= 95 ? Math.round(raw) : 65);
+  });
+  const [draftControlTarget, setDraftControlTarget] = useState<string>("85");
+  const [savingThresholds, setSavingThresholds] = useState(false);
+  const canEditThresholds =
+    role === "GRC_ADMIN" ||
+    role === "IT_RISK_MANAGER" ||
+    role === "COMPLIANCE_OFFICER";
+
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await fetch(`${apiBase}/it-grc/thresholds`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || !active) return;
+        const json = await res.json().catch(() => null);
+        const serverTarget = Number(json?.thresholds?.minControlEffectivenessPct);
+        if (active && Number.isFinite(serverTarget) && serverTarget >= 10 && serverTarget <= 100) {
+          const rounded = Math.round(serverTarget);
+          setControlTargetPct(rounded);
+          setDraftControlTarget(String(rounded));
+        }
+      } catch {
+        // leave default target on transient network issue
+      }
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [apiBase, token]);
+
+  const handleSaveThresholds = async () => {
+    const nextExposure = Math.min(95, Math.max(20, Math.round(Number(draftExposureLimit) || 65)));
+    const nextControl = Math.min(100, Math.max(10, Math.round(Number(draftControlTarget) || 85)));
+
+    if (!canEditThresholds) {
+      onNotify?.("Read-only role cannot update risk appetite thresholds.");
+      return;
+    }
+
+    setSavingThresholds(true);
+    try {
+      setRiskExposureLimit(nextExposure);
+      setDraftExposureLimit(String(nextExposure));
+      try {
+        window.localStorage.setItem(KRI_EXPOSURE_LIMIT_KEY, String(nextExposure));
+      } catch {
+        // ignore storage errors
+      }
+
+      if (token) {
+        const res = await fetch(`${apiBase}/it-grc/thresholds`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ minControlEffectivenessPct: nextControl }),
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          onNotify?.(json?.message || "Failed to persist control target threshold.");
+          return;
+        }
+        const saved = Number(json?.thresholds?.minControlEffectivenessPct ?? nextControl);
+        setControlTargetPct(saved);
+        setDraftControlTarget(String(saved));
+      } else {
+        setControlTargetPct(nextControl);
+        setDraftControlTarget(String(nextControl));
+      }
+
+      setShowThresholdEditor(false);
+      onNotify?.(`Updated KRI thresholds (Exposure ${nextExposure}, Control Target ${nextControl}%).`);
+    } catch {
+      onNotify?.("Network error while saving risk appetite thresholds.");
+    } finally {
+      setSavingThresholds(false);
+    }
+  };
+
+  const handleResetThresholds = () => {
+    setDraftExposureLimit("65");
+    setDraftControlTarget("85");
+  };
 
   const hasActiveFilter =
     filters.year !== "2026" ||
@@ -286,6 +474,198 @@ export default function ExecutiveGrcDashboard({
       isIfb: d.code === "IFB",
     }));
   }, [data]);
+
+  const kriTrendRows = useMemo(
+    () => (Array.isArray(data?.kriTrend12m) ? data.kriTrend12m : []),
+    [data]
+  );
+
+  const kriDeltas = useMemo(() => {
+    if (kriTrendRows.length < 2) {
+      return null;
+    }
+    const first = kriTrendRows[0];
+    const last = kriTrendRows[kriTrendRows.length - 1];
+    return {
+      exposureDelta: last.kriRiskExposure - first.kriRiskExposure,
+      controlDelta: last.controlEffectiveness - first.controlEffectiveness,
+      complianceDelta: last.complianceRate - first.complianceRate,
+      highRiskDelta: last.highRiskCount - first.highRiskCount,
+      overdueDelta: last.overdueCount - first.overdueCount,
+      latestExposure: last.kriRiskExposure,
+      latestControl: last.controlEffectiveness,
+      latestCompliance: last.complianceRate,
+      latestHighRisk: last.highRiskCount,
+      latestOverdue: last.overdueCount,
+    };
+  }, [kriTrendRows]);
+
+  const persistPresets = (next: FilterPreset[]) => {
+    setPresets(next);
+    try {
+      window.localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const handleSavePreset = () => {
+    const clean = presetName.trim();
+    if (!clean) return;
+    const next: FilterPreset[] = [
+      ...presets.filter((p) => p.name.toLowerCase() !== clean.toLowerCase()),
+      { id: `preset-${Date.now()}`, name: clean, filters: { ...filters } },
+    ];
+    persistPresets(next);
+    setPresetName("");
+    setSavingPreset(false);
+    onNotify?.(`Saved dashboard preset "${clean}".`);
+  };
+
+  const handleDeletePreset = (id: string) => {
+    persistPresets(presets.filter((p) => p.id !== id));
+  };
+
+  const issueDrilldownItems = useMemo<DrilldownItem[]>(() => {
+    return (Array.isArray(data?.topOpenIssues) ? data.topOpenIssues : []).map((issue, idx) => ({
+      id: issue.issueId || `GRC-${idx + 1}`,
+      numericId: 5000 + idx,
+      title: issue.description,
+      subtitle: `${issue.source} · ${issue.department}`,
+      owner: issue.owner,
+      department: issue.department,
+      dueDate: issue.dueDate,
+      priority: issue.priority,
+      status: issue.status,
+      source: issue.source,
+    }));
+  }, [data]);
+
+  const openKpiDrilldown = (
+    title: string,
+    subtitle: string,
+    accentColor: string,
+    targetModule: string,
+    metrics: Array<{ label: string; value: string }>,
+    filterFn?: (item: DrilldownItem) => boolean
+  ) => {
+    const filteredItems = filterFn ? issueDrilldownItems.filter(filterFn) : issueDrilldownItems;
+    setDrilldown({
+      kind: "kpi",
+      title,
+      subtitle,
+      accentColor,
+      targetModule,
+      metrics,
+      items: filteredItems,
+    });
+  };
+
+  const handleQuickEscalateIssue = async (issue: ExecutiveDashboardData["topOpenIssues"][number], idx: number) => {
+    if (!canEscalate) {
+      onNotify?.("Read-only role cannot escalate remediation items.");
+      return;
+    }
+    setEscalatingRowId(issue.issueId);
+    try {
+      const res = await fetch(`${apiBase}/remediation/escalate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          sourceType: "IT_GRC_RECORD",
+          sourceId: 7000 + idx,
+          refCode: issue.issueId,
+          collectionLabel: issue.source || "Executive Dashboard",
+          title: issue.description,
+          description: `Escalated directly from Top 5 Open GRC Issues table (${issue.department}).`,
+          severity: String(issue.priority || "HIGH").toUpperCase(),
+          owner: issue.owner,
+          dueDate: /^\d{4}-\d{2}-\d{2}$/.test(issue.dueDate) ? issue.dueDate : undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        onNotify?.(json?.message || "Failed to escalate issue.");
+        return;
+      }
+      onNotify?.(
+        json?.alreadyExists
+          ? `Issue ${issue.issueId} is already in Audit Findings.`
+          : `Escalated ${issue.issueId} to Audit Findings & Approvals Inbox.`
+      );
+      onEscalated?.();
+    } catch {
+      onNotify?.("Network error while escalating issue.");
+    } finally {
+      setEscalatingRowId(null);
+    }
+  };
+
+  const roleQuickActions = useMemo(() => {
+    switch (role) {
+      case "GRC_ADMIN":
+        return [
+          { label: "Board Summary", onClick: () => setBriefOpen(true), icon: FileText },
+          ...(onOpenCsvImport && canBulkImport ? [{ label: "Bulk CSV Import", onClick: onOpenCsvImport, icon: Upload }] : []),
+          ...(onOpenApprovals ? [{ label: "Approvals Inbox", onClick: onOpenApprovals, icon: ClipboardCheck }] : []),
+          { label: "Backup & Config", onClick: () => onNavigateModule("Configuration"), icon: ShieldCheck },
+        ];
+      case "INTERNAL_AUDITOR":
+        return [
+          { label: "Findings Register", onClick: () => onNavigateModule("Findings Register"), icon: AlertTriangle },
+          { label: "NBE Checklist", onClick: () => onNavigateModule("NBE Audit Checklist"), icon: BookOpenCheck },
+          ...(onOpenCsvImport && canBulkImport ? [{ label: "Import Audit CSV", onClick: onOpenCsvImport, icon: Upload }] : []),
+          { label: "Board Summary", onClick: () => setBriefOpen(true), icon: FileText },
+        ];
+      case "IT_RISK_MANAGER":
+      case "IS_SECURITY_OFFICER":
+        return [
+          { label: "Enterprise Risk", onClick: () => onNavigateModule("Enterprise Risk"), icon: ShieldAlert },
+          { label: "Cyber Landscape", onClick: () => onNavigateModule("Cybersecurity Landscape 2027"), icon: Activity },
+          { label: "SLA & Deadlines", onClick: () => onNavigateModule("SLA & Deadlines"), icon: CalendarClock },
+          { label: "Board Summary", onClick: () => setBriefOpen(true), icon: FileText },
+        ];
+      case "COMPLIANCE_OFFICER":
+        return [
+          { label: "NBE Audit Checklist", onClick: () => onNavigateModule("NBE Audit Checklist"), icon: BookOpenCheck },
+          { label: "NBE Follow-ups", onClick: () => onNavigateModule("NBE Follow-up Tracker"), icon: CalendarClock },
+          ...(onOpenApprovals ? [{ label: "Approvals Inbox", onClick: onOpenApprovals, icon: ClipboardCheck }] : []),
+          { label: "Board Summary", onClick: () => setBriefOpen(true), icon: FileText },
+        ];
+      default:
+        return [
+          { label: "Board Summary", onClick: () => setBriefOpen(true), icon: FileText },
+          ...(onOpenBoardPack ? [{ label: "Open Board Pack", onClick: onOpenBoardPack, icon: Download }] : []),
+          { label: "SLA & Deadlines", onClick: () => onNavigateModule("SLA & Deadlines"), icon: CalendarClock },
+          { label: "Enterprise Risk", onClick: () => onNavigateModule("Enterprise Risk"), icon: ShieldCheck },
+        ];
+    }
+  }, [role, canBulkImport, onNavigateModule, onOpenCsvImport, onOpenApprovals, onOpenBoardPack]);
+
+  const handleExportKriCsv = () => {
+    downloadCsvFile(
+      `grc-kri-12m-trend-${filters.year.toLowerCase()}.csv`,
+      [
+        "Month",
+        "Risk Exposure Index (%)",
+        "Control Effectiveness (%)",
+        "Compliance Rate (%)",
+        "High / Critical Risks",
+        "Overdue Actions",
+      ],
+      kriTrendRows.map((row) => [
+        row.month,
+        row.kriRiskExposure,
+        row.controlEffectiveness,
+        row.complianceRate,
+        row.highRiskCount,
+        row.overdueCount,
+      ])
+    );
+  };
 
   const handleExportBriefCsv = () => {
     const rows: unknown[][] = [
@@ -405,7 +785,16 @@ export default function ExecutiveGrcDashboard({
           )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="dash-reset-btn"
+            onClick={() => setBriefOpen(true)}
+            title="Open printable one-page Executive Board Summary"
+            style={{ background: "rgba(255,255,255,0.2)", borderColor: "rgba(255,255,255,0.34)" }}
+          >
+            <FileText size={13} /> Board Summary
+          </button>
           <button
             type="button"
             className="dash-reset-btn"
@@ -413,7 +802,7 @@ export default function ExecutiveGrcDashboard({
             title="Download Executive GRC Brief as CSV"
             style={{ background: "rgba(255,255,255,0.14)", borderColor: "rgba(255,255,255,0.28)" }}
           >
-            <Download size={13} /> Export Brief CSV
+            <Download size={13} /> Export CSV
           </button>
           <div className="dash-user-welcome">
             <span className="dash-user-avatar">
@@ -427,12 +816,109 @@ export default function ExecutiveGrcDashboard({
         </div>
       </div>
 
-      {/* 6-Card KPI Strip matching the attached GRC Dashboard layout */}
+      {/* Saved Filter Presets + Role-Aware Quick Actions Strip */}
+      <div className="dash-presets-bar">
+        <div className="dash-presets-list">
+          <span className="dash-presets-label">
+            <Bookmark size={12} /> Presets:
+          </span>
+          {presets.map((p) => {
+            const isActive =
+              p.filters.year === filters.year &&
+              p.filters.category === filters.category &&
+              p.filters.department === filters.department &&
+              p.filters.status === filters.status;
+            return (
+              <span key={p.id} className={`dash-preset-chip${isActive ? " active" : ""}`}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onFiltersChange({ ...p.filters });
+                    onNotify?.(`Applied preset "${p.name}".`);
+                  }}
+                >
+                  {p.name}
+                </button>
+                {!p.builtIn && (
+                  <button
+                    type="button"
+                    className="dash-preset-del"
+                    aria-label={`Remove preset ${p.name}`}
+                    onClick={() => handleDeletePreset(p.id)}
+                  >
+                    <Trash2 size={10} />
+                  </button>
+                )}
+              </span>
+            );
+          })}
+          {savingPreset ? (
+            <span className="dash-preset-form">
+              <input
+                type="text"
+                placeholder="Preset name..."
+                value={presetName}
+                onChange={(e) => setPresetName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleSavePreset();
+                  if (e.key === "Escape") setSavingPreset(false);
+                }}
+                autoFocus
+              />
+              <button type="button" className="dash-preset-save-btn" onClick={handleSavePreset}>
+                Save
+              </button>
+              <button
+                type="button"
+                className="dash-preset-del"
+                onClick={() => setSavingPreset(false)}
+                aria-label="Cancel preset save"
+              >
+                <X size={11} />
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="dash-preset-add"
+              onClick={() => setSavingPreset(true)}
+            >
+              <Plus size={11} /> Save view
+            </button>
+          )}
+        </div>
+
+        <div className="dash-role-actions">
+          {roleQuickActions.map((act) => {
+            const Icon = act.icon;
+            return (
+              <button key={act.label} type="button" className="dash-role-btn" onClick={act.onClick}>
+                <Icon size={12} />
+                <span>{act.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 6-Card KPI Strip — Click any card to open slide-over drill-down */}
       <div className="dash-kpi-strip">
         <button
           type="button"
           className="dash-kpi-card kpi-blue"
-          onClick={() => onNavigateModule("Enterprise Risk")}
+          onClick={() =>
+            openKpiDrilldown(
+              "Total Risks Overview",
+              `Active risk portfolio under ${filters.year} / ${filters.category} / ${filters.department}`,
+              "#1d4ed8",
+              "Enterprise Risk",
+              [
+                { label: "Total Risks", value: String(kpis.totalRisks) },
+                { label: "High / Critical", value: String(kpis.highRisks) },
+                { label: "Control Eff.", value: `${kpis.controlEffectivenessPct}%` },
+              ]
+            )
+          }
         >
           <span className="dash-kpi-icon blue">
             <ShieldCheck size={18} />
@@ -444,7 +930,20 @@ export default function ExecutiveGrcDashboard({
         <button
           type="button"
           className="dash-kpi-card kpi-red"
-          onClick={() => onNavigateModule("Enterprise Risk")}
+          onClick={() =>
+            openKpiDrilldown(
+              "High & Critical Risks",
+              "Elevated exposures requiring immediate executive monitoring and treatment",
+              "#dc2626",
+              "Enterprise Risk",
+              [
+                { label: "High Risks", value: String(kpis.highRisks) },
+                { label: "Open Issues", value: String(kpis.openIssues) },
+                { label: "Overdue", value: String(kpis.overdueActions) },
+              ],
+              (item) => ["CRITICAL", "HIGH"].includes(String(item.priority || "").toUpperCase())
+            )
+          }
         >
           <span className="dash-kpi-icon red">
             <AlertTriangle size={18} />
@@ -456,7 +955,19 @@ export default function ExecutiveGrcDashboard({
         <button
           type="button"
           className="dash-kpi-card kpi-amber"
-          onClick={() => onNavigateModule("Findings Register")}
+          onClick={() =>
+            openKpiDrilldown(
+              "Open Audit & GRC Issues",
+              "Active findings and control remediation actions awaiting closure proof",
+              "#ea580c",
+              "Findings Register",
+              [
+                { label: "Open Issues", value: String(kpis.openIssues) },
+                { label: "Overdue", value: String(kpis.overdueActions) },
+                { label: "On-Time", value: `${data?.practicalKpis?.onTimeClosurePct ?? 0}%` },
+              ]
+            )
+          }
         >
           <span className="dash-kpi-icon amber">
             <FolderOpen size={18} />
@@ -465,7 +976,23 @@ export default function ExecutiveGrcDashboard({
           <strong className="tabular-nums">{loading ? "—" : kpis.openIssues}</strong>
         </button>
 
-        <Link href="/grc-catalog" className="dash-kpi-card kpi-green">
+        <button
+          type="button"
+          className="dash-kpi-card kpi-green"
+          onClick={() =>
+            openKpiDrilldown(
+              "Control Effectiveness",
+              "Live test pass rate across baseline controls and mapped regulatory frameworks",
+              "#16a34a",
+              "IFB Core GRC Catalog",
+              [
+                { label: "Effectiveness", value: `${kpis.controlEffectivenessPct}%` },
+                { label: "Passed Tests", value: `${data?.practicalKpis?.passedTests ?? 0}/${data?.practicalKpis?.completedTests ?? 0}` },
+                { label: "Coverage", value: `${data?.catalogSummary?.approvedCoveragePct ?? 0}%` },
+              ]
+            )
+          }
+        >
           <span className="dash-kpi-icon green">
             <CheckCircle2 size={18} />
           </span>
@@ -473,12 +1000,24 @@ export default function ExecutiveGrcDashboard({
           <strong className="tabular-nums">
             {loading ? "—" : `${kpis.controlEffectivenessPct}%`}
           </strong>
-        </Link>
+        </button>
 
         <button
           type="button"
           className="dash-kpi-card kpi-indigo"
-          onClick={() => onNavigateModule("NBE Audit Checklist")}
+          onClick={() =>
+            openKpiDrilldown(
+              "Compliance Gaps",
+              "Regulatory obligations and NBE directive requirements needing remediation",
+              "#4f46e5",
+              "NBE Audit Checklist",
+              [
+                { label: "Open Gaps", value: String(kpis.complianceGaps) },
+                { label: "Obligations Met", value: `${data?.practicalKpis?.obligationsMetPct ?? 0}%` },
+                { label: "Unmapped", value: String(data?.catalogSummary?.unmappedControls ?? 0) },
+              ]
+            )
+          }
         >
           <span className="dash-kpi-icon indigo">
             <ClipboardCheck size={18} />
@@ -490,7 +1029,19 @@ export default function ExecutiveGrcDashboard({
         <button
           type="button"
           className="dash-kpi-card kpi-rose"
-          onClick={() => onNavigateModule("NBE Follow-up Tracker")}
+          onClick={() =>
+            openKpiDrilldown(
+              "Overdue Remediation Actions",
+              "SLA-breached actions and follow-up commitments escalated for closure",
+              "#e11d48",
+              "NBE Follow-up Tracker",
+              [
+                { label: "Overdue", value: String(kpis.overdueActions) },
+                { label: "On-Time", value: `${data?.practicalKpis?.onTimeClosurePct ?? 0}%` },
+                { label: "Actions Due", value: String(data?.practicalKpis?.actionsDue ?? 0) },
+              ]
+            )
+          }
         >
           <span className="dash-kpi-icon rose">
             <CalendarClock size={18} />
@@ -498,6 +1049,357 @@ export default function ExecutiveGrcDashboard({
           <small>Overdue Actions</small>
           <strong className="tabular-nums">{loading ? "—" : kpis.overdueActions}</strong>
         </button>
+      </div>
+
+      {/* 12-Month Historical KRI Trend Line Chart */}
+      <div className="panel dash-kri-trend-card" aria-label="12-month KRI historical trend">
+        <div className="dash-card-head dash-kri-trend-head">
+          <div className="dash-kri-title-block">
+            <span className="panel-icon dash-kri-title-icon">
+              <Activity size={16} />
+            </span>
+            <div>
+              <h3>12-Month Key Risk Indicator (KRI) Trend</h3>
+              <small>
+                Rolling annual trajectory across risk exposure, control effectiveness, compliance, and escalation counts
+              </small>
+            </div>
+          </div>
+
+          <div className="dash-kri-controls">
+            <div className="segmented-control" role="tablist" aria-label="KRI trend metric view">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={kriViewMode === "rates"}
+                className={kriViewMode === "rates" ? "seg-btn active" : "seg-btn"}
+                onClick={() => setKriViewMode("rates")}
+              >
+                Exposure &amp; Effectiveness (%)
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={kriViewMode === "counts"}
+                className={kriViewMode === "counts" ? "seg-btn active" : "seg-btn"}
+                onClick={() => setKriViewMode("counts")}
+              >
+                High Risks &amp; Overdue
+              </button>
+            </div>
+            <button
+              type="button"
+              className={
+                showThresholdEditor
+                  ? "secondary dash-kri-export-btn active"
+                  : "secondary dash-kri-export-btn"
+              }
+              onClick={() => {
+                setDraftExposureLimit(String(riskExposureLimit));
+                setDraftControlTarget(String(controlTargetPct));
+                setShowThresholdEditor((prev) => !prev);
+              }}
+              title="Configure Risk Exposure & Control Effectiveness appetite lines"
+              aria-expanded={showThresholdEditor}
+            >
+              <SlidersHorizontal size={13} /> Thresholds
+            </button>
+            {kriTrendRows.length > 0 && (
+              <button
+                type="button"
+                className="secondary dash-kri-export-btn"
+                onClick={handleExportKriCsv}
+                title="Download 12-month KRI trend as CSV"
+              >
+                <Download size={13} /> CSV
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showThresholdEditor && (
+          <div className="kri-thresh-editor" role="region" aria-label="Edit risk appetite thresholds">
+            <div className="kri-thresh-grid">
+              <label className="kri-thresh-field">
+                <span>Risk Exposure Limit (20–95)</span>
+                <input
+                  type="number"
+                  min={20}
+                  max={95}
+                  value={draftExposureLimit}
+                  disabled={!canEditThresholds || savingThresholds}
+                  onChange={(e) => setDraftExposureLimit(e.target.value)}
+                />
+              </label>
+              <label className="kri-thresh-field">
+                <span>Control Effectiveness Target (%)</span>
+                <input
+                  type="number"
+                  min={10}
+                  max={100}
+                  value={draftControlTarget}
+                  disabled={!canEditThresholds || savingThresholds}
+                  onChange={(e) => setDraftControlTarget(e.target.value)}
+                />
+              </label>
+              <div className="kri-thresh-actions">
+                {canEditThresholds ? (
+                  <>
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={savingThresholds}
+                      onClick={() => void handleSaveThresholds()}
+                    >
+                      <Check size={13} /> {savingThresholds ? "Saving..." : "Apply"}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary"
+                      disabled={savingThresholds}
+                      onClick={handleResetThresholds}
+                    >
+                      Defaults
+                    </button>
+                  </>
+                ) : (
+                  <small className="kri-thresh-readonly">
+                    View-only (Admin, Risk Manager, or Compliance Officer can edit)
+                  </small>
+                )}
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => setShowThresholdEditor(false)}
+                  aria-label="Close threshold editor"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {kriDeltas && (
+          <div className="dash-kri-summary-strip tabular-nums">
+            <div className="dash-kri-pill tone-blue">
+              <span>Risk Exposure Index</span>
+              <b>{kriDeltas.latestExposure}</b>
+              <em className={kriDeltas.exposureDelta <= 0 ? "good" : "warn"}>
+                {kriDeltas.exposureDelta > 0 ? `+${kriDeltas.exposureDelta}` : kriDeltas.exposureDelta} vs Jan
+              </em>
+            </div>
+            <div className="dash-kri-pill tone-green">
+              <span>Control Effectiveness</span>
+              <b>{kriDeltas.latestControl}%</b>
+              <em className={kriDeltas.controlDelta >= 0 ? "good" : "warn"}>
+                {kriDeltas.controlDelta >= 0 ? `+${kriDeltas.controlDelta}` : kriDeltas.controlDelta}% vs Jan
+              </em>
+            </div>
+            <div className="dash-kri-pill tone-indigo">
+              <span>Compliance Rate</span>
+              <b>{kriDeltas.latestCompliance}%</b>
+              <em className={kriDeltas.complianceDelta >= 0 ? "good" : "warn"}>
+                {kriDeltas.complianceDelta >= 0 ? `+${kriDeltas.complianceDelta}` : kriDeltas.complianceDelta}% vs Jan
+              </em>
+            </div>
+            <div className="dash-kri-pill tone-rose">
+              <span>High Risks / Overdue</span>
+              <b>
+                {kriDeltas.latestHighRisk} / {kriDeltas.latestOverdue}
+              </b>
+              <em className={kriDeltas.overdueDelta <= 0 ? "good" : "warn"}>
+                {kriDeltas.overdueDelta > 0 ? `+${kriDeltas.overdueDelta}` : kriDeltas.overdueDelta} overdue vs Jan
+              </em>
+            </div>
+          </div>
+        )}
+
+        <div className="chart-box dash-kri-chart-box">
+          {!isClient || loading ? (
+            <div className="chart-skeleton" style={{ height: 245 }} />
+          ) : kriTrendRows.length === 0 ? (
+            <div className="empty" style={{ padding: "28px 12px" }}>
+              <b>No 12-month KRI history available for the active filter selection</b>
+              <small>Reset dashboard filters to view the full annual KRI trend.</small>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={245}>
+              {kriViewMode === "rates" ? (
+                <LineChart
+                  data={kriTrendRows}
+                  margin={{ top: 12, right: 18, left: -12, bottom: 2 }}
+                  onClick={(state) => {
+                    const label = state?.activeLabel;
+                    if (!label) return;
+                    const row = kriTrendRows.find((r) => r.month === String(label));
+                    if (!row) return;
+                    setDrilldown({
+                      kind: "kri",
+                      title: `KRI Snapshot — ${row.month} ${filters.year === "ALL" ? "2026" : filters.year}`,
+                      subtitle: "Monthly risk exposure, control performance, and overdue escalation posture",
+                      accentColor: "#0a46c6",
+                      targetModule: "Enterprise Risk",
+                      metrics: [
+                        { label: "Risk Exposure", value: String(row.kriRiskExposure) },
+                        { label: "Control Eff.", value: `${row.controlEffectiveness}%` },
+                        { label: "Compliance", value: `${row.complianceRate}%` },
+                        { label: "High Risks / Overdue", value: `${row.highRiskCount} / ${row.overdueCount}` },
+                      ],
+                      items: issueDrilldownItems,
+                    });
+                  }}
+                  style={{ cursor: "pointer" }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf1f5" />
+                  <XAxis
+                    dataKey="month"
+                    tick={{ fontSize: 10.5, fill: "#64748b" }}
+                    axisLine={{ stroke: "#e2e8f0" }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    domain={[0, 100]}
+                    tick={{ fontSize: 10.5, fill: "#64748b" }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickFormatter={(v) => `${v}%`}
+                  />
+                  <Tooltip
+                    formatter={(value, name) => [`${value ?? 0}%`, String(name ?? "")]}
+                    contentStyle={{
+                      borderRadius: 10,
+                      border: "1px solid #dbe4ee",
+                      fontSize: 11.5,
+                      boxShadow: "0 10px 26px rgba(15,23,42,0.10)",
+                    }}
+                    labelStyle={{ fontWeight: 700, color: "#0f172a", marginBottom: 4 }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
+                  <ReferenceLine
+                    y={riskExposureLimit}
+                    stroke="#ef4444"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: `Risk Threshold (${riskExposureLimit})`,
+                      position: "insideTopRight",
+                      fill: "#b91c1c",
+                      fontSize: 9.5,
+                      fontWeight: 700,
+                    }}
+                  />
+                  <ReferenceLine
+                    y={controlTargetPct}
+                    stroke="#16a34a"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: `Control Target (${controlTargetPct}%)`,
+                      position: "insideBottomRight",
+                      fill: "#15803d",
+                      fontSize: 9.5,
+                      fontWeight: 700,
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="kriRiskExposure"
+                    name="Risk Exposure Index"
+                    stroke="#dc2626"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: "#fff", stroke: "#dc2626", strokeWidth: 2 }}
+                    activeDot={{ r: 6, fill: "#dc2626", stroke: "#fff", strokeWidth: 2 }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="controlEffectiveness"
+                    name="Control Effectiveness"
+                    stroke="#16a34a"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: "#fff", stroke: "#16a34a", strokeWidth: 2 }}
+                    activeDot={{ r: 6, fill: "#16a34a", stroke: "#fff", strokeWidth: 2 }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="complianceRate"
+                    name="Compliance Rate"
+                    stroke="#0a46c6"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: "#fff", stroke: "#0a46c6", strokeWidth: 2 }}
+                    activeDot={{ r: 6, fill: "#0a46c6", stroke: "#fff", strokeWidth: 2 }}
+                  />
+                </LineChart>
+              ) : (
+                <LineChart
+                  data={kriTrendRows}
+                  margin={{ top: 12, right: 18, left: -12, bottom: 2 }}
+                  onClick={(state) => {
+                    const label = state?.activeLabel;
+                    if (!label) return;
+                    const row = kriTrendRows.find((r) => r.month === String(label));
+                    if (!row) return;
+                    setDrilldown({
+                      kind: "kri",
+                      title: `Escalation Count Snapshot — ${row.month} ${filters.year === "ALL" ? "2026" : filters.year}`,
+                      subtitle: "High/critical risk count and overdue remediation actions for this month",
+                      accentColor: "#ea580c",
+                      targetModule: "NBE Follow-up Tracker",
+                      metrics: [
+                        { label: "High Risks", value: String(row.highRiskCount) },
+                        { label: "Overdue Actions", value: String(row.overdueCount) },
+                        { label: "Risk Exposure", value: String(row.kriRiskExposure) },
+                      ],
+                      items: issueDrilldownItems,
+                    });
+                  }}
+                  style={{ cursor: "pointer" }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf1f5" />
+                  <XAxis
+                    dataKey="month"
+                    tick={{ fontSize: 10.5, fill: "#64748b" }}
+                    axisLine={{ stroke: "#e2e8f0" }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fontSize: 10.5, fill: "#64748b" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    formatter={(value, name) => [`${value ?? 0} items`, String(name ?? "")]}
+                    contentStyle={{
+                      borderRadius: 10,
+                      border: "1px solid #dbe4ee",
+                      fontSize: 11.5,
+                      boxShadow: "0 10px 26px rgba(15,23,42,0.10)",
+                    }}
+                    labelStyle={{ fontWeight: 700, color: "#0f172a", marginBottom: 4 }}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
+                  <Line
+                    type="monotone"
+                    dataKey="highRiskCount"
+                    name="High / Critical Risks"
+                    stroke="#ea580c"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: "#fff", stroke: "#ea580c", strokeWidth: 2 }}
+                    activeDot={{ r: 6, fill: "#ea580c", stroke: "#fff", strokeWidth: 2 }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="overdueCount"
+                    name="Overdue Remediation Actions"
+                    stroke="#e11d48"
+                    strokeWidth={2.5}
+                    dot={{ r: 3, fill: "#fff", stroke: "#e11d48", strokeWidth: 2 }}
+                    activeDot={{ r: 6, fill: "#e11d48", stroke: "#fff", strokeWidth: 2 }}
+                  />
+                </LineChart>
+              )}
+            </ResponsiveContainer>
+          )}
+        </div>
       </div>
 
       {/* Middle 3-Chart Row: Risk by Status, Risk by Category, Compliance by Department */}
@@ -841,8 +1743,9 @@ export default function ExecutiveGrcDashboard({
                   <th>Issue ID</th>
                   <th>Description</th>
                   <th>Owner</th>
-                  <th>Due Date</th>
+                  <th>SLA</th>
                   <th>Priority</th>
+                  <th>Escalate</th>
                 </tr>
               </thead>
               <tbody>
@@ -857,13 +1760,38 @@ export default function ExecutiveGrcDashboard({
                         : prio === "LOW"
                           ? "low"
                           : "medium";
+                  const busyRow = escalatingRowId === issue?.issueId;
                   return (
                     <tr
                       key={issue?.issueId || idx}
                       onClick={() =>
-                        onNavigateModule(
-                          issue?.source === "Audit Finding" ? "Findings Register" : "Workflow Center"
-                        )
+                        setDrilldown({
+                          kind: "issue",
+                          title: issue?.issueId || `GRC-${idx + 1}`,
+                          subtitle: issue?.description || "Open GRC remediation item",
+                          accentColor: prioClass === "critical" ? "#dc2626" : "#ea580c",
+                          targetModule:
+                            issue?.source === "Audit Finding" ? "Findings Register" : "Workflow Center",
+                          metrics: [
+                            { label: "Priority", value: prioText },
+                            { label: "Department", value: issue?.department || "Operations" },
+                            { label: "Due Date", value: issue?.dueDate || "—" },
+                          ],
+                          items: [
+                            {
+                              id: issue.issueId,
+                              numericId: 7000 + idx,
+                              title: issue.description,
+                              subtitle: `${issue.source} · ${issue.department}`,
+                              owner: issue.owner,
+                              department: issue.department,
+                              dueDate: issue.dueDate,
+                              priority: issue.priority,
+                              status: issue.status,
+                              source: issue.source,
+                            },
+                          ],
+                        })
                       }
                       style={{ cursor: "pointer" }}
                     >
@@ -872,16 +1800,37 @@ export default function ExecutiveGrcDashboard({
                         <b className="dash-issue-desc">{issue?.description || "Untitled issue"}</b>
                       </td>
                       <td>{issue?.owner || "Unassigned"}</td>
-                      <td className="tabular-nums">{issue?.dueDate || "—"}</td>
+                      <td>
+                        <SlaBadge dueDate={issue?.dueDate} status={issue?.status} />
+                      </td>
                       <td>
                         <span className={`priority ${prioClass}`}>{prioText}</span>
+                      </td>
+                      <td
+                        onClick={(e) => {
+                          e.stopPropagation();
+                        }}
+                      >
+                        <button
+                          type="button"
+                          className="dd-escalate-btn"
+                          disabled={busyRow || !canEscalate}
+                          title={
+                            canEscalate
+                              ? "Escalate to Audit Findings & Approvals"
+                              : "Read-only role cannot escalate"
+                          }
+                          onClick={() => void handleQuickEscalateIssue(issue, idx)}
+                        >
+                          <ArrowUpCircle size={12} /> {busyRow ? "..." : "Escalate"}
+                        </button>
                       </td>
                     </tr>
                   );
                 })}
                 {(!data?.topOpenIssues || data.topOpenIssues.length === 0) && (
                   <tr>
-                    <td colSpan={5} className="empty">
+                    <td colSpan={6} className="empty">
                       <b>No open GRC issues match the active filters</b>
                       <small>Reset filters to display the full enterprise queue.</small>
                     </td>
@@ -985,20 +1934,8 @@ export default function ExecutiveGrcDashboard({
             </div>
           </div>
 
-          <div
-            className="tabular-nums"
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-              gap: 8,
-              padding: "9px 10px",
-              borderRadius: 9,
-              background: "#f4f8fc",
-              border: "1px solid #e2e8f0",
-              marginTop: 8,
-            }}
-          >
-            <div style={{ textAlign: "center" }}>
+          <div className="dash-catalog-weight-grid tabular-nums">
+            <div className="dash-catalog-weight-card">
               <b style={{ display: "block", fontSize: 14, color: "#0f766e" }}>
                 {data?.catalogSummary?.weightedCoveragePct ?? 0}%
               </b>
@@ -1006,7 +1943,7 @@ export default function ExecutiveGrcDashboard({
                 Weighted Coverage
               </small>
             </div>
-            <div style={{ textAlign: "center" }}>
+            <div className="dash-catalog-weight-card">
               <b style={{ display: "block", fontSize: 14, color: "#182e4b" }}>
                 {data?.catalogSummary?.totalRiskWeight ?? 0}{" "}
                 <span style={{ fontSize: 10, fontWeight: 600, color: "#64748b" }}>
@@ -1017,7 +1954,7 @@ export default function ExecutiveGrcDashboard({
                 Total Risk Wt
               </small>
             </div>
-            <div style={{ textAlign: "center" }}>
+            <div className="dash-catalog-weight-card">
               <b style={{ display: "block", fontSize: 14, color: "#b91c1c" }}>
                 {data?.catalogSummary?.highWeightCriticalCount ?? 0}
               </b>
@@ -1025,7 +1962,7 @@ export default function ExecutiveGrcDashboard({
                 High-Wt Critical (&ge;8)
               </small>
             </div>
-            <div style={{ textAlign: "center" }}>
+            <div className="dash-catalog-weight-card">
               <b style={{ display: "block", fontSize: 14, color: "#1d4ed8" }}>
                 {data?.catalogSummary?.traceabilityLinksCount ?? 0}
               </b>
@@ -1084,7 +2021,7 @@ export default function ExecutiveGrcDashboard({
           <div className="dash-card-head" style={{ marginBottom: 12 }}>
             <div>
               <h3 style={{ color: "#fff" }}>
-                Cybersecurity Landscape 2027 &amp; Technology IT GRC 360
+                Hijra Bank Technology GRC · Cybersecurity Posture
               </h3>
               <small style={{ color: "rgba(226, 232, 240, 0.85)" }}>
                 Unified cyber posture across 5 landscape pillars, vulnerability exposure, SOC operations, and resilience uptime
@@ -1117,7 +2054,7 @@ export default function ExecutiveGrcDashboard({
                   fontWeight: 700,
                 }}
               >
-                IT GRC 360 <ArrowRight size={13} />
+                IT GRC Hub <ArrowRight size={13} />
               </button>
             </div>
           </div>
@@ -1137,19 +2074,11 @@ export default function ExecutiveGrcDashboard({
               ["Open High/Crit Vulns", String(data.cyberAndItSummary.criticalVulnsOpen), `${data.cyberAndItSummary.socAlertsActive} active SOC alerts`, "#fb7185"],
               ["Resilience Uptime", `${data.cyberAndItSummary.avgUptimePct}%`, "Tier-0 / digital channels", "#a3e635"],
             ].map(([label, val, sub, color]) => (
-              <div
-                key={label}
-                style={{
-                  background: "rgba(255,255,255,0.06)",
-                  border: "1px solid rgba(255,255,255,0.12)",
-                  borderRadius: 10,
-                  padding: "10px 12px",
-                }}
-              >
+              <div key={label} className="dash-cyber-kpi">
                 <small style={{ color: "rgba(203,213,225,0.85)", fontSize: 10, fontWeight: 700, textTransform: "uppercase" }}>
                   {label}
                 </small>
-                <div style={{ fontSize: 20, fontWeight: 800, color, marginTop: 2 }}>{val}</div>
+                <div className="dash-cyber-kpi-val" style={{ color }}>{val}</div>
                 <span style={{ fontSize: 10.5, color: "rgba(226,232,240,0.8)" }}>{sub}</span>
               </div>
             ))}
@@ -1217,6 +2146,31 @@ export default function ExecutiveGrcDashboard({
           </div>
         </div>
       )}
+
+      <DashboardDrilldownDrawer
+        payload={drilldown}
+        apiBase={apiBase}
+        token={token}
+        canEscalate={canEscalate}
+        onClose={() => setDrilldown(null)}
+        onNavigateModule={(mod) => {
+          if (mod === "IFB Core GRC Catalog") {
+            router.push("/grc-catalog");
+          } else {
+            onNavigateModule(mod);
+          }
+        }}
+        onNotify={onNotify}
+        onEscalated={onEscalated}
+      />
+
+      <ExecutiveBriefPrintModal
+        open={briefOpen}
+        data={data}
+        filters={filters}
+        username={username}
+        onClose={() => setBriefOpen(false)}
+      />
     </section>
   );
 }

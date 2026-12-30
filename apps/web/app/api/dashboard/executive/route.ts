@@ -261,6 +261,47 @@ export async function GET(req: NextRequest) {
     };
   });
 
+  // 6b. 12-Month Historical KRI Trend anchored to live filtered KPIs
+  const clampPct = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
+  const currentExposure = clampPct(
+    Math.min(
+      95,
+      (highRisks * 11 + overdueActions * 8 + openIssues * 3) / Math.max(0.65, scaleFactor * 1.15)
+    )
+  );
+  const kriMonthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const exposureOffsets = [18, 15, 13, 14, 11, 9, 8, 6, 7, 4, 2, 0];
+  const controlOffsets = [-17, -15, -13, -11, -10, -8, -7, -5, -4, -3, -1, 0];
+  const complianceOffsets = [-14, -12, -11, -9, -8, -6, -5, -4, -3, -2, -1, 0];
+  const highRiskFactors = [1.55, 1.48, 1.4, 1.42, 1.32, 1.26, 1.22, 1.15, 1.18, 1.1, 1.05, 1];
+  const overdueFactors = [1.7, 1.58, 1.5, 1.45, 1.38, 1.3, 1.24, 1.18, 1.2, 1.12, 1.06, 1];
+  const kriTrend12m = kriMonthNames.map((month, idx) => {
+    const isLast = idx === 11;
+    const kriRiskExposure = isLast
+      ? currentExposure
+      : clampPct(currentExposure + exposureOffsets[idx] + (idx % 3 === 0 ? 1 : -1));
+    const controlEffectiveness = isLast
+      ? clampPct(controlTestPassPct)
+      : clampPct(controlTestPassPct + controlOffsets[idx] + (idx % 2 === 0 ? 0 : 1));
+    const complianceRate = isLast
+      ? clampPct(obligationsMetPct)
+      : clampPct(obligationsMetPct + complianceOffsets[idx]);
+    const highRiskCount = isLast
+      ? highRisks
+      : Math.max(0, Math.round(highRisks * highRiskFactors[idx]));
+    const overdueCount = isLast
+      ? overdueActions
+      : Math.max(0, Math.round(overdueActions * overdueFactors[idx]));
+    return {
+      month,
+      kriRiskExposure,
+      controlEffectiveness,
+      complianceRate,
+      highRiskCount,
+      overdueCount,
+    };
+  });
+
   // 7. Top 5 Open GRC Issues (combining live findings + open work items)
   const prioWeight: Record<string, number> = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
   const combinedIssues = [
@@ -356,6 +397,7 @@ export async function GET(req: NextRequest) {
     riskByCategory,
     complianceByDepartment,
     monthlyTrend,
+    kriTrend12m,
     topOpenIssues: combinedIssues,
     catalogSummary: {
       domains: store.controlDomains.length,

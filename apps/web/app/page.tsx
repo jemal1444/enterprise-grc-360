@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
+  ArrowUpDown,
   ArrowUpRight,
   BarChart3,
-  Bell,
   BookOpenCheck,
   Building2,
   CalendarDays,
@@ -25,6 +25,8 @@ import {
   FileText,
   Filter,
   Globe2,
+  History,
+  Keyboard,
   Landmark,
   Layers,
   LayoutDashboard,
@@ -36,15 +38,24 @@ import {
   Network,
   Plus,
   RefreshCw,
+  Rows3,
   Scale,
   Search,
   ShieldCheck,
+  Star,
   CheckSquare,
   FileSpreadsheet,
+  Upload,
   User,
   X,
 } from "lucide-react";
 import LoginHeroPanel from "@/components/LoginHeroPanel";
+import UnifiedAlertsBell from "@/components/UnifiedAlertsBell";
+import WorkspaceBackupPanel from "@/components/WorkspaceBackupPanel";
+import BulkCsvImportModal from "@/components/BulkCsvImportModal";
+import ActivityLogDrawer from "@/components/ActivityLogDrawer";
+import KeyboardShortcutsModal from "@/components/KeyboardShortcutsModal";
+import SlaBadge, { computeSlaCountdown } from "@/components/SlaBadge";
 import AnalyticsCharts, { AnalyticsFilter } from "@/components/AnalyticsCharts";
 import ApprovalsInboxModal from "@/components/ApprovalsInboxModal";
 import AuditReportModal from "@/components/AuditReportModal";
@@ -227,8 +238,6 @@ export default function Home() {
   const [priority, setPriority] = useState("MEDIUM");
   const [dueDate, setDueDate] = useState("");
   const [editingWorkItem, setEditingWorkItem] = useState<Item | null>(null);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const notifContainerRef = useRef<HTMLDivElement>(null);
   const [configDraft, setConfigDraft] = useState<WorkspaceConfigRecord | null>(null);
   const [configSaving, setConfigSaving] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
@@ -244,6 +253,23 @@ export default function Home() {
   const [analyticsFilter, setAnalyticsFilter] = useState<AnalyticsFilter>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [boardPackOpen, setBoardPackOpen] = useState(false);
+  const [csvImportOpen, setCsvImportOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [statusChip, setStatusChip] = useState<"ALL" | "OPEN" | "IN_PROGRESS" | "CLOSED" | "OVERDUE">("ALL");
+  const [sortCol, setSortCol] = useState<"title" | "module" | "owner" | "priority" | "status" | "dueDate">("dueDate");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [bulkStatus, setBulkStatus] = useState("");
+  const [bulkPriority, setBulkPriority] = useState("");
+  const [bulkOwner, setBulkOwner] = useState("");
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
+  const [favoriteModules, setFavoriteModules] = useState<string[]>([
+    "Enterprise Risk",
+    "Findings Register",
+    "NBE Audit Checklist",
+  ]);
   const [commandOpen, setCommandOpen] = useState(false);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
@@ -255,6 +281,81 @@ export default function Home() {
     department: "ALL",
     status: "ALL",
   });
+
+  useEffect(() => {
+    const id = window.setTimeout(() => {
+      try {
+        const savedDensity = window.localStorage.getItem("grc_ui_density_v1");
+        if (savedDensity === "compact" || savedDensity === "comfortable") {
+          setDensity(savedDensity);
+        }
+        const savedFavs = window.localStorage.getItem("grc_pinned_modules_v1");
+        if (savedFavs) {
+          const parsed = JSON.parse(savedFavs);
+          if (Array.isArray(parsed)) {
+            setFavoriteModules(parsed.filter((v): v is string => typeof v === "string").slice(0, 8));
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  const toggleDensity = useCallback(() => {
+    setDensity((prev) => {
+      const next = prev === "comfortable" ? "compact" : "comfortable";
+      try {
+        window.localStorage.setItem("grc_ui_density_v1", next);
+      } catch {
+        // ignore storage errors
+      }
+      setToast(next === "compact" ? "Compact analyst density enabled." : "Comfortable density enabled.");
+      return next;
+    });
+  }, []);
+
+  const toggleFavoriteModule = useCallback((modName: string) => {
+    setFavoriteModules((prev) => {
+      const exists = prev.includes(modName);
+      const next = exists ? prev.filter((m) => m !== modName) : [...prev, modName].slice(0, 8);
+      try {
+        window.localStorage.setItem("grc_pinned_modules_v1", JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      setToast(exists ? `Unpinned "${modName}" from favorites.` : `Pinned "${modName}" to favorites.`);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!logged) return;
+    const onGlobalKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase() || "";
+      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      } else if (e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        setActivityOpen(true);
+      } else if (e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        toggleDensity();
+      } else if (e.key.toLowerCase() === "n" && (permissions.canEditNonAuditGrc || permissions.canEditAudit)) {
+        e.preventDefault();
+        setShow(true);
+      }
+    };
+    window.addEventListener("keydown", onGlobalKey);
+    return () => window.removeEventListener("keydown", onGlobalKey);
+  }, [logged, toggleDensity, permissions.canEditNonAuditGrc, permissions.canEditAudit]);
 
   const [activeApiBase, setActiveApiBase] = useState<string>(CONFIGURED_API);
 
@@ -804,24 +905,6 @@ export default function Home() {
   }, [load]);
 
   useEffect(() => {
-    if (!notificationsOpen) return;
-    const onPointerDown = (ev: MouseEvent) => {
-      if (notifContainerRef.current && !notifContainerRef.current.contains(ev.target as Node)) {
-        setNotificationsOpen(false);
-      }
-    };
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setNotificationsOpen(false);
-    };
-    window.addEventListener("mousedown", onPointerDown);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", onPointerDown);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [notificationsOpen]);
-
-  useEffect(() => {
     if (!logged) return;
     const onGlobalKey = (ev: KeyboardEvent) => {
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k") {
@@ -898,19 +981,6 @@ export default function Home() {
     [permissions.editableWorkItemModules]
   );
 
-  const alertNotifications = useMemo(() => {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    return items
-      .filter((i) => {
-        const st = (i.status || "OPEN").toUpperCase();
-        if (st === "CLOSED") return false;
-        const overdue = Boolean(i.dueDate) && String(i.dueDate) < todayStr;
-        const urgent = ["CRITICAL", "HIGH"].includes((i.priority || "").toUpperCase());
-        return overdue || urgent;
-      })
-      .slice(0, 8);
-  }, [items]);
-
   async function create() {
     if (!canCreateAnyWorkItem) return;
     setBusy(true);
@@ -930,7 +1000,7 @@ export default function Home() {
             owner,
             priority,
             status: "OPEN",
-            description: description.trim() || "Created in GRC 360",
+            description: description.trim() || "Created in Hijra Bank Technology GRC",
             ...(dueDate ? { dueDate } : {}),
           }),
         });
@@ -1126,6 +1196,119 @@ export default function Home() {
       }),
     [items, effectiveActive, query, analyticsStatus, analyticsFilter]
   );
+
+  const queueCounts = useMemo(() => {
+    let open = 0;
+    let inProgress = 0;
+    let closed = 0;
+    let overdue = 0;
+    for (const x of filtered) {
+      const st = (x.status || "OPEN").toUpperCase();
+      if (st === "OPEN") open++;
+      else if (st === "IN_PROGRESS") inProgress++;
+      else if (st === "CLOSED") closed++;
+      if (computeSlaCountdown(x.dueDate, x.status).tone === "overdue") overdue++;
+    }
+    return { all: filtered.length, open, inProgress, closed, overdue };
+  }, [filtered]);
+
+  const sortedFiltered = useMemo(() => {
+    const base = filtered.filter((x) => {
+      if (statusChip === "ALL") return true;
+      if (statusChip === "OVERDUE") return computeSlaCountdown(x.dueDate, x.status).tone === "overdue";
+      return (x.status || "OPEN").toUpperCase() === statusChip;
+    });
+    const prioRank: Record<string, number> = { CRITICAL: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+    const statusRank: Record<string, number> = { OPEN: 1, IN_PROGRESS: 2, CLOSED: 3 };
+    const dir = sortDir === "asc" ? 1 : -1;
+    return [...base].sort((a, b) => {
+      if (sortCol === "priority") {
+        return ((prioRank[(a.priority || "MEDIUM").toUpperCase()] || 0) - (prioRank[(b.priority || "MEDIUM").toUpperCase()] || 0)) * dir;
+      }
+      if (sortCol === "status") {
+        return ((statusRank[(a.status || "OPEN").toUpperCase()] || 0) - (statusRank[(b.status || "OPEN").toUpperCase()] || 0)) * dir;
+      }
+      const av = String(a[sortCol] || (sortCol === "dueDate" ? "9999-99-99" : "")).toLowerCase();
+      const bv = String(b[sortCol] || (sortCol === "dueDate" ? "9999-99-99" : "")).toLowerCase();
+      return av.localeCompare(bv) * dir;
+    });
+  }, [filtered, statusChip, sortCol, sortDir]);
+
+  const toggleSort = (col: typeof sortCol) => {
+    if (sortCol === col) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortCol(col);
+      setSortDir(col === "priority" ? "desc" : "asc");
+    }
+  };
+
+  const editableVisibleIds = useMemo(
+    () =>
+      sortedFiltered
+        .filter((x) => permissions.canEditNonAuditGrc || (permissions.canEditAudit && (x.module.toLowerCase().includes("audit") || x.module.toLowerCase().includes("nbe"))))
+        .map((x) => x.id),
+    [sortedFiltered, permissions.canEditNonAuditGrc, permissions.canEditAudit]
+  );
+
+  const selectedVisible = selectedIds.filter((id) => sortedFiltered.some((x) => x.id === id));
+  const allVisibleSelected =
+    editableVisibleIds.length > 0 && editableVisibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSelectAllVisible = () => {
+    if (allVisibleSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !editableVisibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...editableVisibleIds])));
+    }
+  };
+
+  const toggleSelectRow = (id: number) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
+  };
+
+  const applyBulkUpdate = async () => {
+    if (selectedVisible.length === 0) return;
+    if (!bulkStatus && !bulkPriority && !bulkOwner.trim()) {
+      setToast("Choose a status, priority, or owner to apply.");
+      return;
+    }
+    setBulkSaving(true);
+    try {
+      const res = await fetch(`${activeApiBase}/work-items/bulk`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          ids: selectedVisible,
+          status: bulkStatus || undefined,
+          priority: bulkPriority || undefined,
+          owner: bulkOwner.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setToast(json?.message || "Bulk update failed.");
+        return;
+      }
+      setToast(
+        json?.skipped > 0
+          ? `Updated ${json.updated} work items (${json.skipped} skipped outside your role scope).`
+          : `Updated ${json.updated} work item${json.updated === 1 ? "" : "s"} successfully.`
+      );
+      setSelectedIds([]);
+      setBulkStatus("");
+      setBulkPriority("");
+      setBulkOwner("");
+      await load();
+    } catch {
+      setToast("Network error during bulk update.");
+    } finally {
+      setBulkSaving(false);
+    }
+  };
 
   const pct = summary.workItems ? Math.round((summary.closed / summary.workItems) * 100) : 0;
 
@@ -1369,7 +1552,7 @@ export default function Home() {
     effectiveActive !== "Configuration";
 
   return (
-    <main className="shell">
+    <main className="shell" data-density={density}>
       {mobileNav && (
         <div
           className="sidebar-backdrop"
@@ -1384,7 +1567,7 @@ export default function Home() {
           </div>
           <div>
             <b>HIJRA BANK</b>
-            <small>Technology &amp; IT GRC 360</small>
+            <small>Technology GRC Platform</small>
           </div>
           <button className="mobile-close" onClick={() => setMobileNav(false)}>
             <X />
@@ -1421,6 +1604,42 @@ export default function Home() {
               );
             })}
           </div>
+
+          {favoriteModules.length > 0 && (
+            <div className="nav-favorites-block">
+              <div className="navlabel nav-favorites-label">
+                <Star size={11} /> PINNED FAVORITES
+              </div>
+              <div className="nav-favorites-list">
+                {favoriteModules.map((fav) => (
+                  <div key={fav} className="nav-favorite-row">
+                    <button
+                      type="button"
+                      className={effectiveActive === fav ? "nav-favorite-btn active" : "nav-favorite-btn"}
+                      onClick={() => {
+                        const match = findNavSelectionByTargetView(fav);
+                        if (match) navigateByNavId(match.itemId);
+                        else setActive(fav);
+                        setMobileNav(false);
+                      }}
+                      title={`Jump to ${fav}`}
+                    >
+                      <Star size={11} />
+                      <span>{fav}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="nav-favorite-unpin"
+                      aria-label={`Unpin ${fav}`}
+                      onClick={() => toggleFavoriteModule(fav)}
+                    >
+                      <X size={11} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="nav-domains-divider" />
 
@@ -1732,183 +1951,82 @@ export default function Home() {
             </span>
             <button
               type="button"
+              className="hdr-action-btn"
               onClick={() => setCommandOpen(true)}
               title="Global Command Search (Ctrl+K)"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                height: 32,
-                padding: "0 10px",
-                borderRadius: 8,
-                border: "1px solid #d5dfea",
-                background: "#f8fafc",
-                color: "#334155",
-                fontSize: 11.5,
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
             >
               <Search size={14} />
-              <span>Search</span>
-              <kbd
-                style={{
-                  fontSize: 9.5,
-                  color: "#64748b",
-                  background: "#fff",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: 4,
-                  padding: "1px 4px",
-                }}
-              >
-                ⌘K
-              </kbd>
+              <span className="hdr-btn-label">Search</span>
+              <kbd className="hdr-kbd">⌘K</kbd>
             </button>
             <button
               type="button"
+              className={`hdr-action-btn hdr-approvals${pendingApprovalsCount > 0 ? " has-pending" : ""}`}
               onClick={() => setApprovalsOpen(true)}
               title="Maker/Checker Approvals Inbox"
-              style={{
-                position: "relative",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-                height: 32,
-                padding: "0 10px",
-                borderRadius: 8,
-                border: pendingApprovalsCount > 0 ? "1px solid #fcd34d" : "1px solid #d5dfea",
-                background: pendingApprovalsCount > 0 ? "#fffbeb" : "#f8fafc",
-                color: pendingApprovalsCount > 0 ? "#92400e" : "#334155",
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
             >
               <CheckSquare size={14} />
-              <span>Approvals</span>
+              <span className="hdr-btn-label">Approvals</span>
               {pendingApprovalsCount > 0 && (
-                <span
-                  className="tabular-nums"
-                  style={{
-                    fontSize: 10,
-                    fontWeight: 800,
-                    padding: "1px 5px",
-                    borderRadius: 99,
-                    background: "#d97706",
-                    color: "#fff",
-                    lineHeight: 1.2,
-                  }}
-                >
+                <span className="hdr-approvals-badge tabular-nums">
                   {pendingApprovalsCount}
                 </span>
               )}
             </button>
             <button
               type="button"
+              className="hdr-action-btn hdr-boardpack"
               onClick={() => setBoardPackOpen(true)}
               title="Open Unified Executive Board Pack (PDF / Excel)"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-                height: 32,
-                padding: "0 10px",
-                borderRadius: 8,
-                border: "1px solid #0f766e",
-                background: "#0f766e",
-                color: "#fff",
-                fontSize: 11.5,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
             >
               <FileSpreadsheet size={14} />
-              <span>Board Pack</span>
+              <span className="hdr-btn-label">Board Pack</span>
+            </button>
+            <button
+              type="button"
+              className={`hdr-action-btn hdr-density-btn${density === "compact" ? " is-compact" : ""}`}
+              onClick={toggleDensity}
+              title={density === "compact" ? "Switch to comfortable spacing" : "Switch to compact analyst density"}
+              aria-pressed={density === "compact"}
+            >
+              <Rows3 size={14} />
+              <span className="hdr-btn-label">{density === "compact" ? "Compact" : "Density"}</span>
+            </button>
+            <button
+              type="button"
+              className="iconbtn"
+              title="Activity & Audit Log (A)"
+              aria-label="Open Activity Log"
+              onClick={() => setActivityOpen(true)}
+            >
+              <History size={17} />
+            </button>
+            <button
+              type="button"
+              className="iconbtn"
+              title="Keyboard Shortcuts (?)"
+              aria-label="Open Keyboard Shortcuts"
+              onClick={() => setShortcutsOpen(true)}
+            >
+              <Keyboard size={17} />
             </button>
             <button className="iconbtn" title="Refresh" onClick={load}>
               <RefreshCw size={17} />
             </button>
-            <div ref={notifContainerRef} style={{ position: "relative" }}>
-              <button
-                type="button"
-                className="iconbtn"
-                title="Notifications"
-                aria-expanded={notificationsOpen}
-                onClick={() => setNotificationsOpen((prev) => !prev)}
-              >
-                <Bell size={18} />
-                {alertNotifications.length > 0 && <i className="notification-dot" />}
-              </button>
-              {notificationsOpen && (
-                <div
-                  className="panel"
-                  style={{
-                    position: "absolute",
-                    right: 0,
-                    top: "calc(100% + 8px)",
-                    width: 340,
-                    zIndex: 40,
-                    boxShadow: "0 18px 42px #10243b28",
-                    padding: 14,
-                  }}
-                >
-                  <div className="panel-head" style={{ marginBottom: 8 }}>
-                    <div>
-                      <h3>Priority &amp; Overdue SLA Alerts</h3>
-                      <p className="tabular-nums">
-                        {alertNotifications.length} urgent/overdue actions · {pendingApprovalsCount} pending approvals
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="iconbtn"
-                      onClick={() => setNotificationsOpen(false)}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                  {alertNotifications.length === 0 ? (
-                    <div className="muted" style={{ padding: "12px 0" }}>
-                      No urgent or overdue items right now.
-                    </div>
-                  ) : (
-                    <div style={{ display: "grid", gap: 7, maxHeight: 290, overflow: "auto" }}>
-                      {alertNotifications.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => {
-                            setNotificationsOpen(false);
-                            if (canEditWorkItem(item)) {
-                              setEditingWorkItem({ ...item });
-                            } else {
-                              setActive(item.module === "Internal Audit" ? "Audit Dashboard" : item.module);
-                            }
-                          }}
-                          style={{
-                            textAlign: "left",
-                            border: "1px solid #edf1f6",
-                            borderRadius: 8,
-                            padding: "8px 10px",
-                            background: "#fafbfd",
-                          }}
-                        >
-                          <div style={{ display: "flex", justifyContent: "space-between", gap: 6 }}>
-                            <b style={{ fontSize: 10, color: "#182e4b" }}>{item.title}</b>
-                            <span className={"priority " + (item.priority || "medium").toLowerCase()}>
-                              {item.priority}
-                            </span>
-                          </div>
-                          <small className="ia-sub">
-                            {item.module} · Due {item.dueDate || "—"}
-                          </small>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <UnifiedAlertsBell
+              apiBase={activeApiBase}
+              token={token}
+              pendingApprovalsCount={pendingApprovalsCount}
+              onNavigateModule={(targetView) => {
+                const match = findNavSelectionByTargetView(targetView);
+                if (match) {
+                  navigateByNavId(match.itemId);
+                } else {
+                  setActive(targetView);
+                }
+              }}
+              onNotify={(msg) => setToast(msg)}
+            />
             <div className="avatar">{avatarInitials}</div>
           </div>
         </header>
@@ -1934,16 +2052,33 @@ export default function Home() {
                   </p>
                 </div>
                 <div className="welcome-actions">
+                  <button
+                    type="button"
+                    className={`secondary fav-pin-btn${favoriteModules.includes(effectiveActive) ? " pinned" : ""}`}
+                    onClick={() => toggleFavoriteModule(effectiveActive)}
+                    title={
+                      favoriteModules.includes(effectiveActive)
+                        ? "Remove module from sidebar favorites"
+                        : "Pin module to sidebar favorites"
+                    }
+                  >
+                    <Star size={14} /> {favoriteModules.includes(effectiveActive) ? "Pinned" : "Pin"}
+                  </button>
                   <button className="secondary" onClick={() => setReportOpen(true)}>
                     <Download size={16} /> Export report
                   </button>
                   {canCreateAnyWorkItem &&
                     effectiveActive !== "User & Role Management" &&
                     effectiveActive !== "Configuration" && (
-                      <button className="primary" onClick={openWorkItemModal}>
-                        <Plus size={16} />{" "}
-                        {permissions.canEditNonAuditGrc ? "New work item" : "New audit work item"}
-                      </button>
+                      <>
+                        <button className="secondary" onClick={() => setCsvImportOpen(true)}>
+                          <Upload size={15} /> Import CSV
+                        </button>
+                        <button className="primary" onClick={openWorkItemModal}>
+                          <Plus size={16} />{" "}
+                          {permissions.canEditNonAuditGrc ? "New work item" : "New audit work item"}
+                        </button>
+                      </>
                     )}
                 </div>
               </div>
@@ -2033,11 +2168,23 @@ export default function Home() {
 
               <ExecutiveGrcDashboard
                 username={displayName || username}
+                role={role}
+                apiBase={activeApiBase}
+                token={token}
+                canEscalate={role !== "EXECUTIVE_VIEWER"}
+                canBulkImport={canCreateAnyWorkItem}
                 data={dashboardData}
                 loading={dashboardLoading}
                 filters={dashboardFilters}
                 onFiltersChange={setDashboardFilters}
                 onNavigateModule={(mod) => setActive(mod)}
+                onOpenCsvImport={() => setCsvImportOpen(true)}
+                onOpenBoardPack={() => setBoardPackOpen(true)}
+                onOpenApprovals={() => setApprovalsOpen(true)}
+                onNotify={(msg) => setToast(msg)}
+                onEscalated={() => {
+                  void load();
+                }}
               />
 
               <div
@@ -2509,6 +2656,13 @@ export default function Home() {
                 </div>
               </div>
 
+              <WorkspaceBackupPanel
+                apiBase={activeApiBase}
+                token={token}
+                onNotify={setToast}
+                onRestored={() => void load()}
+              />
+
               <SystemDiagnosticsPanel
                 apiBase={activeApiBase}
                 token={token}
@@ -2551,6 +2705,7 @@ export default function Home() {
                       className="filter-btn"
                       onClick={() => {
                         setQuery("");
+                        setStatusChip("ALL");
                         setAnalyticsFilter(null);
                         setAnalyticsStatus("ALL");
                       }}
@@ -2559,6 +2714,82 @@ export default function Home() {
                     </button>
                   </div>
                 </div>
+
+                {/* Quick Status Filter Chips */}
+                <div className="wq-chip-bar tabular-nums" role="tablist" aria-label="Filter work queue by status">
+                  {([
+                    ["ALL", "All", queueCounts.all],
+                    ["OPEN", "Open", queueCounts.open],
+                    ["IN_PROGRESS", "In Progress", queueCounts.inProgress],
+                    ["CLOSED", "Closed", queueCounts.closed],
+                    ["OVERDUE", "Overdue SLA", queueCounts.overdue],
+                  ] as const).map(([key, label, count]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={statusChip === key}
+                      className={`wq-chip${key === "OVERDUE" && count > 0 ? " warn" : ""}${statusChip === key ? " active" : ""}`}
+                      onClick={() => setStatusChip(key)}
+                    >
+                      <span>{label}</span>
+                      <b>{count}</b>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Inline Bulk Action Bar (shown when rows are selected) */}
+                {selectedVisible.length > 0 && canCreateAnyWorkItem && (
+                  <div className="wq-bulk-bar" role="region" aria-label="Bulk update selected work items">
+                    <span className="wq-bulk-count tabular-nums">
+                      {selectedVisible.length} selected
+                    </span>
+                    <select
+                      aria-label="Bulk set status"
+                      value={bulkStatus}
+                      onChange={(e) => setBulkStatus(e.target.value)}
+                    >
+                      <option value="">Status…</option>
+                      <option value="OPEN">Open</option>
+                      <option value="IN_PROGRESS">In Progress</option>
+                      <option value="CLOSED">Closed</option>
+                    </select>
+                    <select
+                      aria-label="Bulk set priority"
+                      value={bulkPriority}
+                      onChange={(e) => setBulkPriority(e.target.value)}
+                    >
+                      <option value="">Priority…</option>
+                      <option value="CRITICAL">Critical</option>
+                      <option value="HIGH">High</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="LOW">Low</option>
+                    </select>
+                    <input
+                      type="text"
+                      aria-label="Bulk assign owner"
+                      placeholder="Assign owner…"
+                      value={bulkOwner}
+                      onChange={(e) => setBulkOwner(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="primary wq-bulk-apply"
+                      disabled={bulkSaving}
+                      onClick={() => void applyBulkUpdate()}
+                    >
+                      {bulkSaving ? "Applying..." : "Apply Changes"}
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary wq-bulk-clear"
+                      onClick={() => setSelectedIds([])}
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
                 <div
                   className={
                     effectiveActive === "Enterprise Risk"
@@ -2566,23 +2797,70 @@ export default function Home() {
                       : "tablewrap"
                   }
                 >
-                  <table>
+                  <table className="wq-table">
                     <thead>
                       <tr>
-                        <th>WORK ITEM</th>
-                        <th>MODULE</th>
-                        <th>OWNER</th>
-                        <th>PRIORITY</th>
-                        <th>STATUS</th>
-                        <th>DUE DATE</th>
+                        {canCreateAnyWorkItem && (
+                          <th className="wq-chk-col">
+                            <input
+                              type="checkbox"
+                              aria-label="Select all editable rows"
+                              checked={allVisibleSelected}
+                              disabled={editableVisibleIds.length === 0}
+                              onChange={toggleSelectAllVisible}
+                            />
+                          </th>
+                        )}
+                        <th>
+                          <button type="button" className="wq-sort-btn" onClick={() => toggleSort("title")}>
+                            WORK ITEM <ArrowUpDown size={11} className={sortCol === "title" ? "active" : ""} />
+                          </button>
+                        </th>
+                        <th>
+                          <button type="button" className="wq-sort-btn" onClick={() => toggleSort("module")}>
+                            MODULE <ArrowUpDown size={11} className={sortCol === "module" ? "active" : ""} />
+                          </button>
+                        </th>
+                        <th>
+                          <button type="button" className="wq-sort-btn" onClick={() => toggleSort("owner")}>
+                            OWNER <ArrowUpDown size={11} className={sortCol === "owner" ? "active" : ""} />
+                          </button>
+                        </th>
+                        <th>
+                          <button type="button" className="wq-sort-btn" onClick={() => toggleSort("priority")}>
+                            PRIORITY <ArrowUpDown size={11} className={sortCol === "priority" ? "active" : ""} />
+                          </button>
+                        </th>
+                        <th>
+                          <button type="button" className="wq-sort-btn" onClick={() => toggleSort("status")}>
+                            STATUS <ArrowUpDown size={11} className={sortCol === "status" ? "active" : ""} />
+                          </button>
+                        </th>
+                        <th>
+                          <button type="button" className="wq-sort-btn" onClick={() => toggleSort("dueDate")}>
+                            DUE / SLA <ArrowUpDown size={11} className={sortCol === "dueDate" ? "active" : ""} />
+                          </button>
+                        </th>
                         <th>ACTION</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {filtered.map((x) => {
+                      {sortedFiltered.map((x) => {
                         const editable = canEditWorkItem(x);
+                        const isChecked = selectedIds.includes(x.id);
                         return (
-                          <tr key={x.id}>
+                          <tr key={x.id} className={isChecked ? "wq-row-selected" : ""}>
+                            {canCreateAnyWorkItem && (
+                              <td className="wq-chk-col">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Select ${x.title}`}
+                                  disabled={!editable}
+                                  checked={isChecked}
+                                  onChange={() => toggleSelectRow(x.id)}
+                                />
+                              </td>
+                            )}
                             <td>
                               <div className="work-title">
                                 <span className="work-dot" />
@@ -2605,10 +2883,13 @@ export default function Home() {
                               </span>
                             </td>
                             <td>
-                              <span className="due">
-                                <CalendarDays size={13} />
-                                {x.dueDate || "—"}
-                              </span>
+                              <div className="work-due-stack">
+                                <span className="due">
+                                  <CalendarDays size={13} />
+                                  {x.dueDate || "—"}
+                                </span>
+                                <SlaBadge dueDate={x.dueDate} status={x.status} />
+                              </div>
                             </td>
                             <td>
                               <button
@@ -2628,12 +2909,12 @@ export default function Home() {
                           </tr>
                         );
                       })}
-                      {!filtered.length && (
+                      {!sortedFiltered.length && (
                         <tr>
-                          <td colSpan={7} className="empty">
+                          <td colSpan={canCreateAnyWorkItem ? 8 : 7} className="empty">
                             <ClipboardList size={24} />
                             <b>No records found</b>
-                            <small>Try another search or review module filters.</small>
+                            <small>Try another status chip, search query, or module filter.</small>
                           </td>
                         </tr>
                       )}
@@ -2642,15 +2923,15 @@ export default function Home() {
                 </div>
                 <div className="table-footer">
                   <span>
-                    Showing {filtered.length} of {items.length} work items
+                    Showing {sortedFiltered.length} of {items.length} work items
                   </span>
-                  <span>Updated from live GRC API</span>
+                  <span>Sorted by {sortCol} ({sortDir}) · Press ? for shortcuts</span>
                 </div>
               </>
             )}
 
           <footer>
-            <span>GRC 360 · Enterprise Governance, Risk &amp; Compliance</span>
+            <span>Hijra Bank Technology GRC · Enterprise Assurance Platform</span>
             <span>Secure · Accountable · Audit-ready</span>
           </footer>
         </div>
@@ -2899,6 +3180,30 @@ export default function Home() {
         apiBase={activeApiBase}
         accessToken={token}
         onNotify={(msg) => setToast(msg)}
+      />
+
+      <BulkCsvImportModal
+        open={csvImportOpen}
+        apiBase={activeApiBase}
+        token={token}
+        allowedModules={allowedWorkItemModules}
+        onClose={() => setCsvImportOpen(false)}
+        onImported={() => {
+          void load();
+        }}
+        onNotify={(msg) => setToast(msg)}
+      />
+
+      <ActivityLogDrawer
+        open={activityOpen}
+        apiBase={activeApiBase}
+        token={token}
+        onClose={() => setActivityOpen(false)}
+      />
+
+      <KeyboardShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
 
       {toast && (

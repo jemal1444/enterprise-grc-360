@@ -333,6 +333,7 @@ export default function BoardPackModal({
     <AnimatePresence>
       {open && (
         <motion.div
+          key="board-pack-overlay"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

@@ -12,7 +12,7 @@ export default function AppErrorBoundary({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Enterprise GRC 360 client error:", error);
+    console.error("Hijra Bank Technology GRC client error:", error);
   }, [error]);
 
   function handleResetSession() {
@@ -57,7 +57,7 @@ export default function AppErrorBoundary({
           </span>
           <div>
             <div className="eyebrow" style={{ marginBottom: 2 }}>
-              ENTERPRISE GRC 360
+              HIJRA BANK · TECHNOLOGY GRC
             </div>
             <h2 style={{ margin: 0, fontSize: 18, color: "#182e4b" }}>
               Workspace view could not be rendered
