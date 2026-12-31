@@ -42,7 +42,7 @@ export interface TechGrcPinnedItem {
   label: string;
   subtitle?: string;
   targetView: string;
-  iconKey: "dashboard" | "intelligence" | "heatmap";
+  iconKey: "dashboard" | "intelligence" | "heatmap" | "traceability";
 }
 
 export interface TechGrcPageContext {
@@ -65,6 +65,13 @@ export const TECH_GRC_PINNED_ITEMS: TechGrcPinnedItem[] = [
     subtitle: "Home",
     targetView: "IT GRC Dashboard",
     iconKey: "dashboard",
+  },
+  {
+    id: "top-traceability",
+    label: "Traceability & Gaps",
+    subtitle: "Matrix & My Work",
+    targetView: "Traceability & Gaps",
+    iconKey: "traceability",
   },
   {
     id: "top-intelligence",

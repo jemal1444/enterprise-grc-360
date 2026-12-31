@@ -12,7 +12,6 @@ import {
   BookOpenCheck,
   Building2,
   CalendarClock,
-  Check,
   CheckCircle2,
   ClipboardCheck,
   Compass,
@@ -24,7 +23,6 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
   Trash2,
   TrendingUp,
   Upload,
@@ -37,6 +35,7 @@ import DashboardDrilldownDrawer, {
   type DrilldownPayload,
 } from "@/components/DashboardDrilldownDrawer";
 import ExecutiveBriefPrintModal from "@/components/ExecutiveBriefPrintModal";
+import HistoricalKriTrendChart from "@/components/HistoricalKriTrendChart";
 import SlaBadge from "@/components/SlaBadge";
 import type { GrcRole } from "@/lib/grc-store";
 import {
@@ -51,10 +50,8 @@ import {
   ComposedChart,
   Legend,
   Line,
-  LineChart,
   Pie,
   PieChart,
-  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -901,6 +898,71 @@ export default function ExecutiveGrcDashboard({
         </div>
       </div>
 
+      {/* 12-Month Historical KRI & Compliance Trend Chart (above KPI strip) */}
+      <HistoricalKriTrendChart
+        rows={kriTrendRows}
+        deltas={kriDeltas}
+        loading={loading}
+        isClient={isClient}
+        viewMode={kriViewMode}
+        onViewModeChange={setKriViewMode}
+        showThresholdEditor={showThresholdEditor}
+        onToggleThresholdEditor={() => {
+          setDraftExposureLimit(String(riskExposureLimit));
+          setDraftControlTarget(String(controlTargetPct));
+          setShowThresholdEditor((prev) => !prev);
+        }}
+        onCloseThresholdEditor={() => setShowThresholdEditor(false)}
+        riskExposureLimit={riskExposureLimit}
+        controlTargetPct={controlTargetPct}
+        draftExposureLimit={draftExposureLimit}
+        draftControlTarget={draftControlTarget}
+        onDraftExposureLimitChange={setDraftExposureLimit}
+        onDraftControlTargetChange={setDraftControlTarget}
+        canEditThresholds={canEditThresholds}
+        savingThresholds={savingThresholds}
+        onSaveThresholds={() => void handleSaveThresholds()}
+        onResetThresholds={handleResetThresholds}
+        onExportCsv={handleExportKriCsv}
+        onSelectMonth={(row, mode) => {
+          setDrilldown(
+            mode === "rates"
+              ? {
+                  kind: "kri",
+                  title: `KRI Snapshot — ${row.month} ${filters.year === "ALL" ? "2026" : filters.year}`,
+                  subtitle:
+                    "Monthly risk exposure, control performance, and overdue escalation posture",
+                  accentColor: "#0a46c6",
+                  targetModule: "Enterprise Risk",
+                  metrics: [
+                    { label: "Risk Exposure", value: String(row.kriRiskExposure) },
+                    { label: "Control Eff.", value: `${row.controlEffectiveness}%` },
+                    { label: "Compliance", value: `${row.complianceRate}%` },
+                    {
+                      label: "High Risks / Overdue",
+                      value: `${row.highRiskCount} / ${row.overdueCount}`,
+                    },
+                  ],
+                  items: issueDrilldownItems,
+                }
+              : {
+                  kind: "kri",
+                  title: `Escalation Count Snapshot — ${row.month} ${filters.year === "ALL" ? "2026" : filters.year}`,
+                  subtitle:
+                    "High/critical risk count and overdue remediation actions for this month",
+                  accentColor: "#ea580c",
+                  targetModule: "NBE Follow-up Tracker",
+                  metrics: [
+                    { label: "High Risks", value: String(row.highRiskCount) },
+                    { label: "Overdue Actions", value: String(row.overdueCount) },
+                    { label: "Risk Exposure", value: String(row.kriRiskExposure) },
+                  ],
+                  items: issueDrilldownItems,
+                }
+          );
+        }}
+      />
+
       {/* 6-Card KPI Strip — Click any card to open slide-over drill-down */}
       <div className="dash-kpi-strip">
         <button
@@ -1049,357 +1111,6 @@ export default function ExecutiveGrcDashboard({
           <small>Overdue Actions</small>
           <strong className="tabular-nums">{loading ? "—" : kpis.overdueActions}</strong>
         </button>
-      </div>
-
-      {/* 12-Month Historical KRI Trend Line Chart */}
-      <div className="panel dash-kri-trend-card" aria-label="12-month KRI historical trend">
-        <div className="dash-card-head dash-kri-trend-head">
-          <div className="dash-kri-title-block">
-            <span className="panel-icon dash-kri-title-icon">
-              <Activity size={16} />
-            </span>
-            <div>
-              <h3>12-Month Key Risk Indicator (KRI) Trend</h3>
-              <small>
-                Rolling annual trajectory across risk exposure, control effectiveness, compliance, and escalation counts
-              </small>
-            </div>
-          </div>
-
-          <div className="dash-kri-controls">
-            <div className="segmented-control" role="tablist" aria-label="KRI trend metric view">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={kriViewMode === "rates"}
-                className={kriViewMode === "rates" ? "seg-btn active" : "seg-btn"}
-                onClick={() => setKriViewMode("rates")}
-              >
-                Exposure &amp; Effectiveness (%)
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={kriViewMode === "counts"}
-                className={kriViewMode === "counts" ? "seg-btn active" : "seg-btn"}
-                onClick={() => setKriViewMode("counts")}
-              >
-                High Risks &amp; Overdue
-              </button>
-            </div>
-            <button
-              type="button"
-              className={
-                showThresholdEditor
-                  ? "secondary dash-kri-export-btn active"
-                  : "secondary dash-kri-export-btn"
-              }
-              onClick={() => {
-                setDraftExposureLimit(String(riskExposureLimit));
-                setDraftControlTarget(String(controlTargetPct));
-                setShowThresholdEditor((prev) => !prev);
-              }}
-              title="Configure Risk Exposure & Control Effectiveness appetite lines"
-              aria-expanded={showThresholdEditor}
-            >
-              <SlidersHorizontal size={13} /> Thresholds
-            </button>
-            {kriTrendRows.length > 0 && (
-              <button
-                type="button"
-                className="secondary dash-kri-export-btn"
-                onClick={handleExportKriCsv}
-                title="Download 12-month KRI trend as CSV"
-              >
-                <Download size={13} /> CSV
-              </button>
-            )}
-          </div>
-        </div>
-
-        {showThresholdEditor && (
-          <div className="kri-thresh-editor" role="region" aria-label="Edit risk appetite thresholds">
-            <div className="kri-thresh-grid">
-              <label className="kri-thresh-field">
-                <span>Risk Exposure Limit (20–95)</span>
-                <input
-                  type="number"
-                  min={20}
-                  max={95}
-                  value={draftExposureLimit}
-                  disabled={!canEditThresholds || savingThresholds}
-                  onChange={(e) => setDraftExposureLimit(e.target.value)}
-                />
-              </label>
-              <label className="kri-thresh-field">
-                <span>Control Effectiveness Target (%)</span>
-                <input
-                  type="number"
-                  min={10}
-                  max={100}
-                  value={draftControlTarget}
-                  disabled={!canEditThresholds || savingThresholds}
-                  onChange={(e) => setDraftControlTarget(e.target.value)}
-                />
-              </label>
-              <div className="kri-thresh-actions">
-                {canEditThresholds ? (
-                  <>
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={savingThresholds}
-                      onClick={() => void handleSaveThresholds()}
-                    >
-                      <Check size={13} /> {savingThresholds ? "Saving..." : "Apply"}
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary"
-                      disabled={savingThresholds}
-                      onClick={handleResetThresholds}
-                    >
-                      Defaults
-                    </button>
-                  </>
-                ) : (
-                  <small className="kri-thresh-readonly">
-                    View-only (Admin, Risk Manager, or Compliance Officer can edit)
-                  </small>
-                )}
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => setShowThresholdEditor(false)}
-                  aria-label="Close threshold editor"
-                >
-                  <X size={13} />
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {kriDeltas && (
-          <div className="dash-kri-summary-strip tabular-nums">
-            <div className="dash-kri-pill tone-blue">
-              <span>Risk Exposure Index</span>
-              <b>{kriDeltas.latestExposure}</b>
-              <em className={kriDeltas.exposureDelta <= 0 ? "good" : "warn"}>
-                {kriDeltas.exposureDelta > 0 ? `+${kriDeltas.exposureDelta}` : kriDeltas.exposureDelta} vs Jan
-              </em>
-            </div>
-            <div className="dash-kri-pill tone-green">
-              <span>Control Effectiveness</span>
-              <b>{kriDeltas.latestControl}%</b>
-              <em className={kriDeltas.controlDelta >= 0 ? "good" : "warn"}>
-                {kriDeltas.controlDelta >= 0 ? `+${kriDeltas.controlDelta}` : kriDeltas.controlDelta}% vs Jan
-              </em>
-            </div>
-            <div className="dash-kri-pill tone-indigo">
-              <span>Compliance Rate</span>
-              <b>{kriDeltas.latestCompliance}%</b>
-              <em className={kriDeltas.complianceDelta >= 0 ? "good" : "warn"}>
-                {kriDeltas.complianceDelta >= 0 ? `+${kriDeltas.complianceDelta}` : kriDeltas.complianceDelta}% vs Jan
-              </em>
-            </div>
-            <div className="dash-kri-pill tone-rose">
-              <span>High Risks / Overdue</span>
-              <b>
-                {kriDeltas.latestHighRisk} / {kriDeltas.latestOverdue}
-              </b>
-              <em className={kriDeltas.overdueDelta <= 0 ? "good" : "warn"}>
-                {kriDeltas.overdueDelta > 0 ? `+${kriDeltas.overdueDelta}` : kriDeltas.overdueDelta} overdue vs Jan
-              </em>
-            </div>
-          </div>
-        )}
-
-        <div className="chart-box dash-kri-chart-box">
-          {!isClient || loading ? (
-            <div className="chart-skeleton" style={{ height: 245 }} />
-          ) : kriTrendRows.length === 0 ? (
-            <div className="empty" style={{ padding: "28px 12px" }}>
-              <b>No 12-month KRI history available for the active filter selection</b>
-              <small>Reset dashboard filters to view the full annual KRI trend.</small>
-            </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={245}>
-              {kriViewMode === "rates" ? (
-                <LineChart
-                  data={kriTrendRows}
-                  margin={{ top: 12, right: 18, left: -12, bottom: 2 }}
-                  onClick={(state) => {
-                    const label = state?.activeLabel;
-                    if (!label) return;
-                    const row = kriTrendRows.find((r) => r.month === String(label));
-                    if (!row) return;
-                    setDrilldown({
-                      kind: "kri",
-                      title: `KRI Snapshot — ${row.month} ${filters.year === "ALL" ? "2026" : filters.year}`,
-                      subtitle: "Monthly risk exposure, control performance, and overdue escalation posture",
-                      accentColor: "#0a46c6",
-                      targetModule: "Enterprise Risk",
-                      metrics: [
-                        { label: "Risk Exposure", value: String(row.kriRiskExposure) },
-                        { label: "Control Eff.", value: `${row.controlEffectiveness}%` },
-                        { label: "Compliance", value: `${row.complianceRate}%` },
-                        { label: "High Risks / Overdue", value: `${row.highRiskCount} / ${row.overdueCount}` },
-                      ],
-                      items: issueDrilldownItems,
-                    });
-                  }}
-                  style={{ cursor: "pointer" }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf1f5" />
-                  <XAxis
-                    dataKey="month"
-                    tick={{ fontSize: 10.5, fill: "#64748b" }}
-                    axisLine={{ stroke: "#e2e8f0" }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    domain={[0, 100]}
-                    tick={{ fontSize: 10.5, fill: "#64748b" }}
-                    axisLine={false}
-                    tickLine={false}
-                    tickFormatter={(v) => `${v}%`}
-                  />
-                  <Tooltip
-                    formatter={(value, name) => [`${value ?? 0}%`, String(name ?? "")]}
-                    contentStyle={{
-                      borderRadius: 10,
-                      border: "1px solid #dbe4ee",
-                      fontSize: 11.5,
-                      boxShadow: "0 10px 26px rgba(15,23,42,0.10)",
-                    }}
-                    labelStyle={{ fontWeight: 700, color: "#0f172a", marginBottom: 4 }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
-                  <ReferenceLine
-                    y={riskExposureLimit}
-                    stroke="#ef4444"
-                    strokeDasharray="4 4"
-                    label={{
-                      value: `Risk Threshold (${riskExposureLimit})`,
-                      position: "insideTopRight",
-                      fill: "#b91c1c",
-                      fontSize: 9.5,
-                      fontWeight: 700,
-                    }}
-                  />
-                  <ReferenceLine
-                    y={controlTargetPct}
-                    stroke="#16a34a"
-                    strokeDasharray="4 4"
-                    label={{
-                      value: `Control Target (${controlTargetPct}%)`,
-                      position: "insideBottomRight",
-                      fill: "#15803d",
-                      fontSize: 9.5,
-                      fontWeight: 700,
-                    }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="kriRiskExposure"
-                    name="Risk Exposure Index"
-                    stroke="#dc2626"
-                    strokeWidth={2.5}
-                    dot={{ r: 3, fill: "#fff", stroke: "#dc2626", strokeWidth: 2 }}
-                    activeDot={{ r: 6, fill: "#dc2626", stroke: "#fff", strokeWidth: 2 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="controlEffectiveness"
-                    name="Control Effectiveness"
-                    stroke="#16a34a"
-                    strokeWidth={2.5}
-                    dot={{ r: 3, fill: "#fff", stroke: "#16a34a", strokeWidth: 2 }}
-                    activeDot={{ r: 6, fill: "#16a34a", stroke: "#fff", strokeWidth: 2 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="complianceRate"
-                    name="Compliance Rate"
-                    stroke="#0a46c6"
-                    strokeWidth={2.5}
-                    dot={{ r: 3, fill: "#fff", stroke: "#0a46c6", strokeWidth: 2 }}
-                    activeDot={{ r: 6, fill: "#0a46c6", stroke: "#fff", strokeWidth: 2 }}
-                  />
-                </LineChart>
-              ) : (
-                <LineChart
-                  data={kriTrendRows}
-                  margin={{ top: 12, right: 18, left: -12, bottom: 2 }}
-                  onClick={(state) => {
-                    const label = state?.activeLabel;
-                    if (!label) return;
-                    const row = kriTrendRows.find((r) => r.month === String(label));
-                    if (!row) return;
-                    setDrilldown({
-                      kind: "kri",
-                      title: `Escalation Count Snapshot — ${row.month} ${filters.year === "ALL" ? "2026" : filters.year}`,
-                      subtitle: "High/critical risk count and overdue remediation actions for this month",
-                      accentColor: "#ea580c",
-                      targetModule: "NBE Follow-up Tracker",
-                      metrics: [
-                        { label: "High Risks", value: String(row.highRiskCount) },
-                        { label: "Overdue Actions", value: String(row.overdueCount) },
-                        { label: "Risk Exposure", value: String(row.kriRiskExposure) },
-                      ],
-                      items: issueDrilldownItems,
-                    });
-                  }}
-                  style={{ cursor: "pointer" }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf1f5" />
-                  <XAxis
-                    dataKey="month"
-                    tick={{ fontSize: 10.5, fill: "#64748b" }}
-                    axisLine={{ stroke: "#e2e8f0" }}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fontSize: 10.5, fill: "#64748b" }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    formatter={(value, name) => [`${value ?? 0} items`, String(name ?? "")]}
-                    contentStyle={{
-                      borderRadius: 10,
-                      border: "1px solid #dbe4ee",
-                      fontSize: 11.5,
-                      boxShadow: "0 10px 26px rgba(15,23,42,0.10)",
-                    }}
-                    labelStyle={{ fontWeight: 700, color: "#0f172a", marginBottom: 4 }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 11, paddingTop: 6 }} />
-                  <Line
-                    type="monotone"
-                    dataKey="highRiskCount"
-                    name="High / Critical Risks"
-                    stroke="#ea580c"
-                    strokeWidth={2.5}
-                    dot={{ r: 3, fill: "#fff", stroke: "#ea580c", strokeWidth: 2 }}
-                    activeDot={{ r: 6, fill: "#ea580c", stroke: "#fff", strokeWidth: 2 }}
-                  />
-                  <Line
-                    type="monotone"
-                    dataKey="overdueCount"
-                    name="Overdue Remediation Actions"
-                    stroke="#e11d48"
-                    strokeWidth={2.5}
-                    dot={{ r: 3, fill: "#fff", stroke: "#e11d48", strokeWidth: 2 }}
-                    activeDot={{ r: 6, fill: "#e11d48", stroke: "#fff", strokeWidth: 2 }}
-                  />
-                </LineChart>
-              )}
-            </ResponsiveContainer>
-          )}
-        </div>
       </div>
 
       {/* Middle 3-Chart Row: Risk by Status, Risk by Category, Compliance by Department */}

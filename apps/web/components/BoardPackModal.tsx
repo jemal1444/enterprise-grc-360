@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { FileSpreadsheet, Printer, ShieldCheck, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileDown, FileSpreadsheet, Printer, ShieldCheck, X } from "lucide-react";
+import SlaBadge, { computeSlaCountdown } from "@/components/SlaBadge";
 import { refreshClientSession } from "@/lib/client-session";
+import { buildExecutiveSummaryPdfBytes, type ExecutivePdfSection } from "@/lib/executive-summary-pdf";
 import { buildXlsxWorkbook, triggerDownload } from "@/lib/risk-export";
 
 interface BoardPackPayload {
@@ -121,6 +123,40 @@ interface BoardPackModalProps {
   onNotify?: (msg: string) => void;
 }
 
+interface BoardEvidenceRow {
+  id: number;
+  reqCode: string;
+  controlCode: string;
+  title: string;
+  framework: string;
+  owner: string;
+  dueDate: string;
+  status: string;
+}
+
+interface BoardPackSections {
+  domains: boolean;
+  risks: boolean;
+  workload: boolean;
+  findings: boolean;
+  evidence: boolean;
+  nbeShariah: boolean;
+  cyberIt: boolean;
+  approvals: boolean;
+}
+
+const BOARD_SECTIONS_STORAGE_KEY = "grc_board_pack_sections_v1";
+const DEFAULT_BOARD_SECTIONS: BoardPackSections = {
+  domains: true,
+  risks: true,
+  workload: true,
+  findings: true,
+  evidence: true,
+  nbeShariah: true,
+  cyberIt: true,
+  approvals: true,
+};
+
 export default function BoardPackModal({
   open,
   onClose,
@@ -129,32 +165,55 @@ export default function BoardPackModal({
   onNotify,
 }: BoardPackModalProps) {
   const [data, setData] = useState<BoardPackPayload | null>(null);
+  const [evidenceItems, setEvidenceItems] = useState<BoardEvidenceRow[]>([]);
   const [loading, setLoading] = useState(false);
-  const [sections, setSections] = useState({
-    domains: true,
-    risks: true,
-    findings: true,
-    nbeShariah: true,
-    cyberIt: true,
-    approvals: true,
+  const [sections, setSections] = useState<BoardPackSections>(() => {
+    if (typeof window === "undefined") return DEFAULT_BOARD_SECTIONS;
+    try {
+      const saved = window.localStorage.getItem(BOARD_SECTIONS_STORAGE_KEY);
+      if (saved) {
+        return { ...DEFAULT_BOARD_SECTIONS, ...JSON.parse(saved) };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_BOARD_SECTIONS;
   });
+
+  const updateSections = (next: BoardPackSections) => {
+    setSections(next);
+    try {
+      window.localStorage.setItem(BOARD_SECTIONS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const loadPack = useCallback(async () => {
     setLoading(true);
     try {
-      let res = await fetch(`${apiBase}/board-pack`, {
-        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-      });
-      if (res.status === 401) {
+      const fetchAll = (bearer: string) =>
+        Promise.all([
+          fetch(`${apiBase}/board-pack`, {
+            headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+          }),
+          fetch(`${apiBase}/it-grc/evidence-requests`, {
+            headers: bearer ? { Authorization: `Bearer ${bearer}` } : {},
+          }),
+        ]);
+      let [res, evRes] = await fetchAll(accessToken);
+      if (res.status === 401 || evRes.status === 401) {
         const refreshed = await refreshClientSession(apiBase);
         if (refreshed?.accessToken) {
-          res = await fetch(`${apiBase}/board-pack`, {
-            headers: { Authorization: `Bearer ${refreshed.accessToken}` },
-          });
+          [res, evRes] = await fetchAll(refreshed.accessToken);
         }
       }
       if (res.ok) {
         setData((await res.json()) as BoardPackPayload);
+      }
+      if (evRes.ok) {
+        const evJson = await evRes.json().catch(() => null);
+        setEvidenceItems(Array.isArray(evJson?.items) ? evJson.items : []);
       }
     } finally {
       setLoading(false);
@@ -169,21 +228,69 @@ export default function BoardPackModal({
     return () => clearTimeout(t);
   }, [open, loadPack]);
 
+  const ownerWorkloadRows = useMemo(() => {
+    if (!data) return [];
+    const map = new Map<string, { owner: string; risks: number; findings: number; overdue: number }>();
+    for (const r of data.topRisks) {
+      const owner = r.owner || "Unassigned";
+      const cur = map.get(owner) ?? { owner, risks: 0, findings: 0, overdue: 0 };
+      cur.risks += 1;
+      if (computeSlaCountdown(r.remediationTarget, r.status).tone === "overdue") cur.overdue += 1;
+      map.set(owner, cur);
+    }
+    for (const f of data.openFindings) {
+      const owner = f.owner || "Unassigned";
+      const cur = map.get(owner) ?? { owner, risks: 0, findings: 0, overdue: 0 };
+      cur.findings += 1;
+      if (computeSlaCountdown(f.dueDate, f.status).tone === "overdue") cur.overdue += 1;
+      map.set(owner, cur);
+    }
+    return Array.from(map.values())
+      .sort((a, b) => b.overdue - a.overdue || b.risks + b.findings - (a.risks + a.findings))
+      .slice(0, 8);
+  }, [data]);
+
+  const evidenceStats = useMemo(() => {
+    const total = evidenceItems.length;
+    const accepted = evidenceItems.filter((e) => String(e.status).toUpperCase() === "ACCEPTED").length;
+    const overdue = evidenceItems.filter((e) => {
+      const st = String(e.status).toUpperCase();
+      if (st === "ACCEPTED") return false;
+      return st === "OVERDUE" || st === "REJECTED" || computeSlaCountdown(e.dueDate, st === "SUBMITTED" ? "IN_PROGRESS" : "OPEN").tone === "overdue";
+    }).length;
+    const expiring = evidenceItems.filter((e) => {
+      const st = String(e.status).toUpperCase();
+      if (st === "ACCEPTED" || st === "OVERDUE" || st === "REJECTED") return false;
+      const sla = computeSlaCountdown(e.dueDate, st === "SUBMITTED" ? "IN_PROGRESS" : "OPEN");
+      return sla.daysDiff !== null && sla.daysDiff >= 0 && sla.daysDiff <= 14;
+    }).length;
+    return {
+      total,
+      accepted,
+      overdue,
+      expiring,
+      readinessPct: total > 0 ? Math.round((accepted / total) * 100) : 0,
+    };
+  }, [evidenceItems]);
+
+  const selectedSectionCount = Object.values(sections).filter(Boolean).length;
+
   const handleExportExcel = () => {
     if (!data) return;
     const s = data.summary;
-    const bytes = buildXlsxWorkbook([
+    const sheets: Parameters<typeof buildXlsxWorkbook>[0] = [
       {
         name: "Executive KPIs",
         colWidths: [34, 20, 44],
         rows: [
-          [{ value: "Enterprise GRC 360 — Board Pack Summary", style: 2 }, "", ""],
+          [{ value: "Enterprise GRC 360 — Custom Board Pack", style: 2 }, "", ""],
           [{ value: "Metric", style: 1 }, { value: "Value", style: 1 }, { value: "Context", style: 1 }],
           ["As of Date", data.asOfDate, "Snapshot timestamp: " + data.generatedAt],
+          ["Included Sections", `${selectedSectionCount} of 8`, "Customized via Board Pack section toggles"],
           ["Total Enterprise Risks", s.totalRisks, `${s.criticalHighRisks} Critical/High residual (>=12)`],
           ["Baseline Controls", s.baselineControls, `Total Risk Weight: ${s.totalRiskWeight}`],
           ["Weighted Control Coverage (%)", `${s.weightedCoveragePct}%`, "Approved framework-mapped risk weight"],
-          ["Traceability Links", s.traceabilityLinks, "Controls linked to risks, findings & evidence"],
+          ["Evidence Readiness (%)", `${evidenceStats.readinessPct}%`, `${evidenceStats.overdue} overdue · ${evidenceStats.expiring} expiring <=14d`],
           ["Open Audit Findings", s.openFindings, "Unverified/open assurance findings"],
           ["NBE Readiness (%)", `${s.nbeReadinessPct}%`, `${s.nbeGapsCount} non-compliant/partial gaps`],
           ["Shariah Rulings Tracked", s.shariahRulingsCount, `Pending purification ETB ${s.purificationPendingEtb.toLocaleString()}`],
@@ -191,7 +298,10 @@ export default function BoardPackModal({
           ["Overdue SLA Items", s.overdueSlaCount, "Across follow-ups, work items & approvals"],
         ],
       },
-      {
+    ];
+
+    if (sections.domains) {
+      sheets.push({
         name: "Domain Risk Scores",
         colWidths: [10, 34, 14, 18, 18, 16, 18],
         rows: [
@@ -214,8 +324,11 @@ export default function BoardPackModal({
             d.weightedCoveragePct,
           ]),
         ],
-      },
-      {
+      });
+    }
+
+    if (sections.risks) {
+      sheets.push({
         name: "Top Risks & Controls",
         colWidths: [14, 38, 16, 20, 14, 14, 14, 16, 18, 16],
         rows: [
@@ -244,8 +357,34 @@ export default function BoardPackModal({
             r.remediationTarget,
           ]),
         ],
-      },
-      {
+      });
+    }
+
+    if (sections.workload) {
+      sheets.push({
+        name: "Owner Workload",
+        colWidths: [28, 14, 14, 14, 16],
+        rows: [
+          [
+            { value: "Owner", style: 1 },
+            { value: "Top Risks", style: 1 },
+            { value: "Findings", style: 1 },
+            { value: "Total Load", style: 1 },
+            { value: "Overdue SLA", style: 1 },
+          ],
+          ...ownerWorkloadRows.map((o) => [
+            o.owner,
+            o.risks,
+            o.findings,
+            o.risks + o.findings,
+            o.overdue,
+          ]),
+        ],
+      });
+    }
+
+    if (sections.findings) {
+      sheets.push({
         name: "Open Audit Findings",
         colWidths: [16, 44, 14, 14, 22, 16],
         rows: [
@@ -266,8 +405,38 @@ export default function BoardPackModal({
             f.dueDate,
           ]),
         ],
-      },
-      {
+      });
+    }
+
+    if (sections.evidence) {
+      sheets.push({
+        name: "Evidence Vault",
+        colWidths: [16, 16, 36, 20, 22, 14, 14],
+        rows: [
+          [
+            { value: "Req Code", style: 1 },
+            { value: "Control", style: 1 },
+            { value: "Title", style: 1 },
+            { value: "Framework", style: 1 },
+            { value: "Owner", style: 1 },
+            { value: "Due Date", style: 1 },
+            { value: "Status", style: 1 },
+          ],
+          ...evidenceItems.map((e) => [
+            e.reqCode,
+            e.controlCode,
+            e.title,
+            e.framework,
+            e.owner,
+            e.dueDate,
+            e.status,
+          ]),
+        ],
+      });
+    }
+
+    if (sections.nbeShariah) {
+      sheets.push({
         name: "NBE Gaps",
         colWidths: [16, 34, 20, 20, 16, 16],
         rows: [
@@ -288,8 +457,11 @@ export default function BoardPackModal({
             g.attestation_status,
           ]),
         ],
-      },
-      {
+      });
+    }
+
+    if (sections.approvals || sections.nbeShariah) {
+      sheets.push({
         name: "Shariah & Approvals",
         colWidths: [16, 38, 18, 18, 16, 16],
         rows: [
@@ -301,32 +473,172 @@ export default function BoardPackModal({
             { value: "Status", style: 1 },
             { value: "Date", style: 1 },
           ],
-          ...data.shariahSummary.map((sh) => [
-            sh.ruling_code,
-            sh.title,
-            `Shariah (${sh.contract_type})`,
-            sh.aaoifi_ref,
-            sh.status,
-            sh.effective_date,
-          ]),
-          ...data.pendingApprovals.map((ap) => [
-            ap.entity_code,
-            ap.action_summary,
-            `Approval (${ap.entity_type})`,
-            ap.maker_username,
-            "PENDING",
-            ap.due_date,
-          ]),
+          ...(sections.nbeShariah
+            ? data.shariahSummary.map((sh) => [
+                sh.ruling_code,
+                sh.title,
+                `Shariah (${sh.contract_type})`,
+                sh.aaoifi_ref,
+                sh.status,
+                sh.effective_date,
+              ])
+            : []),
+          ...(sections.approvals
+            ? data.pendingApprovals.map((ap) => [
+                ap.entity_code,
+                ap.action_summary,
+                `Approval (${ap.entity_type})`,
+                ap.maker_username,
+                "PENDING",
+                ap.due_date,
+              ])
+            : []),
         ],
-      },
-    ]);
+      });
+    }
+
+    const bytes = buildXlsxWorkbook(sheets);
     triggerDownload(
       new Blob([bytes.buffer as ArrayBuffer], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       }),
       `enterprise-grc-board-pack-${data.asOfDate}.xlsx`
     );
-    onNotify?.(`Board Pack Excel workbook exported (${data.asOfDate}).`);
+    onNotify?.(`Custom Board Pack exported (${sheets.length} sheet${sheets.length === 1 ? "" : "s"}).`);
+  };
+
+  const handleExportExecutivePdf = () => {
+    if (!data) return;
+    const s = data.summary;
+    const pdfSections: ExecutivePdfSection[] = [];
+
+    pdfSections.push({
+      title: "Executive Summary Snapshot",
+      accent: "blue",
+      lines: [
+        `Baseline Controls: ${s.baselineControls} (total risk weight ${s.totalRiskWeight}; weighted coverage ${s.weightedCoveragePct}%).`,
+        `Enterprise Risks: ${s.totalRisks} total with ${s.criticalHighRisks} Critical/High residual risks (>=12).`,
+        `Regulatory Readiness: NBE readiness at ${s.nbeReadinessPct}% (${s.nbeGapsCount} gap item(s) tracked).`,
+        `Assurance & Evidence: ${s.openFindings} open audit finding(s), ${evidenceStats.readinessPct}% evidence readiness (${evidenceStats.overdue} overdue, ${evidenceStats.expiring} expiring <=14d).`,
+        `Governance Queue: ${s.pendingApprovals} pending Maker/Checker approval(s) and ${s.overdueSlaCount} overdue SLA item(s).`,
+      ],
+    });
+
+    if (sections.domains && data.domainScores.length > 0) {
+      pdfSections.push({
+        title: `Weighted Control Scoring by Domain (${data.domainScores.length})`,
+        accent: "emerald",
+        lines: data.domainScores.map(
+          (d) =>
+            `${d.code} - ${d.name}: ${d.controlCount} ctrl(s), ${d.approvedRiskWeight}/${d.totalRiskWeight} approved wt (${d.weightedCoveragePct}% coverage)`
+        ),
+      });
+    }
+
+    if (sections.risks && data.topRisks.length > 0) {
+      pdfSections.push({
+        title: `Top Enterprise Risks (${Math.min(10, data.topRisks.length)})`,
+        accent: "red",
+        lines: data.topRisks.slice(0, 10).map(
+          (r) =>
+            `[${r.risk_code}] ${r.title} | Residual ${r.residualScore} (Inherent ${r.inherentScore}) | Owner: ${r.owner} | Ctrls: ${r.linkedControlsCount} | Target: ${r.remediationTarget}`
+        ),
+      });
+    }
+
+    if (sections.workload && ownerWorkloadRows.length > 0) {
+      pdfSections.push({
+        title: "Owner Workload & SLA Concentration",
+        accent: "amber",
+        lines: ownerWorkloadRows.map(
+          (o) =>
+            `${o.owner}: ${o.risks} risk(s), ${o.findings} finding(s), ${o.overdue} overdue SLA item(s)`
+        ),
+      });
+    }
+
+    if (sections.findings && data.openFindings.length > 0) {
+      pdfSections.push({
+        title: `Open Audit Findings (${data.openFindings.length})`,
+        accent: "red",
+        lines: data.openFindings.slice(0, 12).map(
+          (f) => `[${f.finding_code}] ${f.title} | ${f.severity} | ${f.status} | Owner: ${f.owner} | Due: ${f.dueDate}`
+        ),
+      });
+    }
+
+    if (sections.evidence && evidenceItems.length > 0) {
+      pdfSections.push({
+        title: `Evidence Readiness & Expiry Vault (${evidenceStats.readinessPct}% verified)`,
+        accent: "emerald",
+        lines: evidenceItems.slice(0, 10).map(
+          (e) => `[${e.reqCode}] ${e.controlCode} - ${e.title} | ${e.status} | Owner: ${e.owner} | Due: ${e.dueDate}`
+        ),
+      });
+    }
+
+    if (sections.nbeShariah) {
+      pdfSections.push({
+        title: `NBE Regulatory Gaps (${data.nbeGaps.length}) & Shariah Oversight`,
+        accent: "blue",
+        lines: [
+          `NBE Overall Readiness: ${s.nbeReadinessPct}% | SSB Rulings Tracked: ${s.shariahRulingsCount} | Pending Purification: ETB ${s.purificationPendingEtb.toLocaleString()}.`,
+          ...data.nbeGaps.slice(0, 6).map(
+            (g) => `[${g.clause_ref}] ${g.directive_name} (${g.category}) - ${g.compliance_status} / ${g.gap_classification}`
+          ),
+          ...data.shariahSummary.slice(0, 4).map(
+            (sh) => `[${sh.ruling_code}] ${sh.title} (${sh.contract_type}) - ${sh.status}`
+          ),
+        ],
+      });
+    }
+
+    if (sections.cyberIt && data.cyberLandscapeSummary) {
+      const cy = data.cyberLandscapeSummary;
+      const it = data.itGrcSummary;
+      pdfSections.push({
+        title: "Cybersecurity Landscape 2027 & Technology IT GRC 360",
+        accent: "blue",
+        lines: [
+          `Cyber Readiness: ${cy.overallCoveragePct}% | Avg Maturity: ${cy.overallMaturity}/5 | Implemented: ${cy.implementedCount}/${cy.totalCapabilities} | At-Risk: ${cy.atRiskCount}.`,
+          `IT GRC 360: Avg Framework Compliance ${it?.avgFrameworkCompliancePct ?? 0}% | Open High/Crit Vulns: ${it?.criticalVulnsOpen ?? 0} | Active SOC Alerts: ${it?.socAlertsActive ?? 0} | Uptime: ${it?.avgUptimePct ?? 99.9}%.`,
+          ...cy.pillars.map(
+            (p) => `${p.name}: ${p.avgCoveragePct}% avg coverage, maturity ${p.avgMaturity}/5 (${p.atRiskCount} at risk)`
+          ),
+        ],
+      });
+    }
+
+    if (sections.approvals && data.pendingApprovals.length > 0) {
+      pdfSections.push({
+        title: `Pending Maker/Checker Approvals (${data.pendingApprovals.length})`,
+        accent: "amber",
+        lines: data.pendingApprovals.slice(0, 10).map(
+          (a) => `[${a.entity_code}] ${a.entity_type} - ${a.action_summary} | Maker: ${a.maker_username} | Due: ${a.due_date}`
+        ),
+      });
+    }
+
+    const pdfBytes = buildExecutiveSummaryPdfBytes({
+      brandTitle: "Hijra Bank Technology GRC",
+      reportTitle: "Executive Summary Board Report",
+      asOfDate: data.asOfDate,
+      generatedAt: data.generatedAt,
+      selectedSectionsLabel: `${selectedSectionCount} of 8 sections included`,
+      kpis: [
+        { label: "Total Risks (High/Crit)", value: `${s.totalRisks} (${s.criticalHighRisks})`, sublabel: "Residual score >= 12" },
+        { label: "Weighted Coverage", value: `${s.weightedCoveragePct}%`, sublabel: `${s.baselineControls} baseline controls` },
+        { label: "NBE Readiness", value: `${s.nbeReadinessPct}%`, sublabel: `${s.nbeGapsCount} gap(s) open` },
+        { label: "Overdue SLA Items", value: String(s.overdueSlaCount), sublabel: `${s.pendingApprovals} pending approvals` },
+      ],
+      sections: pdfSections,
+    });
+
+    triggerDownload(
+      new Blob([pdfBytes.buffer as ArrayBuffer], { type: "application/pdf" }),
+      `hijra-bank-executive-summary-${data.asOfDate}.pdf`
+    );
+    onNotify?.("Executive Summary PDF exported.");
   };
 
   return (
@@ -399,7 +711,28 @@ export default function BoardPackModal({
                   </small>
                 </div>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  onClick={handleExportExecutivePdf}
+                  disabled={!data}
+                  title="Download an instant formatted Executive Summary PDF"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    padding: "6px 12px",
+                    borderRadius: 7,
+                    border: "1px solid rgba(167,243,208,0.5)",
+                    background: "linear-gradient(135deg,#0a4dc2,#059669)",
+                    color: "#fff",
+                    cursor: "pointer",
+                  }}
+                >
+                  <FileDown size={14} /> Executive PDF
+                </button>
                 <button
                   type="button"
                   onClick={handleExportExcel}
@@ -418,7 +751,7 @@ export default function BoardPackModal({
                     cursor: "pointer",
                   }}
                 >
-                  <FileSpreadsheet size={14} /> Export .xlsx (6 Sheets)
+                  <FileSpreadsheet size={14} /> Export .xlsx ({Math.max(1, selectedSectionCount)} {selectedSectionCount === 1 ? "Section" : "Sections"})
                 </button>
                 <button
                   type="button"
@@ -457,38 +790,108 @@ export default function BoardPackModal({
               </div>
             </div>
 
-            {/* Section toggles */}
+            {/* Section toggles + Quick presets */}
             <div
-              className="cat-report-actions"
+              className="cat-report-actions bp-builder-bar"
               style={{
                 display: "flex",
-                gap: 12,
-                padding: "9px 18px",
+                flexDirection: "column",
+                gap: 8,
+                padding: "10px 18px",
                 background: "#f8fafc",
                 borderBottom: "1px solid #e2e8f0",
                 fontSize: 11.5,
-                flexWrap: "wrap",
               }}
             >
-              {(
-                [
-                  ["domains", "Domain Weights"],
-                  ["risks", "Top Risks"],
-                  ["findings", "Open Findings"],
-                  ["nbeShariah", "NBE & Shariah"],
-                  ["cyberIt", "Cyber & IT GRC 360"],
-                  ["approvals", "Pending Approvals"],
-                ] as const
-              ).map(([key, label]) => (
-                <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", color: "#334155", fontWeight: 600 }}>
-                  <input
-                    type="checkbox"
-                    checked={sections[key]}
-                    onChange={(e) => setSections((prev) => ({ ...prev, [key]: e.target.checked }))}
-                  />
-                  {label}
-                </label>
-              ))}
+              <div className="bp-preset-bar">
+                <span className="bp-count-pill tabular-nums">{selectedSectionCount} / 8 sections included</span>
+                <div className="bp-preset-btns">
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => updateSections({ ...DEFAULT_BOARD_SECTIONS })}
+                  >
+                    All Sections
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() =>
+                      updateSections({
+                        domains: false,
+                        risks: true,
+                        workload: true,
+                        findings: false,
+                        evidence: true,
+                        nbeShariah: false,
+                        cyberIt: true,
+                        approvals: false,
+                      })
+                    }
+                  >
+                    Executive Brief
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() =>
+                      updateSections({
+                        domains: true,
+                        risks: false,
+                        workload: true,
+                        findings: true,
+                        evidence: true,
+                        nbeShariah: true,
+                        cyberIt: false,
+                        approvals: true,
+                      })
+                    }
+                  >
+                    Audit Focus
+                  </button>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() =>
+                      updateSections({
+                        domains: false,
+                        risks: false,
+                        workload: false,
+                        findings: false,
+                        evidence: false,
+                        nbeShariah: false,
+                        cyberIt: false,
+                        approvals: false,
+                      })
+                    }
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                {(
+                  [
+                    ["domains", "Domain Weights"],
+                    ["risks", "Top Risks"],
+                    ["workload", "Owner Workload"],
+                    ["findings", "Open Findings"],
+                    ["evidence", "Evidence Vault"],
+                    ["nbeShariah", "NBE & Shariah"],
+                    ["cyberIt", "Cyber & IT GRC 360"],
+                    ["approvals", "Pending Approvals"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <label key={key} style={{ display: "inline-flex", alignItems: "center", gap: 5, cursor: "pointer", color: "#334155", fontWeight: 600 }}>
+                    <input
+                      type="checkbox"
+                      checked={sections[key]}
+                      onChange={(e) => updateSections({ ...sections, [key]: e.target.checked })}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
             </div>
 
             {/* Preview body */}
@@ -573,17 +976,101 @@ export default function BoardPackModal({
                     </div>
                   )}
 
+                  {sections.workload && (
+                    <div>
+                      <h3 style={{ margin: "0 0 8px", fontSize: 13, color: "#182e4b" }}>
+                        Owner Workload &amp; SLA Concentration
+                      </h3>
+                      {ownerWorkloadRows.length === 0 ? (
+                        <div className="bp-empty">No assigned owner workload items for this snapshot.</div>
+                      ) : (
+                        <div style={{ display: "grid", gap: 6 }}>
+                          {ownerWorkloadRows.map((o) => {
+                            const maxLoad = Math.max(
+                              1,
+                              ...ownerWorkloadRows.map((row) => row.risks + row.findings)
+                            );
+                            const total = o.risks + o.findings;
+                            return (
+                              <div key={o.owner} className="bp-workload-row tabular-nums">
+                                <span className="bp-owner-name">{o.owner}</span>
+                                <div className="bp-bar-track">
+                                  <i
+                                    className={o.overdue > 0 ? "bp-bar-fill warn" : "bp-bar-fill"}
+                                    style={{ width: `${Math.round((total / maxLoad) * 100)}%` }}
+                                  />
+                                </div>
+                                <span className="bp-load-meta">
+                                  {o.risks} risk{o.risks === 1 ? "" : "s"} · {o.findings} finding{o.findings === 1 ? "" : "s"}
+                                </span>
+                                {o.overdue > 0 ? (
+                                  <span className="ev-status-pill overdue">
+                                    <AlertTriangle size={10} /> {o.overdue} overdue
+                                  </span>
+                                ) : (
+                                  <span className="ev-status-pill verified">
+                                    <CheckCircle2 size={10} /> On track
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {sections.findings && (
                     <div>
                       <h3 style={{ margin: "0 0 8px", fontSize: 13, color: "#182e4b" }}>Open Audit Findings ({data.openFindings.length})</h3>
-                      <div style={{ display: "grid", gap: 6 }}>
-                        {data.openFindings.map((f) => (
-                          <div key={f.finding_code} style={{ display: "flex", justifyContent: "space-between", padding: "6px 10px", border: "1px solid #e2e8f0", borderRadius: 7, fontSize: 11.5 }}>
-                            <span><b>{f.finding_code}</b> — {f.title}</span>
-                            <span style={{ color: "#64748b" }}>{f.severity} · {f.owner} · Due {f.dueDate}</span>
+                      {data.openFindings.length === 0 ? (
+                        <div className="bp-empty">All audit findings are currently verified and closed.</div>
+                      ) : (
+                        <div style={{ display: "grid", gap: 6 }}>
+                          {data.openFindings.map((f) => (
+                            <div key={f.finding_code} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "6px 10px", border: "1px solid #e2e8f0", borderRadius: 7, fontSize: 11.5 }}>
+                              <span><b>{f.finding_code}</b> — {f.title}</span>
+                              <span style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "#64748b", flexShrink: 0 }}>
+                                {f.severity} · {f.owner}
+                                <SlaBadge dueDate={f.dueDate} status={f.status} />
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {sections.evidence && (
+                    <div>
+                      <h3 style={{ margin: "0 0 8px", fontSize: 13, color: "#182e4b" }}>
+                        Evidence Readiness &amp; Expiry Snapshot ({evidenceStats.readinessPct}% verified)
+                      </h3>
+                      {evidenceItems.length === 0 ? (
+                        <div className="bp-empty">No quarterly control evidence requests logged yet.</div>
+                      ) : (
+                        <>
+                          <div className="owe-status-bar" style={{ marginBottom: 8 }}>
+                            <i className="seg-closed" style={{ width: `${evidenceStats.readinessPct}%` }} />
+                            <i className="seg-soon" style={{ width: `${evidenceStats.total ? Math.round((evidenceStats.expiring / evidenceStats.total) * 100) : 0}%` }} />
+                            <i className="seg-overdue" style={{ width: `${evidenceStats.total ? Math.round((evidenceStats.overdue / evidenceStats.total) * 100) : 0}%` }} />
                           </div>
-                        ))}
-                      </div>
+                          <div style={{ display: "grid", gap: 5 }}>
+                            {evidenceItems.slice(0, 6).map((e) => (
+                              <div key={e.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, fontSize: 11.5, padding: "5px 9px", border: "1px solid #e2e8f0", borderRadius: 6 }}>
+                                <span><b>{e.reqCode}</b> ({e.controlCode}) — {e.title}</span>
+                                <span style={{ display: "inline-flex", alignItems: "center", gap: 7, flexShrink: 0 }}>
+                                  <small style={{ color: "#64748b" }}>{e.owner}</small>
+                                  <SlaBadge
+                                    dueDate={e.dueDate}
+                                    status={e.status === "ACCEPTED" ? "VERIFIED" : e.status === "SUBMITTED" ? "IN_PROGRESS" : "OPEN"}
+                                  />
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
                     </div>
                   )}
 

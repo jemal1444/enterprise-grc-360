@@ -46,6 +46,7 @@ import {
   YAxis,
 } from "recharts";
 import KpiEmailAlertsPanel from "@/components/KpiEmailAlertsPanel";
+import OwnerWorkloadAndEvidencePanel from "@/components/OwnerWorkloadAndEvidencePanel";
 import RiskMatrixReportModal from "@/components/RiskMatrixReportModal";
 import { normalizeArrayPayload } from "@/lib/api-normalize";
 import { refreshClientSession } from "@/lib/client-session";
@@ -485,6 +486,7 @@ export default function EnterpriseRiskMatrix({
     avgScore: true,
   });
   const [showScoringGuide, setShowScoringGuide] = useState(false);
+  const [showShiftOverlay, setShowShiftOverlay] = useState(false);
   const [deptCriticalLimit, setDeptCriticalLimit] = useState<number>(1);
   const [printReportOpen, setPrintReportOpen] = useState(false);
   const [selectedRiskIds, setSelectedRiskIds] = useState<number[]>([]);
@@ -736,6 +738,37 @@ export default function EnterpriseRiskMatrix({
     }
     return counts;
   }, [scopedRisks, basis]);
+
+  const mitigationDelta = useMemo(() => {
+    let inhTotal = 0;
+    let resTotal = 0;
+    let improved = 0;
+    let flat = 0;
+    let worsened = 0;
+    const shiftMap = new Map<string, number>();
+
+    for (const r of scopedRisks) {
+      const inh = getRiskCoordinates(r, "INHERENT");
+      const res = getRiskCoordinates(r, "RESIDUAL");
+      inhTotal += inh.score;
+      resTotal += res.score;
+      if (res.score < inh.score) improved += 1;
+      else if (res.score > inh.score) worsened += 1;
+      else flat += 1;
+
+      const inhKey = `${inh.likelihood}-${inh.impact}`;
+      const resKey = `${res.likelihood}-${res.impact}`;
+      if (inhKey !== resKey) {
+        shiftMap.set(inhKey, (shiftMap.get(inhKey) ?? 0) - 1);
+        shiftMap.set(resKey, (shiftMap.get(resKey) ?? 0) + 1);
+      }
+    }
+
+    const avgInh = scopedRisks.length ? Number((inhTotal / scopedRisks.length).toFixed(1)) : 0;
+    const avgRes = scopedRisks.length ? Number((resTotal / scopedRisks.length).toFixed(1)) : 0;
+    const reductionPct = avgInh > 0 ? Math.max(0, Math.round(((avgInh - avgRes) / avgInh) * 100)) : 0;
+    return { avgInh, avgRes, reductionPct, improved, flat, worsened, shiftMap };
+  }, [scopedRisks]);
 
   const filteredRisks = useMemo(() => {
     return scopedRisks
@@ -1945,6 +1978,39 @@ export default function EnterpriseRiskMatrix({
               </div>
             </div>
 
+            {/* Inherent vs Residual Mitigation Comparison Bar */}
+            {scopedRisks.length > 0 && (
+              <div className="rm-delta-strip" role="region" aria-label="Inherent versus residual risk reduction">
+                <div className="rm-delta-metrics tabular-nums">
+                  <span className="rm-delta-label">Control Mitigation Shift</span>
+                  <b>
+                    Inherent {mitigationDelta.avgInh} → Residual {mitigationDelta.avgRes}
+                  </b>
+                  <em className={mitigationDelta.reductionPct > 0 ? "good" : "flat"}>
+                    <TrendingDown size={12} /> {mitigationDelta.reductionPct}% reduction
+                  </em>
+                  <span className="rm-delta-counts">
+                    {mitigationDelta.improved} mitigated · {mitigationDelta.flat} unchanged
+                    {mitigationDelta.worsened > 0 ? ` · ${mitigationDelta.worsened} escalated` : ""}
+                  </span>
+                </div>
+                <div className="rm-delta-right">
+                  <div className="rm-delta-bar" aria-hidden="true">
+                    <i style={{ width: `${Math.min(100, mitigationDelta.reductionPct)}%` }} />
+                  </div>
+                  <button
+                    type="button"
+                    className={showShiftOverlay ? "rm-shift-toggle active" : "rm-shift-toggle"}
+                    onClick={() => setShowShiftOverlay((v) => !v)}
+                    aria-pressed={showShiftOverlay}
+                    title="Highlight net inherent-to-residual cell migrations inside the 5x5 matrix"
+                  >
+                    {showShiftOverlay ? "Hide Shift Overlay" : "Show Shift Overlay"}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="rm-matrix-frame">
               <div className="rm-y-axis" aria-label="Likelihood axis">
                 {[5, 4, 3, 2, 1].map((l) => (
@@ -1985,6 +2051,8 @@ export default function EnterpriseRiskMatrix({
                       ? ` · THRESHOLD WARNING: ${cellBreachedDepts.join(", ")} exceeded max ${deptCriticalLimit} active critical risk(s)/dept`
                       : "";
 
+                    const cellShift = mitigationDelta.shiftMap.get(cellKey) ?? 0;
+
                     return (
                       <button
                         key={cellKey}
@@ -2006,6 +2074,18 @@ export default function EnterpriseRiskMatrix({
                         <div className="rm-cell-top">
                           <span className="rm-cell-score tabular-nums">{score}</span>
                           <div className="rm-cell-badges">
+                            {showShiftOverlay && cellShift !== 0 && (
+                              <span
+                                className={`rm-cell-shift tabular-nums ${cellShift > 0 ? "in" : "out"}`}
+                                title={
+                                  cellShift > 0
+                                    ? `+${cellShift} net risk(s) landed here after controls`
+                                    : `${cellShift} net risk(s) mitigated out of this cell`
+                                }
+                              >
+                                {cellShift > 0 ? `+${cellShift}` : cellShift}
+                              </span>
+                            )}
                             {isThresholdBreached && (
                               <span
                                 className="rm-cell-breach-badge"
@@ -2808,6 +2888,19 @@ export default function EnterpriseRiskMatrix({
           <option key={o} value={o} />
         ))}
       </datalist>
+
+      <OwnerWorkloadAndEvidencePanel
+        apiBase={apiBase}
+        token={token}
+        risks={risks}
+        selectedOwner={ownerFilter}
+        canEdit={canEdit}
+        onSelectOwner={(owner) => {
+          setOwnerFilter(owner);
+          setSelectedCell(null);
+        }}
+        onNotify={onNotify}
+      />
 
       {/* Detailed Enterprise Risk Audit Log View */}
       <section

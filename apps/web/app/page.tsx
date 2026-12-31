@@ -24,6 +24,7 @@ import {
   FileCheck2,
   FileText,
   Filter,
+  GitBranch,
   Globe2,
   History,
   Keyboard,
@@ -78,6 +79,9 @@ import SystemDiagnosticsPanel from "@/components/SystemDiagnosticsPanel";
 import CyberLandscapeWorkspace from "@/components/CyberLandscapeWorkspace";
 import RiskFrameworksWorkspace from "@/components/RiskFrameworksWorkspace";
 import IntegratedGrcWorkspace from "@/components/IntegratedGrcWorkspace";
+import TraceabilityGapsWorkspace, {
+  TRACEABILITY_GAPS_VIEW_KEY,
+} from "@/components/TraceabilityGapsWorkspace";
 import TechnologyItGrcWorkspace from "@/components/TechnologyItGrcWorkspace";
 import UserRoleAdminPanel from "@/components/UserRoleAdminPanel";
 import { CYBER_LANDSCAPE_VIEW_KEY } from "@/lib/cyber-landscape-data";
@@ -557,6 +561,7 @@ export default function Home() {
   const isCyberLandscapeView = effectiveActive === CYBER_LANDSCAPE_VIEW_KEY;
   const isRiskFrameworksView = effectiveActive === RISK_FRAMEWORKS_VIEW_KEY;
   const isIntegratedGrcView = effectiveActive === INTEGRATED_GRC_VIEW_KEY;
+  const isTraceabilityGapsView = effectiveActive === TRACEABILITY_GAPS_VIEW_KEY;
   const canCreateAnyWorkItem = permissions.canEditNonAuditGrc || permissions.canEditAudit;
 
   const allowedWorkItemModules = useMemo(() => {
@@ -1546,6 +1551,7 @@ export default function Home() {
     !isCyberLandscapeView &&
     !isRiskFrameworksView &&
     !isIntegratedGrcView &&
+    !isTraceabilityGapsView &&
     effectiveActive !== "Overview" &&
     effectiveActive !== "SLA & Deadlines" &&
     effectiveActive !== "User & Role Management" &&
@@ -1581,6 +1587,8 @@ export default function Home() {
               const Icon =
                 pinned.iconKey === "dashboard"
                   ? LayoutDashboard
+                  : pinned.iconKey === "traceability"
+                  ? GitBranch
                   : pinned.iconKey === "intelligence"
                   ? BarChart3
                   : Scale;
@@ -1932,6 +1940,8 @@ export default function Home() {
                     ? "Risk Management"
                     : isIntegratedGrcView
                     ? "Integrated GRC & Assurance"
+                    : isTraceabilityGapsView
+                    ? "GRC Overview"
                     : effectiveActive === "User & Role Management" ||
                       effectiveActive === "Configuration"
                     ? "Administration"
@@ -2032,7 +2042,7 @@ export default function Home() {
         </header>
 
         <div className="page">
-          {!isInternalAuditView && !isNbeAuditView && !isItGrcView && !isCyberLandscapeView && !isRiskFrameworksView && !isIntegratedGrcView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
+          {!isInternalAuditView && !isNbeAuditView && !isItGrcView && !isCyberLandscapeView && !isRiskFrameworksView && !isIntegratedGrcView && !isTraceabilityGapsView && effectiveActive !== "Overview" && effectiveActive !== "SLA & Deadlines" && (
             <>
               <div className="welcome">
                 <div>
@@ -2422,6 +2432,16 @@ export default function Home() {
             />
           )}
 
+          {isTraceabilityGapsView && (
+            <TraceabilityGapsWorkspace
+              apiBase={activeApiBase}
+              token={token}
+              canEdit={role !== "EXECUTIVE_VIEWER"}
+              onNavigate={navigateByView}
+              onNotify={(msg) => setToast(msg)}
+            />
+          )}
+
           {effectiveActive === "Dashboards & Analytics" && (
             <AnalyticsCharts
               items={items}
@@ -2677,6 +2697,7 @@ export default function Home() {
             !isCyberLandscapeView &&
             !isRiskFrameworksView &&
             !isIntegratedGrcView &&
+            !isTraceabilityGapsView &&
             effectiveActive !== "User & Role Management" &&
             effectiveActive !== "Configuration" &&
             effectiveActive !== "SLA & Deadlines" && (
