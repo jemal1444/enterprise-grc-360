@@ -3,7 +3,42 @@ import type { IndicatorRecord } from "./grc-store";
 export type AlertSeverity = "RED" | "AMBER";
 export type AlertIndicatorType = "KPI" | "KRI" | "KCI";
 export type AlertDeliveryStatus = "DISPATCHED" | "LOGGED_NO_PROVIDER" | "FAILED";
-export type AlertProviderMode = "RESEND" | "WEBHOOK" | "IN_APP_LOG_ONLY";
+export type AlertProviderMode = "RESEND" | "WEBHOOK" | "SMTP" | "IN_APP_LOG_ONLY";
+export type AlertTransportChannel = "AUTO" | "SMTP" | "WEBHOOK" | "RESEND" | "LOG_ONLY";
+
+export const ALLOWED_WEBHOOK_AUTH_HEADERS = [
+  "Authorization",
+  "X-Webhook-Secret",
+  "X-API-Key",
+  "X-Alert-Token",
+] as const;
+
+export type WebhookAuthHeaderName = (typeof ALLOWED_WEBHOOK_AUTH_HEADERS)[number];
+
+export interface AlertSmtpSettings {
+  host: string;
+  port: number;
+  secure: boolean;
+  username: string;
+  fromEmail: string;
+  fromName: string;
+}
+
+export interface AlertWebhookSettings {
+  enabled: boolean;
+  url: string;
+  authHeaderName: WebhookAuthHeaderName;
+  includeBreachDetails: boolean;
+}
+
+export interface KpiAlertAutomation {
+  autoSendOnRedBreach: boolean;
+  autoSendOnAmberWarning: boolean;
+  dailyDigestEnabled: boolean;
+  dailyDigestTimeUtc: string;
+  escalateAfterMinutes: number;
+  ccEscalationRecipients: string[];
+}
 
 export interface KpiAlertConfig {
   enabled: boolean;
@@ -11,18 +46,33 @@ export interface KpiAlertConfig {
   triggerSeverities: AlertSeverity[];
   indicatorTypes: AlertIndicatorType[];
   cooldownMinutes: number;
+  preferredChannel: AlertTransportChannel;
+  smtp: AlertSmtpSettings;
+  webhook: AlertWebhookSettings;
+  automation: KpiAlertAutomation;
   updatedBy: string;
   updatedAt: string;
+}
+
+export interface AlertProviderStatus {
+  providerConfigured: boolean;
+  providerMode: AlertProviderMode;
+  providerLabel: string;
+  resendConfigured: boolean;
+  webhookTokenConfigured: boolean;
+  smtpPassConfigured: boolean;
+  envWebhookConfigured: boolean;
+  envSmtpHostConfigured: boolean;
 }
 
 export interface KpiAlertLogEntry {
   id: number;
   timestamp: string;
-  triggerMode: "AUTO_BREACH" | "MANUAL_DIGEST";
+  triggerMode: "AUTO_BREACH" | "MANUAL_DIGEST" | "TEST_ALERT";
   indicatorCode: string;
   indicatorName: string;
   indicatorType: string;
-  previousBreachStatus: "GREEN" | "AMBER" | "RED" | "NEW" | "DIGEST";
+  previousBreachStatus: "GREEN" | "AMBER" | "RED" | "NEW" | "DIGEST" | "TEST";
   newBreachStatus: "AMBER" | "RED";
   currentValue: number | null;
   threshold: number | null;
@@ -50,6 +100,29 @@ export function createInitialKpiAlertState(): KpiAlertsStoreState {
       triggerSeverities: ["RED"],
       indicatorTypes: ["KPI", "KRI", "KCI"],
       cooldownMinutes: 60,
+      preferredChannel: "AUTO",
+      smtp: {
+        host: process.env.SMTP_HOST?.trim() || "",
+        port: Number(process.env.SMTP_PORT) || 587,
+        secure: Number(process.env.SMTP_PORT) === 465,
+        username: process.env.SMTP_USER?.trim() || "",
+        fromEmail: process.env.SMTP_FROM?.trim() || process.env.ALERT_FROM_EMAIL?.trim() || "",
+        fromName: "Hijra Bank GRC Alerts",
+      },
+      webhook: {
+        enabled: false,
+        url: "",
+        authHeaderName: "Authorization",
+        includeBreachDetails: true,
+      },
+      automation: {
+        autoSendOnRedBreach: true,
+        autoSendOnAmberWarning: false,
+        dailyDigestEnabled: false,
+        dailyDigestTimeUtc: "07:00",
+        escalateAfterMinutes: 240,
+        ccEscalationRecipients: [],
+      },
       updatedBy: "system",
       updatedAt: new Date().toISOString(),
     },
@@ -58,7 +131,42 @@ export function createInitialKpiAlertState(): KpiAlertsStoreState {
   };
 }
 
+/** Backfill nested config sections when an existing in-memory store predates SMTP/webhook settings. */
+export function ensureAlertConfigShape(config: Partial<KpiAlertConfig>): KpiAlertConfig {
+  const defaults = createInitialKpiAlertState().config;
+  return {
+    ...defaults,
+    ...config,
+    recipients: Array.isArray(config.recipients) ? config.recipients : defaults.recipients,
+    triggerSeverities:
+      Array.isArray(config.triggerSeverities) && config.triggerSeverities.length > 0
+        ? config.triggerSeverities
+        : defaults.triggerSeverities,
+    indicatorTypes:
+      Array.isArray(config.indicatorTypes) && config.indicatorTypes.length > 0
+        ? config.indicatorTypes
+        : defaults.indicatorTypes,
+    smtp: {
+      ...defaults.smtp,
+      ...(config.smtp || {}),
+    },
+    webhook: {
+      ...defaults.webhook,
+      ...(config.webhook || {}),
+    },
+    automation: {
+      ...defaults.automation,
+      ...(config.automation || {}),
+      ccEscalationRecipients: Array.isArray(config.automation?.ccEscalationRecipients)
+        ? config.automation.ccEscalationRecipients
+        : defaults.automation.ccEscalationRecipients,
+    },
+  };
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SMTP_HOST_RE = /^(?=.{1,253}$)(?!-)[a-z0-9-]+(\.[a-z0-9-]+)*$/i;
+const TIME_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function parseAndValidateEmails(input: unknown): {
   valid: string[];
@@ -94,40 +202,199 @@ export function parseAndValidateEmails(input: unknown): {
   return { valid, invalid };
 }
 
-export function getAlertProviderStatus(): {
-  providerConfigured: boolean;
-  providerMode: AlertProviderMode;
-  providerLabel: string;
-} {
-  const hasResend =
-    Boolean(process.env.RESEND_API_KEY?.trim()) &&
-    Boolean(process.env.ALERT_FROM_EMAIL?.trim());
-  if (hasResend) {
+export function validateSmtpHost(raw: string): { ok: boolean; value: string; reason?: string } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: "" };
+  if (/[\r\n\s/:\\]/.test(trimmed)) {
     return {
-      providerConfigured: true,
-      providerMode: "RESEND",
-      providerLabel: "Resend Email API configured",
+      ok: false,
+      value: trimmed,
+      reason: "Enter a hostname only (for example, smtp.hijrabank.com) without protocol or spaces.",
     };
   }
-  const rawWebhook = process.env.ALERT_WEBHOOK_URL?.trim();
-  if (rawWebhook) {
-    try {
-      const parsed = new URL(rawWebhook);
-      if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-        return {
-          providerConfigured: true,
-          providerMode: "WEBHOOK",
-          providerLabel: "Server email webhook configured",
-        };
-      }
-    } catch {
-      // Invalid URL treated as unconfigured
+  const lowered = trimmed.toLowerCase();
+  if (lowered === "localhost" || lowered.endsWith(".local") || lowered.endsWith(".internal")) {
+    return {
+      ok: false,
+      value: trimmed,
+      reason: "SMTP host cannot point to a local or internal loopback address.",
+    };
+  }
+  if (!SMTP_HOST_RE.test(trimmed)) {
+    return {
+      ok: false,
+      value: trimmed,
+      reason: "Enter a valid SMTP server hostname or domain name.",
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+function isBlockedIpOrHostname(hostname: string): boolean {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    h === "localhost" ||
+    h === "0.0.0.0" ||
+    h === "::1" ||
+    h === "::" ||
+    h.endsWith(".localhost") ||
+    h.endsWith(".local") ||
+    h.endsWith(".internal")
+  ) {
+    return true;
+  }
+  // IPv6 loopback / link-local / unique-local
+  if (h.includes(":")) {
+    if (h.startsWith("fe80:") || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("::ffff:")) {
+      return true;
     }
   }
+  // IPv4 private / loopback / link-local / metadata ranges
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  return false;
+}
+
+export function validateSafeWebhookUrl(raw: string): {
+  ok: boolean;
+  value: string;
+  reason?: string;
+} {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: "" };
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, value: trimmed, reason: "Enter a valid HTTPS webhook endpoint URL." };
+  }
+  if (parsed.protocol !== "https:") {
+    return { ok: false, value: trimmed, reason: "Webhook endpoints must use HTTPS." };
+  }
+  if (parsed.username || parsed.password) {
+    return {
+      ok: false,
+      value: trimmed,
+      reason: "Do not embed credentials in the webhook URL; set ALERT_WEBHOOK_TOKEN in server environment variables.",
+    };
+  }
+  if (isBlockedIpOrHostname(parsed.hostname)) {
+    return {
+      ok: false,
+      value: trimmed,
+      reason: "Webhook URLs cannot target localhost, private networks, or link-local metadata addresses.",
+    };
+  }
+  return { ok: true, value: parsed.toString() };
+}
+
+export function validateDailyDigestTime(raw: string): boolean {
+  return TIME_HHMM_RE.test(raw.trim());
+}
+
+export function getAlertProviderStatus(configInput?: Partial<KpiAlertConfig>): AlertProviderStatus {
+  const cfg = configInput ? ensureAlertConfigShape(configInput) : null;
+  const resendConfigured =
+    Boolean(process.env.RESEND_API_KEY?.trim()) &&
+    Boolean(process.env.ALERT_FROM_EMAIL?.trim());
+  const webhookTokenConfigured = Boolean(process.env.ALERT_WEBHOOK_TOKEN?.trim());
+  const smtpPassConfigured = Boolean(process.env.SMTP_PASS?.trim());
+  const envSmtpHostConfigured = Boolean(process.env.SMTP_HOST?.trim());
+  const envWebhookRaw = process.env.ALERT_WEBHOOK_URL?.trim() || "";
+  const envWebhookCheck = envWebhookRaw ? validateSafeWebhookUrl(envWebhookRaw) : { ok: false, value: "" };
+  const envWebhookConfigured = Boolean(envWebhookRaw && envWebhookCheck.ok);
+
+  const customWebhookCheck =
+    cfg?.webhook.enabled && cfg.webhook.url ? validateSafeWebhookUrl(cfg.webhook.url) : { ok: false, value: "" };
+  const customWebhookReady = Boolean(cfg?.webhook.enabled && cfg.webhook.url && customWebhookCheck.ok);
+  const smtpReady = Boolean((cfg?.smtp.host || envSmtpHostConfigured) && smtpPassConfigured && (cfg?.smtp.fromEmail || process.env.SMTP_FROM?.trim()));
+
+  const baseFlags = {
+    resendConfigured,
+    webhookTokenConfigured,
+    smtpPassConfigured,
+    envWebhookConfigured,
+    envSmtpHostConfigured,
+  };
+
+  const preferred = cfg?.preferredChannel ?? "AUTO";
+
+  if (preferred === "LOG_ONLY") {
+    return {
+      ...baseFlags,
+      providerConfigured: false,
+      providerMode: "IN_APP_LOG_ONLY",
+      providerLabel: "In-app dispatch log only (selected in Alert Settings)",
+    };
+  }
+
+  if (preferred === "RESEND" || (preferred === "AUTO" && resendConfigured)) {
+    if (resendConfigured) {
+      return {
+        ...baseFlags,
+        providerConfigured: true,
+        providerMode: "RESEND",
+        providerLabel: "Resend Email API configured",
+      };
+    }
+    return {
+      ...baseFlags,
+      providerConfigured: false,
+      providerMode: "IN_APP_LOG_ONLY",
+      providerLabel: "Resend selected, but RESEND_API_KEY and ALERT_FROM_EMAIL are not set on the server",
+    };
+  }
+
+  if (preferred === "WEBHOOK" || (preferred === "AUTO" && (customWebhookReady || envWebhookConfigured))) {
+    if (customWebhookReady || envWebhookConfigured) {
+      return {
+        ...baseFlags,
+        providerConfigured: true,
+        providerMode: "WEBHOOK",
+        providerLabel: customWebhookReady
+          ? "Custom HTTPS webhook configured"
+          : "Server environment webhook configured",
+      };
+    }
+    return {
+      ...baseFlags,
+      providerConfigured: false,
+      providerMode: "IN_APP_LOG_ONLY",
+      providerLabel: "Webhook selected, but no valid HTTPS webhook URL is enabled yet",
+    };
+  }
+
+  if (preferred === "SMTP" || (preferred === "AUTO" && smtpReady)) {
+    if (smtpReady) {
+      return {
+        ...baseFlags,
+        providerConfigured: true,
+        providerMode: "SMTP",
+        providerLabel: "SMTP relay metadata and server password configured (direct socket relay requires server SMTP worker)",
+      };
+    }
+    return {
+      ...baseFlags,
+      providerConfigured: false,
+      providerMode: "IN_APP_LOG_ONLY",
+      providerLabel: "SMTP selected; configure host/from address and set SMTP_PASS in server environment variables",
+    };
+  }
+
   return {
+    ...baseFlags,
     providerConfigured: false,
     providerMode: "IN_APP_LOG_ONLY",
-    providerLabel: "In-app alert log only (configure RESEND_API_KEY + ALERT_FROM_EMAIL or ALERT_WEBHOOK_URL)",
+    providerLabel:
+      "In-app alert log only (enable an HTTPS webhook, set RESEND_API_KEY + ALERT_FROM_EMAIL, or configure SMTP environment variables)",
   };
 }
 
@@ -201,23 +468,31 @@ export function buildDigestBreachEmail(indicators: IndicatorRecord[]): {
 
 export async function dispatchKpiAlertEmail(params: {
   recipients: string[];
+  ccRecipients?: string[];
   subject: string;
   body: string;
+  config?: KpiAlertConfig;
+  metadata?: Record<string, unknown>;
 }): Promise<{
   deliveryStatus: AlertDeliveryStatus;
   providerMode: AlertProviderMode;
   providerNote: string;
 }> {
-  const provider = getAlertProviderStatus();
+  const cfg = params.config ? ensureAlertConfigShape(params.config) : undefined;
+  const provider = getAlertProviderStatus(cfg);
+  const allRecipients = Array.from(
+    new Set([...(params.recipients || []), ...(params.ccRecipients || [])])
+  );
+
   if (!provider.providerConfigured) {
     return {
       deliveryStatus: "LOGGED_NO_PROVIDER",
       providerMode: "IN_APP_LOG_ONLY",
       providerNote:
-        "No outbound email provider configured on the server; alert recorded in the in-app dispatch log.",
+        "No outbound alert provider active on the server; alert recorded in the in-app dispatch log.",
     };
   }
-  if (params.recipients.length === 0) {
+  if (allRecipients.length === 0 && provider.providerMode !== "WEBHOOK") {
     return {
       deliveryStatus: "LOGGED_NO_PROVIDER",
       providerMode: provider.providerMode,
@@ -229,7 +504,11 @@ export async function dispatchKpiAlertEmail(params: {
   try {
     if (provider.providerMode === "RESEND") {
       const apiKey = process.env.RESEND_API_KEY?.trim() || "";
-      const fromEmail = process.env.ALERT_FROM_EMAIL?.trim() || "";
+      const fromEmail =
+        cfg?.smtp.fromEmail || process.env.ALERT_FROM_EMAIL?.trim() || "";
+      const fromHeader = cfg?.smtp.fromName
+        ? `${cfg.smtp.fromName.replace(/[\r\n<>"]/g, "")} <${fromEmail}>`
+        : fromEmail;
       const res = await fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -237,11 +516,15 @@ export async function dispatchKpiAlertEmail(params: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          from: fromEmail,
-          to: params.recipients,
+          from: fromHeader,
+          to: params.recipients.length > 0 ? params.recipients : allRecipients,
+          ...(params.ccRecipients && params.ccRecipients.length > 0
+            ? { cc: params.ccRecipients }
+            : {}),
           subject: params.subject,
           text: params.body,
         }),
+        redirect: "error",
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) {
@@ -254,28 +537,60 @@ export async function dispatchKpiAlertEmail(params: {
       return {
         deliveryStatus: "DISPATCHED",
         providerMode: "RESEND",
-        providerNote: `Dispatched to ${params.recipients.length} recipient(s) via Resend.`,
+        providerNote: `Dispatched to ${allRecipients.length} recipient(s) via Resend.`,
       };
     }
 
-    const webhookUrl = process.env.ALERT_WEBHOOK_URL?.trim() || "";
+    if (provider.providerMode === "SMTP") {
+      return {
+        deliveryStatus: "LOGGED_NO_PROVIDER",
+        providerMode: "SMTP",
+        providerNote: `SMTP relay (${cfg?.smtp.host || process.env.SMTP_HOST}:${cfg?.smtp.port || process.env.SMTP_PORT || 587}) profile validated and alert queued in dispatch log. Connect an HTTPS webhook or Resend API for direct delivery from this runtime.`,
+      };
+    }
+
+    const rawUrl =
+      cfg?.webhook.enabled && cfg.webhook.url
+        ? cfg.webhook.url
+        : process.env.ALERT_WEBHOOK_URL?.trim() || "";
+    const urlCheck = validateSafeWebhookUrl(rawUrl);
+    if (!urlCheck.ok || !urlCheck.value) {
+      return {
+        deliveryStatus: "FAILED",
+        providerMode: "WEBHOOK",
+        providerNote: urlCheck.reason || "Configured webhook URL failed security validation.",
+      };
+    }
+
     const webhookToken = process.env.ALERT_WEBHOOK_TOKEN?.trim();
+    const headerName: WebhookAuthHeaderName = ALLOWED_WEBHOOK_AUTH_HEADERS.includes(
+      cfg?.webhook.authHeaderName as WebhookAuthHeaderName
+    )
+      ? (cfg!.webhook.authHeaderName as WebhookAuthHeaderName)
+      : "Authorization";
+
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
     if (webhookToken) {
-      headers.Authorization = `Bearer ${webhookToken}`;
+      headers[headerName] = headerName === "Authorization" ? `Bearer ${webhookToken}` : webhookToken;
     }
-    const res = await fetch(webhookUrl, {
+
+    const includeDetails = cfg?.webhook.includeBreachDetails !== false;
+    const payload: Record<string, unknown> = {
+      source: "hijra-bank-grc-kpi-alerts",
+      to: params.recipients,
+      cc: params.ccRecipients || [],
+      subject: params.subject,
+      sentAt: new Date().toISOString(),
+      ...(includeDetails ? { text: params.body, ...(params.metadata ? { details: params.metadata } : {}) } : {}),
+    };
+
+    const res = await fetch(urlCheck.value, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        source: "hijra-bank-grc-kpi-alerts",
-        to: params.recipients,
-        subject: params.subject,
-        text: params.body,
-        sentAt: new Date().toISOString(),
-      }),
+      body: JSON.stringify(payload),
+      redirect: "error",
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) {
@@ -288,7 +603,7 @@ export async function dispatchKpiAlertEmail(params: {
     return {
       deliveryStatus: "DISPATCHED",
       providerMode: "WEBHOOK",
-      providerNote: `Dispatched to ${params.recipients.length} recipient(s) via configured webhook.`,
+      providerNote: `Dispatched to configured HTTPS webhook${allRecipients.length > 0 ? ` for ${allRecipients.length} recipient(s)` : ""}.`,
     };
   } catch (err) {
     return {
@@ -306,7 +621,9 @@ export async function evaluateAndRecordBreachAlert(params: {
   triggeredBy: string;
 }): Promise<KpiAlertLogEntry | null> {
   const { state, indicator, previousStatus, triggeredBy } = params;
-  const { config } = state;
+  const config = ensureAlertConfigShape(state.config);
+  state.config = config;
+
   if (!config.enabled) return null;
   if (indicator.breach_status === "GREEN") return null;
 
@@ -314,8 +631,9 @@ export async function evaluateAndRecordBreachAlert(params: {
   if (!config.triggerSeverities.includes(severity)) return null;
   if (!config.indicatorTypes.includes(indicator.indicator_type as AlertIndicatorType)) return null;
 
-  // Trigger immediately when transitioning into a worse status or on new breach;
-  // otherwise honor cooldown to prevent duplicate alert spam on minor updates.
+  if (severity === "RED" && !config.automation.autoSendOnRedBreach) return null;
+  if (severity === "AMBER" && !config.automation.autoSendOnAmberWarning) return null;
+
   const isEscalation =
     previousStatus === "NEW" ||
     previousStatus === "GREEN" ||
@@ -334,10 +652,24 @@ export async function evaluateAndRecordBreachAlert(params: {
   }
 
   const { subject, body } = buildSingleBreachEmail(indicator, previousStatus);
+  const ccRecipients =
+    severity === "RED" ? config.automation.ccEscalationRecipients : [];
   const dispatch = await dispatchKpiAlertEmail({
     recipients: config.recipients,
+    ccRecipients,
     subject,
     body,
+    config,
+    metadata: {
+      indicatorCode: indicator.code,
+      indicatorName: indicator.name,
+      indicatorType: indicator.indicator_type,
+      severity,
+      currentValue: indicator.current_value,
+      threshold: indicator.threshold,
+      unit: indicator.unit,
+      owner: indicator.owner,
+    },
   });
 
   const entry: KpiAlertLogEntry = {
@@ -352,7 +684,7 @@ export async function evaluateAndRecordBreachAlert(params: {
     currentValue: indicator.current_value,
     threshold: indicator.threshold,
     unit: indicator.unit,
-    recipients: [...config.recipients],
+    recipients: Array.from(new Set([...config.recipients, ...ccRecipients])),
     subject,
     body,
     deliveryStatus: dispatch.deliveryStatus,

@@ -76,6 +76,7 @@ import IfbGrcCatalog from "@/components/IfbGrcCatalog";
 import InternalAuditWorkspace, { InternalAuditView } from "@/components/InternalAuditWorkspace";
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
 import SystemDiagnosticsPanel from "@/components/SystemDiagnosticsPanel";
+import SmtpWebhookAlertsCard from "@/components/SmtpWebhookAlertsCard";
 import CyberLandscapeWorkspace from "@/components/CyberLandscapeWorkspace";
 import RiskFrameworksWorkspace from "@/components/RiskFrameworksWorkspace";
 import IntegratedGrcWorkspace from "@/components/IntegratedGrcWorkspace";
@@ -2640,6 +2641,12 @@ export default function Home() {
                   </div>
                 )}
               </form>
+
+              <SmtpWebhookAlertsCard
+                apiBase={activeApiBase}
+                token={token}
+                onNotify={setToast}
+              />
 
               <div className="panel">
                 <div className="panel-head">

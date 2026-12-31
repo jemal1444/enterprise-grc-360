@@ -6,13 +6,20 @@ import {
   type GrcRole,
 } from "@/lib/grc-store";
 import {
+  ALLOWED_WEBHOOK_AUTH_HEADERS,
   buildDigestBreachEmail,
   dispatchKpiAlertEmail,
+  ensureAlertConfigShape,
   getAlertProviderStatus,
   parseAndValidateEmails,
+  validateDailyDigestTime,
+  validateSafeWebhookUrl,
+  validateSmtpHost,
   type AlertIndicatorType,
   type AlertSeverity,
+  type AlertTransportChannel,
   type KpiAlertLogEntry,
+  type WebhookAuthHeaderName,
 } from "@/lib/kpi-alerts";
 
 const CONFIG_ROLES: GrcRole[] = ["GRC_ADMIN", "IT_RISK_MANAGER"];
@@ -20,19 +27,22 @@ const DISPATCH_ROLES: GrcRole[] = ["GRC_ADMIN", "IT_RISK_MANAGER", "COMPLIANCE_O
 
 const ALLOWED_SEVERITIES: AlertSeverity[] = ["RED", "AMBER"];
 const ALLOWED_TYPES: AlertIndicatorType[] = ["KPI", "KRI", "KCI"];
+const ALLOWED_CHANNELS: AlertTransportChannel[] = ["AUTO", "SMTP", "WEBHOOK", "RESEND", "LOG_ONLY"];
 
 export async function GET(req: NextRequest) {
   const session = authenticateSession(req);
   if (session instanceof NextResponse) return session;
 
   const store = getStore();
+  store.kpiAlerts.config = ensureAlertConfigShape(store.kpiAlerts.config);
   const { config, logs } = store.kpiAlerts;
-  const breachedIndicators = store.indicators.filter((i) =>
-    config.triggerSeverities.includes(i.breach_status as AlertSeverity) &&
-    config.indicatorTypes.includes(i.indicator_type as AlertIndicatorType)
+  const breachedIndicators = store.indicators.filter(
+    (i) =>
+      config.triggerSeverities.includes(i.breach_status as AlertSeverity) &&
+      config.indicatorTypes.includes(i.indicator_type as AlertIndicatorType)
   );
   const allFlagged = store.indicators.filter((i) => i.breach_status !== "GREEN");
-  const provider = getAlertProviderStatus();
+  const provider = getAlertProviderStatus(config);
 
   return NextResponse.json({
     config,
@@ -45,6 +55,7 @@ export async function GET(req: NextRequest) {
       breachedIndicators.length > 0 ? buildDigestBreachEmail(breachedIndicators) : null,
     permissions: {
       canConfigure: CONFIG_ROLES.includes(session.role),
+      canConfigureTransport: session.role === "GRC_ADMIN",
       canDispatch: DISPATCH_ROLES.includes(session.role),
     },
   });
@@ -65,8 +76,29 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "bad_request", message: "Invalid JSON body." }, { status: 400 });
   }
 
+  const wantsTransportChange =
+    body.preferredChannel !== undefined || body.smtp !== undefined || body.webhook !== undefined;
+  if (wantsTransportChange && session.role !== "GRC_ADMIN") {
+    return NextResponse.json(
+      {
+        error: "forbidden",
+        message: "Only GRC Administrators can modify SMTP relay or webhook transport settings.",
+      },
+      { status: 403 }
+    );
+  }
+
   const state = getStore().kpiAlerts;
-  const next = { ...state.config };
+  const current = ensureAlertConfigShape(state.config);
+  const next = {
+    ...current,
+    smtp: { ...current.smtp },
+    webhook: { ...current.webhook },
+    automation: {
+      ...current.automation,
+      ccEscalationRecipients: [...current.automation.ccEscalationRecipients],
+    },
+  };
 
   if (typeof body.enabled === "boolean") {
     next.enabled = body.enabled;
@@ -123,13 +155,162 @@ export async function PATCH(req: NextRequest) {
     next.cooldownMinutes = Math.round(n);
   }
 
+  if (body.preferredChannel !== undefined) {
+    const ch = String(body.preferredChannel || "").trim().toUpperCase() as AlertTransportChannel;
+    if (!ALLOWED_CHANNELS.includes(ch)) {
+      return NextResponse.json(
+        { error: "bad_request", message: "Invalid delivery channel selection." },
+        { status: 400 }
+      );
+    }
+    next.preferredChannel = ch;
+  }
+
+  if (body.smtp && typeof body.smtp === "object" && !Array.isArray(body.smtp)) {
+    const smtp = body.smtp as Record<string, unknown>;
+    if (smtp.host !== undefined) {
+      const check = validateSmtpHost(String(smtp.host || ""));
+      if (!check.ok) {
+        return NextResponse.json(
+          { error: "bad_request", message: check.reason || "Invalid SMTP host." },
+          { status: 400 }
+        );
+      }
+      next.smtp.host = check.value;
+    }
+    if (smtp.port !== undefined) {
+      const p = Number(smtp.port);
+      if (!Number.isInteger(p) || p < 1 || p > 65535) {
+        return NextResponse.json(
+          { error: "bad_request", message: "SMTP port must be an integer between 1 and 65535." },
+          { status: 400 }
+        );
+      }
+      next.smtp.port = p;
+    }
+    if (typeof smtp.secure === "boolean") {
+      next.smtp.secure = smtp.secure;
+    }
+    if (smtp.username !== undefined) {
+      const uname = String(smtp.username || "").trim();
+      if (/[\r\n]/.test(uname) || uname.length > 254) {
+        return NextResponse.json(
+          { error: "bad_request", message: "Invalid SMTP username." },
+          { status: 400 }
+        );
+      }
+      next.smtp.username = uname;
+    }
+    if (smtp.fromEmail !== undefined) {
+      const rawFrom = String(smtp.fromEmail || "").trim();
+      if (rawFrom) {
+        const parsed = parseAndValidateEmails(rawFrom);
+        if (parsed.invalid.length > 0 || parsed.valid.length !== 1) {
+          return NextResponse.json(
+            { error: "bad_request", message: "Enter a single valid sender (From) email address." },
+            { status: 400 }
+          );
+        }
+        next.smtp.fromEmail = parsed.valid[0];
+      } else {
+        next.smtp.fromEmail = "";
+      }
+    }
+    if (smtp.fromName !== undefined) {
+      const fname = String(smtp.fromName || "").replace(/[\r\n<>"]/g, "").trim().slice(0, 80);
+      next.smtp.fromName = fname || "Hijra Bank GRC Alerts";
+    }
+  }
+
+  if (body.webhook && typeof body.webhook === "object" && !Array.isArray(body.webhook)) {
+    const wh = body.webhook as Record<string, unknown>;
+    if (typeof wh.enabled === "boolean") {
+      next.webhook.enabled = wh.enabled;
+    }
+    if (wh.url !== undefined) {
+      const check = validateSafeWebhookUrl(String(wh.url || ""));
+      if (!check.ok) {
+        return NextResponse.json(
+          { error: "bad_request", message: check.reason || "Invalid webhook URL." },
+          { status: 400 }
+        );
+      }
+      next.webhook.url = check.value;
+    }
+    if (next.webhook.enabled && !next.webhook.url) {
+      return NextResponse.json(
+        { error: "bad_request", message: "Provide a valid HTTPS webhook endpoint URL before enabling webhooks." },
+        { status: 400 }
+      );
+    }
+    if (wh.authHeaderName !== undefined) {
+      const hdr = String(wh.authHeaderName || "").trim() as WebhookAuthHeaderName;
+      if (!ALLOWED_WEBHOOK_AUTH_HEADERS.includes(hdr)) {
+        return NextResponse.json(
+          { error: "bad_request", message: "Unsupported webhook authentication header name." },
+          { status: 400 }
+        );
+      }
+      next.webhook.authHeaderName = hdr;
+    }
+    if (typeof wh.includeBreachDetails === "boolean") {
+      next.webhook.includeBreachDetails = wh.includeBreachDetails;
+    }
+  }
+
+  if (body.automation && typeof body.automation === "object" && !Array.isArray(body.automation)) {
+    const auto = body.automation as Record<string, unknown>;
+    if (typeof auto.autoSendOnRedBreach === "boolean") {
+      next.automation.autoSendOnRedBreach = auto.autoSendOnRedBreach;
+    }
+    if (typeof auto.autoSendOnAmberWarning === "boolean") {
+      next.automation.autoSendOnAmberWarning = auto.autoSendOnAmberWarning;
+    }
+    if (typeof auto.dailyDigestEnabled === "boolean") {
+      next.automation.dailyDigestEnabled = auto.dailyDigestEnabled;
+    }
+    if (auto.dailyDigestTimeUtc !== undefined) {
+      const t = String(auto.dailyDigestTimeUtc || "").trim();
+      if (!validateDailyDigestTime(t)) {
+        return NextResponse.json(
+          { error: "bad_request", message: "Daily digest time must use 24-hour HH:MM UTC format." },
+          { status: 400 }
+        );
+      }
+      next.automation.dailyDigestTimeUtc = t;
+    }
+    if (auto.escalateAfterMinutes !== undefined) {
+      const m = Number(auto.escalateAfterMinutes);
+      if (!Number.isFinite(m) || m < 15 || m > 10080) {
+        return NextResponse.json(
+          { error: "bad_request", message: "Escalation interval must be between 15 and 10080 minutes." },
+          { status: 400 }
+        );
+      }
+      next.automation.escalateAfterMinutes = Math.round(m);
+    }
+    if (auto.ccEscalationRecipients !== undefined) {
+      const parsed = parseAndValidateEmails(auto.ccEscalationRecipients);
+      if (parsed.invalid.length > 0) {
+        return NextResponse.json(
+          {
+            error: "bad_request",
+            message: `Invalid escalation CC email(s): ${parsed.invalid.slice(0, 5).join(", ")}`,
+          },
+          { status: 400 }
+        );
+      }
+      next.automation.ccEscalationRecipients = parsed.valid;
+    }
+  }
+
   next.updatedBy = session.username;
   next.updatedAt = new Date().toISOString();
   state.config = next;
 
   return NextResponse.json({
     config: state.config,
-    provider: getAlertProviderStatus(),
+    provider: getAlertProviderStatus(state.config),
   });
 }
 
@@ -143,10 +324,13 @@ export async function POST(req: NextRequest) {
 
   const store = getStore();
   const state = store.kpiAlerts;
+  const config = ensureAlertConfigShape(state.config);
+  state.config = config;
+
   const matched = store.indicators.filter(
     (i) =>
-      state.config.triggerSeverities.includes(i.breach_status as AlertSeverity) &&
-      state.config.indicatorTypes.includes(i.indicator_type as AlertIndicatorType)
+      config.triggerSeverities.includes(i.breach_status as AlertSeverity) &&
+      config.indicatorTypes.includes(i.indicator_type as AlertIndicatorType)
   );
 
   if (matched.length === 0) {
@@ -161,9 +345,16 @@ export async function POST(req: NextRequest) {
 
   const email = buildDigestBreachEmail(matched);
   const dispatch = await dispatchKpiAlertEmail({
-    recipients: state.config.recipients,
+    recipients: config.recipients,
+    ccRecipients: config.automation.ccEscalationRecipients,
     subject: email.subject,
     body: email.body,
+    config,
+    metadata: {
+      totalMatched: matched.length,
+      redCount: matched.filter((i) => i.breach_status === "RED").length,
+      amberCount: matched.filter((i) => i.breach_status === "AMBER").length,
+    },
   });
 
   const highestSeverity: AlertSeverity = matched.some((i) => i.breach_status === "RED") ? "RED" : "AMBER";
@@ -179,7 +370,7 @@ export async function POST(req: NextRequest) {
     currentValue: null,
     threshold: null,
     unit: null,
-    recipients: [...state.config.recipients],
+    recipients: Array.from(new Set([...config.recipients, ...config.automation.ccEscalationRecipients])),
     subject: email.subject,
     body: email.body,
     deliveryStatus: dispatch.deliveryStatus,
@@ -196,7 +387,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(
     {
       alert: entry,
-      provider: getAlertProviderStatus(),
+      provider: getAlertProviderStatus(config),
     },
     { status: 201 }
   );

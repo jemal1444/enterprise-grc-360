@@ -2088,13 +2088,13 @@ button.rm-audit-kpi:hover{transform:translateY(-1px)}
   background-color:#0736a8;
   background-image:url('/assets/grc360/hijra-grc-login-bg.jpg');
   background-position:center center;
-  background-size:100% 100%;
+  background-size:cover;
   background-repeat:no-repeat;
   color:#fff;
   display:flex;
   align-items:center;
   justify-content:center;
-  padding:32px 36px;
+  padding:8% 7%;
 }
 .hb-hero-panel::after{
   content:"";
@@ -4833,55 +4833,77 @@ body,
   .rm-grid-5x5{min-width:290px}
 }
 
-/* 7. Fluid Uniform Scaling for Hijra Bank Login Screen (50% – 200% Zoom) */
+/* 7. Container-Locked Proportional Scaling for Hijra Bank Login Screen (50% – 200% Zoom) */
 .hb-login{
   width:100%;
   max-width:100%;
-  min-height:100vh;
-  min-height:100svh;
+  height:100vh;
+  height:100svh;
+  height:100dvh;
   min-height:100dvh;
   display:grid;
   grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-  overflow-x:clip;
+  overflow:hidden;
 }
 .hb-hero-panel{
   width:100%;
   max-width:100%;
   min-width:0;
-  min-height:100vh;
-  min-height:100svh;
+  height:100vh;
+  height:100svh;
+  height:100dvh;
   min-height:100dvh;
-  background-size:100% 100%;
+  max-height:100dvh;
+  overflow:hidden;
+  container-type:size;
+  background-color:#0736a8;
+  background-image:url('/assets/grc360/hijra-grc-login-bg.jpg');
+  background-size:cover;
   background-position:center center;
-  padding:clamp(18px,3.2vw,48px) clamp(18px,3vw,46px);
+  background-repeat:no-repeat;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:9cqh 7cqw;
+  box-sizing:border-box;
 }
 .hb-hero-inner{
+  position:relative;
+  z-index:2;
   width:100%;
-  max-width:min(520px,92%);
+  max-width:min(84cqw,92%);
   display:flex;
   flex-direction:column;
   align-items:center;
+  justify-content:center;
   text-align:center;
-  gap:clamp(10px,min(1.6vw,2vh),22px);
+  gap:2.1cqmin;
 }
 .hb-brand-lockup{
-  gap:clamp(8px,0.9vw,14px);
-  margin-bottom:0;
+  display:flex;
+  align-items:center;
   justify-content:center;
+  gap:1.5cqmin;
+  margin-bottom:0;
 }
 .hb-brand-emblem{
-  width:clamp(36px,min(3.4vw,5.4vh),56px);
-  height:clamp(36px,min(3.4vw,5.4vh),56px);
+  width:7.8cqmin;
+  height:7.8cqmin;
+  min-width:34px;
+  min-height:34px;
+  object-fit:contain;
+  flex-shrink:0;
 }
 .hb-brand-text{
   text-align:left;
+  line-height:1.12;
 }
 .hb-brand-am,
 .hb-brand-ar{
-  font-size:clamp(11px,min(1vw,1.6vh),15px);
+  font-size:max(10px,2.05cqmin);
 }
 .hb-brand-en{
-  font-size:clamp(13.5px,min(1.3vw,2.1vh),20px);
+  font-size:max(12px,2.75cqmin);
 }
 .hb-hero-grc-wrap{
   display:flex;
@@ -4889,16 +4911,18 @@ body,
   justify-content:center;
   align-self:center;
   flex-shrink:0;
-  margin:clamp(2px,0.6vh,8px) 0;
+  margin:0.4cqmin 0;
 }
 .hb-hero-grc-img{
-  width:clamp(124px,min(15vw,23vh),216px);
-  height:clamp(124px,min(15vw,23vh),216px);
+  width:25.5cqmin;
+  height:25.5cqmin;
+  min-width:104px;
+  min-height:104px;
   border-radius:50%;
   object-fit:contain;
   display:block;
-  border:3px solid rgba(255,255,255,0.75);
-  box-shadow:0 14px 36px rgba(3,20,74,0.46),0 0 0 6px rgba(255,255,255,0.12);
+  border:max(2px,0.42cqmin) solid rgba(255,255,255,0.78);
+  box-shadow:0 2cqmin 5cqmin rgba(3,20,74,0.46),0 0 0 0.8cqmin rgba(255,255,255,0.12);
   background:rgba(255,255,255,0.94);
 }
 .hb-hero-copy{
@@ -4910,53 +4934,90 @@ body,
   min-width:0;
 }
 .hb-hero-kicker{
-  font-size:clamp(16px,min(1.65vw,2.6vh),26px);
-  margin:0 0 clamp(4px,0.6vh,8px);
+  font-size:max(14px,3.6cqmin);
+  line-height:1.08;
+  margin:0 0 0.9cqmin;
 }
 .hb-hero-subline{
-  font-size:clamp(11px,min(0.95vw,1.55vh),14.5px);
-  max-width:min(400px,100%);
-  margin:0 0 clamp(8px,1.4vh,16px);
+  font-size:max(10px,1.95cqmin);
+  line-height:1.38;
+  max-width:74cqw;
+  margin:0 0 1.6cqmin;
   text-align:center;
 }
 .hb-hero-headline{
-  font-size:clamp(22px,min(2.4vw,3.9vh),38px);
-  margin:0 0 clamp(8px,1.3vh,16px);
+  font-size:max(19px,5.2cqmin);
+  line-height:1.06;
+  margin:0 0 1.5cqmin;
   text-align:center;
 }
 .hb-hero-bullets{
-  font-size:clamp(11px,min(0.95vw,1.55vh),14.5px);
-  gap:clamp(4px,0.6vh,8px);
+  font-size:max(10px,1.95cqmin);
+  line-height:1.36;
+  gap:0.75cqmin;
   text-align:left;
   width:fit-content;
   max-width:100%;
   margin:0 auto;
-  padding-left:18px;
+  padding-left:2.6cqmin;
 }
 .hb-auth-pane{
   width:100%;
   max-width:100%;
   min-width:0;
-  min-height:100vh;
-  min-height:100svh;
-  min-height:100dvh;
-  padding:clamp(16px,2.6vw,40px) clamp(16px,2.4vw,36px);
+  height:100vh;
+  height:100svh;
+  height:100dvh;
+  max-height:100dvh;
+  overflow-y:auto;
+  container-type:inline-size;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:4% 5%;
+  box-sizing:border-box;
 }
 .hb-auth-card{
-  width:min(clamp(320px,30vw,460px),100%);
-  padding:clamp(20px,2.2vw,34px) clamp(18px,2.2vw,34px) clamp(16px,1.8vw,24px);
+  width:min(max(300px,68cqw),94%);
+  padding:clamp(20px,3.8cqw,38px) clamp(18px,3.8cqw,38px) clamp(16px,3cqw,28px);
 }
 .hb-auth-card.hb-setup-card{
-  width:min(clamp(340px,34vw,520px),100%);
+  width:min(max(320px,78cqw),94%);
 }
-.hb-auth-title{font-size:clamp(17px,1.4vw,22px)}
-.hb-auth-subtitle{font-size:clamp(11.5px,0.9vw,13.5px)}
+.hb-auth-title{font-size:clamp(16px,3.1cqw,24px)}
+.hb-auth-subtitle{font-size:clamp(11px,1.9cqw,14px)}
 @media(max-width:620px){
-  .hb-login{grid-template-columns:minmax(0,1fr)}
-  .hb-hero-panel{min-height:auto;padding:24px 18px}
+  .hb-login{
+    height:auto;
+    min-height:100dvh;
+    grid-template-columns:minmax(0,1fr);
+    overflow-y:auto;
+  }
+  .hb-hero-panel{
+    container-type:normal;
+    height:auto;
+    min-height:auto;
+    max-height:none;
+    padding:36px 22px 32px;
+    background-size:cover;
+    background-position:center center;
+  }
   .hb-hero-inner{max-width:100%;gap:14px}
-  .hb-hero-grc-img{width:clamp(138px,38vw,186px);height:clamp(138px,38vw,186px)}
-  .hb-auth-pane{min-height:auto;padding:20px 14px 28px}
+  .hb-brand-emblem{width:44px;height:44px}
+  .hb-brand-am,.hb-brand-ar{font-size:12.5px}
+  .hb-brand-en{font-size:16px}
+  .hb-hero-grc-img{width:156px;height:156px;border-width:3px;box-shadow:0 12px 28px rgba(3,20,74,.44)}
+  .hb-hero-kicker{font-size:20px;margin-bottom:5px}
+  .hb-hero-subline{font-size:12px;max-width:320px;margin-bottom:10px}
+  .hb-hero-headline{font-size:28px;margin-bottom:10px}
+  .hb-hero-bullets{font-size:12px;gap:5px;padding-left:18px}
+  .hb-auth-pane{
+    container-type:normal;
+    height:auto;
+    min-height:auto;
+    max-height:none;
+    padding:22px 14px 32px;
+  }
   .hb-auth-card{width:100%}
 }
 
@@ -5721,6 +5782,52 @@ body,
   .pfc-modal{width:100%;max-height:none;box-shadow:none;border-radius:0}
   .pfc-print-area{overflow:visible;padding:0}
   .pfc-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+}
+
+/* SMTP & Webhook KRI Alert Configuration Card */
+.swa-card{gap:14px}
+.swa-head{flex-wrap:wrap;gap:12px;align-items:flex-start}
+.swa-title-wrap{display:flex;align-items:flex-start;gap:10px;min-width:0;flex:1 1 300px}
+.swa-icon-badge{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:linear-gradient(135deg,#0a4dc2,#0736a8);color:#fff;flex-shrink:0;box-shadow:0 4px 12px rgba(10,77,194,.2)}
+.swa-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.swa-status-strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.swa-status-item{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:9px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;min-width:0}
+.swa-status-item.ready{border-color:#a7f3d0;background:#ecfdf5;color:#065f46}
+.swa-status-item small{display:block;font-size:9px;text-transform:uppercase;letter-spacing:.4px;font-weight:700;opacity:.8}
+.swa-status-item strong{display:block;font-size:11px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.swa-status-item.ready strong{color:#047857}
+.swa-callout{font-size:10.5px;line-height:1.5;color:#1e3a8a;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 12px}
+.swa-callout code,.swa-hint code{background:rgba(15,23,42,.06);padding:1px 4px;border-radius:4px;font-size:9.5px}
+.swa-notice{display:flex;align-items:center;gap:7px;font-size:11px;font-weight:600;color:#065f46;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;padding:8px 12px}
+.swa-section{display:flex;flex-direction:column;gap:10px;border-top:1px solid #edf2f7;padding-top:12px}
+.swa-section-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.swa-section-head h4{margin:0;font-size:11.5px;font-weight:800;color:#0f172a;letter-spacing:.15px}
+.swa-two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.swa-compact-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.swa-check-group{display:flex;flex-direction:column;gap:5px}
+.swa-inline-checks{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:4px}
+.swa-stack-checks{display:flex;flex-direction:column;gap:5px;padding-top:2px}
+.swa-channel-select{display:flex;align-items:center;gap:8px;margin-bottom:0 !important}
+.swa-channel-select span{font-size:10px;font-weight:700;color:#475569;white-space:nowrap}
+.swa-channel-select select{margin-top:0 !important;width:auto;min-width:210px}
+.swa-subcard{border:1px solid #e2e8f0;border-radius:10px;padding:12px 13px;background:#fafcff;display:flex;flex-direction:column;gap:8px}
+.swa-subcard-head{display:flex;align-items:center;gap:6px;color:#0a4dc2;font-size:11.5px}
+.swa-subgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.swa-span-2{grid-column:span 2}
+.swa-hint{display:block;font-size:9.5px;line-height:1.45;color:#64748b;margin-top:2px}
+.swa-meta{font-size:9.5px;color:#64748b}
+@media(max-width:1100px){
+  .swa-status-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .swa-compact-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:860px){
+  .swa-two-col{grid-template-columns:minmax(0,1fr)}
+  .swa-compact-grid{grid-template-columns:minmax(0,1fr)}
+  .swa-subgrid{grid-template-columns:minmax(0,1fr)}
+  .swa-span-2{grid-column:auto}
+}
+@media(max-width:560px){
+  .swa-status-strip{grid-template-columns:minmax(0,1fr)}
 }
 
 

@@ -17,7 +17,7 @@ import {
 type AlertSeverity = "RED" | "AMBER";
 type AlertIndicatorType = "KPI" | "KRI" | "KCI";
 type AlertDeliveryStatus = "DISPATCHED" | "LOGGED_NO_PROVIDER" | "FAILED";
-type AlertProviderMode = "RESEND" | "WEBHOOK" | "IN_APP_LOG_ONLY";
+type AlertProviderMode = "RESEND" | "WEBHOOK" | "SMTP" | "IN_APP_LOG_ONLY";
 
 interface AlertConfig {
   enabled: boolean;
@@ -32,7 +32,7 @@ interface AlertConfig {
 interface AlertLogEntry {
   id: number;
   timestamp: string;
-  triggerMode: "AUTO_BREACH" | "MANUAL_DIGEST";
+  triggerMode: "AUTO_BREACH" | "MANUAL_DIGEST" | "TEST_ALERT";
   indicatorCode: string;
   indicatorName: string;
   indicatorType: string;
@@ -555,7 +555,13 @@ export default function KpiEmailAlertsPanel({ apiBase, token, onNotify }: Props)
           </strong>
           <span>
             {data?.provider.providerConfigured
-              ? `Via ${data.provider.providerMode === "RESEND" ? "Resend API" : "Webhook"}`
+              ? `Via ${
+                  data.provider.providerMode === "RESEND"
+                    ? "Resend API"
+                    : data.provider.providerMode === "SMTP"
+                      ? "SMTP Relay"
+                      : "Webhook"
+                }`
               : "In-app log only (no provider)"}
           </span>
         </div>
@@ -668,7 +674,13 @@ export default function KpiEmailAlertsPanel({ apiBase, token, onNotify }: Props)
                       <tr key={log.id}>
                         <td className="tabular-nums" style={{ whiteSpace: "nowrap" }}>
                           {formatTimestamp(log.timestamp)}
-                          <small>{log.triggerMode === "AUTO_BREACH" ? "Auto trigger" : "Manual digest"}</small>
+                          <small>
+                            {log.triggerMode === "AUTO_BREACH"
+                              ? "Auto trigger"
+                              : log.triggerMode === "TEST_ALERT"
+                                ? "Test alert"
+                                : "Manual digest"}
+                          </small>
                         </td>
                         <td>
                           <strong>
