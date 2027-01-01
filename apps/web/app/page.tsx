@@ -48,6 +48,7 @@ import {
   FileSpreadsheet,
   Upload,
   User,
+  UserPlus,
   X,
 } from "lucide-react";
 import LoginHeroPanel from "@/components/LoginHeroPanel";
@@ -76,6 +77,10 @@ import IfbGrcCatalog from "@/components/IfbGrcCatalog";
 import InternalAuditWorkspace, { InternalAuditView } from "@/components/InternalAuditWorkspace";
 import NbeAuditWorkspace, { NbeAuditView } from "@/components/NbeAuditWorkspace";
 import SystemDiagnosticsPanel from "@/components/SystemDiagnosticsPanel";
+import { MotionConfig, motion } from "motion/react";
+import AnimatedCounter from "@/components/AnimatedCounter";
+import AuditReadinessBadge from "@/components/AuditReadinessBadge";
+import QuickAssignModal from "@/components/QuickAssignModal";
 import SmtpWebhookAlertsCard from "@/components/SmtpWebhookAlertsCard";
 import CyberLandscapeWorkspace from "@/components/CyberLandscapeWorkspace";
 import RiskFrameworksWorkspace from "@/components/RiskFrameworksWorkspace";
@@ -243,6 +248,7 @@ export default function Home() {
   const [priority, setPriority] = useState("MEDIUM");
   const [dueDate, setDueDate] = useState("");
   const [editingWorkItem, setEditingWorkItem] = useState<Item | null>(null);
+  const [quickAssignItem, setQuickAssignItem] = useState<Item | null>(null);
   const [configDraft, setConfigDraft] = useState<WorkspaceConfigRecord | null>(null);
   const [configSaving, setConfigSaving] = useState(false);
   const [mobileNav, setMobileNav] = useState(false);
@@ -2892,14 +2898,40 @@ export default function Home() {
                             <td>
                               <div className="work-title">
                                 <span className="work-dot" />
-                                <div>
+                                <div className="work-title-main">
                                   <b>{x.title}</b>
                                   <small>{x.description}</small>
                                 </div>
+                                <AuditReadinessBadge
+                                  status={x.status}
+                                  dueDate={x.dueDate}
+                                  owner={x.owner}
+                                  priority={x.priority}
+                                  highlighted
+                                />
                               </div>
                             </td>
                             <td>{x.module}</td>
-                            <td>{x.owner || "Unassigned"}</td>
+                            <td>
+                              {editable ? (
+                                <button
+                                  type="button"
+                                  className={`qa-owner-trigger${!x.owner ? " is-unassigned" : ""}`}
+                                  aria-haspopup="dialog"
+                                  aria-label={`Quick assign owner for ${x.title}. Current owner: ${x.owner || "Unassigned"}`}
+                                  title="Open quick-assign modal to reallocate control ownership or risk accountability"
+                                  onClick={() => setQuickAssignItem({ ...x })}
+                                >
+                                  <UserPlus size={12} />
+                                  <span className="qa-owner-name">{x.owner || "Assign Owner"}</span>
+                                  <span className="qa-owner-action" aria-hidden="true">
+                                    Reassign
+                                  </span>
+                                </button>
+                              ) : (
+                                <span>{x.owner || "Unassigned"}</span>
+                              )}
+                            </td>
                             <td>
                               <span className={"priority " + (x.priority || "medium").toLowerCase()}>
                                 {x.priority}
@@ -2920,19 +2952,34 @@ export default function Home() {
                               </div>
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className="mini-btn whitespace-nowrap"
-                                disabled={!editable}
-                                title={
-                                  editable
-                                    ? "Edit work item"
-                                    : "Your role cannot edit items in this module"
-                                }
-                                onClick={() => setEditingWorkItem({ ...x })}
-                              >
-                                <Edit3 size={12} /> Edit
-                              </button>
+                              <div className="wq-action-btns">
+                                <button
+                                  type="button"
+                                  className="mini-btn qa-mini-assign whitespace-nowrap"
+                                  disabled={!editable}
+                                  title={
+                                    editable
+                                      ? "Quick assign ownership or accountability"
+                                      : "Your role cannot reassign items in this module"
+                                  }
+                                  onClick={() => setQuickAssignItem({ ...x })}
+                                >
+                                  <UserPlus size={12} /> Assign
+                                </button>
+                                <button
+                                  type="button"
+                                  className="mini-btn whitespace-nowrap"
+                                  disabled={!editable}
+                                  title={
+                                    editable
+                                      ? "Edit work item"
+                                      : "Your role cannot edit items in this module"
+                                  }
+                                  onClick={() => setEditingWorkItem({ ...x })}
+                                >
+                                  <Edit3 size={12} /> Edit
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -3054,6 +3101,20 @@ export default function Home() {
           </form>
         </div>
       )}
+
+      <QuickAssignModal
+        item={quickAssignItem}
+        suggestedOwners={Array.from(
+          new Set(items.map((w) => (w.owner || "").trim()).filter(Boolean))
+        )}
+        apiBase={activeApiBase}
+        token={token}
+        onClose={() => setQuickAssignItem(null)}
+        onSaved={(_, msg) => {
+          setToast(msg);
+          void load();
+        }}
+      />
 
       {editingWorkItem && (
         <div className="overlay">
@@ -3257,14 +3318,22 @@ function Stat({
   note: string;
 }) {
   return (
-    <div className="stat">
-      <span className={`stat-icon ${tone}`}>{icon}</span>
-      <div className="stat-main">
-        <small>{label}</small>
-        <strong className="tabular-nums">{value.toLocaleString()}</strong>
-        <em>{note}</em>
-      </div>
-      <ArrowUpRight className="stat-arrow" size={16} />
-    </div>
+    <MotionConfig reducedMotion="user">
+      <motion.div
+        className="stat stat-motion"
+        whileHover={{ y: -3, scale: 1.022, transition: { type: "spring", stiffness: 430, damping: 24 } }}
+        whileTap={{ y: -1, scale: 0.985, transition: { type: "spring", stiffness: 520, damping: 28 } }}
+      >
+        <span className={`stat-icon ${tone}`}>{icon}</span>
+        <div className="stat-main">
+          <small>{label}</small>
+          <strong className="tabular-nums">
+            <AnimatedCounter value={value} />
+          </strong>
+          <em>{note}</em>
+        </div>
+        <ArrowUpRight className="stat-arrow" size={16} />
+      </motion.div>
+    </MotionConfig>
   );
 }

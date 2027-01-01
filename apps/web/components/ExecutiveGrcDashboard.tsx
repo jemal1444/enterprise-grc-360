@@ -30,6 +30,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { MotionConfig, motion } from "motion/react";
+import AnimatedCounter from "@/components/AnimatedCounter";
 import DashboardDrilldownDrawer, {
   type DrilldownItem,
   type DrilldownPayload,
@@ -963,155 +965,197 @@ export default function ExecutiveGrcDashboard({
         }}
       />
 
-      {/* 6-Card KPI Strip — Click any card to open slide-over drill-down */}
-      <div className="dash-kpi-strip">
-        <button
-          type="button"
-          className="dash-kpi-card kpi-blue"
-          onClick={() =>
-            openKpiDrilldown(
-              "Total Risks Overview",
-              `Active risk portfolio under ${filters.year} / ${filters.category} / ${filters.department}`,
-              "#1d4ed8",
-              "Enterprise Risk",
-              [
-                { label: "Total Risks", value: String(kpis.totalRisks) },
-                { label: "High / Critical", value: String(kpis.highRisks) },
-                { label: "Control Eff.", value: `${kpis.controlEffectivenessPct}%` },
-              ]
-            )
-          }
-        >
-          <span className="dash-kpi-icon blue">
-            <ShieldCheck size={18} />
-          </span>
-          <small>Total Risks</small>
-          <strong className="tabular-nums">{loading ? "—" : kpis.totalRisks}</strong>
-        </button>
+      {/* 6-Card KPI Strip — Spring hover & animated counters; click to drill down */}
+      <MotionConfig reducedMotion="user">
+        <div className="dash-kpi-strip">
+          <motion.button
+            type="button"
+            className="dash-kpi-card dash-kpi-motion kpi-blue"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 26, delay: 0.02 }}
+            whileHover={{ y: -4, scale: 1.028, transition: { type: "spring", stiffness: 440, damping: 22 } }}
+            whileTap={{ y: -1, scale: 0.985, transition: { type: "spring", stiffness: 520, damping: 28 } }}
+            onClick={() =>
+              openKpiDrilldown(
+                "Total Risks Overview",
+                `Active risk portfolio under ${filters.year} / ${filters.category} / ${filters.department}`,
+                "#1d4ed8",
+                "Enterprise Risk",
+                [
+                  { label: "Total Risks", value: String(kpis.totalRisks) },
+                  { label: "High / Critical", value: String(kpis.highRisks) },
+                  { label: "Control Eff.", value: `${kpis.controlEffectivenessPct}%` },
+                ]
+              )
+            }
+          >
+            <span className="dash-kpi-icon blue">
+              <ShieldCheck size={18} />
+            </span>
+            <small>Total Risks</small>
+            <strong className="tabular-nums">
+              {loading ? "—" : <AnimatedCounter value={kpis.totalRisks} />}
+            </strong>
+          </motion.button>
 
-        <button
-          type="button"
-          className="dash-kpi-card kpi-red"
-          onClick={() =>
-            openKpiDrilldown(
-              "High & Critical Risks",
-              "Elevated exposures requiring immediate executive monitoring and treatment",
-              "#dc2626",
-              "Enterprise Risk",
-              [
-                { label: "High Risks", value: String(kpis.highRisks) },
-                { label: "Open Issues", value: String(kpis.openIssues) },
-                { label: "Overdue", value: String(kpis.overdueActions) },
-              ],
-              (item) => ["CRITICAL", "HIGH"].includes(String(item.priority || "").toUpperCase())
-            )
-          }
-        >
-          <span className="dash-kpi-icon red">
-            <AlertTriangle size={18} />
-          </span>
-          <small>High Risks</small>
-          <strong className="tabular-nums">{loading ? "—" : kpis.highRisks}</strong>
-        </button>
+          <motion.button
+            type="button"
+            className="dash-kpi-card dash-kpi-motion kpi-red"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 26, delay: 0.06 }}
+            whileHover={{ y: -4, scale: 1.028, transition: { type: "spring", stiffness: 440, damping: 22 } }}
+            whileTap={{ y: -1, scale: 0.985, transition: { type: "spring", stiffness: 520, damping: 28 } }}
+            onClick={() =>
+              openKpiDrilldown(
+                "High & Critical Risks",
+                "Elevated exposures requiring immediate executive monitoring and treatment",
+                "#dc2626",
+                "Enterprise Risk",
+                [
+                  { label: "High Risks", value: String(kpis.highRisks) },
+                  { label: "Open Issues", value: String(kpis.openIssues) },
+                  { label: "Overdue", value: String(kpis.overdueActions) },
+                ],
+                (item) => ["CRITICAL", "HIGH"].includes(String(item.priority || "").toUpperCase())
+              )
+            }
+          >
+            <span className="dash-kpi-icon red">
+              <AlertTriangle size={18} />
+            </span>
+            <small>High Risks</small>
+            <strong className="tabular-nums">
+              {loading ? "—" : <AnimatedCounter value={kpis.highRisks} />}
+            </strong>
+          </motion.button>
 
-        <button
-          type="button"
-          className="dash-kpi-card kpi-amber"
-          onClick={() =>
-            openKpiDrilldown(
-              "Open Audit & GRC Issues",
-              "Active findings and control remediation actions awaiting closure proof",
-              "#ea580c",
-              "Findings Register",
-              [
-                { label: "Open Issues", value: String(kpis.openIssues) },
-                { label: "Overdue", value: String(kpis.overdueActions) },
-                { label: "On-Time", value: `${data?.practicalKpis?.onTimeClosurePct ?? 0}%` },
-              ]
-            )
-          }
-        >
-          <span className="dash-kpi-icon amber">
-            <FolderOpen size={18} />
-          </span>
-          <small>Open Issues</small>
-          <strong className="tabular-nums">{loading ? "—" : kpis.openIssues}</strong>
-        </button>
+          <motion.button
+            type="button"
+            className="dash-kpi-card dash-kpi-motion kpi-amber"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 26, delay: 0.1 }}
+            whileHover={{ y: -4, scale: 1.028, transition: { type: "spring", stiffness: 440, damping: 22 } }}
+            whileTap={{ y: -1, scale: 0.985, transition: { type: "spring", stiffness: 520, damping: 28 } }}
+            onClick={() =>
+              openKpiDrilldown(
+                "Open Audit & GRC Issues",
+                "Active findings and control remediation actions awaiting closure proof",
+                "#ea580c",
+                "Findings Register",
+                [
+                  { label: "Open Issues", value: String(kpis.openIssues) },
+                  { label: "Overdue", value: String(kpis.overdueActions) },
+                  { label: "On-Time", value: `${data?.practicalKpis?.onTimeClosurePct ?? 0}%` },
+                ]
+              )
+            }
+          >
+            <span className="dash-kpi-icon amber">
+              <FolderOpen size={18} />
+            </span>
+            <small>Open Issues</small>
+            <strong className="tabular-nums">
+              {loading ? "—" : <AnimatedCounter value={kpis.openIssues} />}
+            </strong>
+          </motion.button>
 
-        <button
-          type="button"
-          className="dash-kpi-card kpi-green"
-          onClick={() =>
-            openKpiDrilldown(
-              "Control Effectiveness",
-              "Live test pass rate across baseline controls and mapped regulatory frameworks",
-              "#16a34a",
-              "IFB Core GRC Catalog",
-              [
-                { label: "Effectiveness", value: `${kpis.controlEffectivenessPct}%` },
-                { label: "Passed Tests", value: `${data?.practicalKpis?.passedTests ?? 0}/${data?.practicalKpis?.completedTests ?? 0}` },
-                { label: "Coverage", value: `${data?.catalogSummary?.approvedCoveragePct ?? 0}%` },
-              ]
-            )
-          }
-        >
-          <span className="dash-kpi-icon green">
-            <CheckCircle2 size={18} />
-          </span>
-          <small>Control Effectiveness</small>
-          <strong className="tabular-nums">
-            {loading ? "—" : `${kpis.controlEffectivenessPct}%`}
-          </strong>
-        </button>
+          <motion.button
+            type="button"
+            className="dash-kpi-card dash-kpi-motion kpi-green"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 26, delay: 0.14 }}
+            whileHover={{ y: -4, scale: 1.028, transition: { type: "spring", stiffness: 440, damping: 22 } }}
+            whileTap={{ y: -1, scale: 0.985, transition: { type: "spring", stiffness: 520, damping: 28 } }}
+            onClick={() =>
+              openKpiDrilldown(
+                "Control Effectiveness",
+                "Live test pass rate across baseline controls and mapped regulatory frameworks",
+                "#16a34a",
+                "IFB Core GRC Catalog",
+                [
+                  { label: "Effectiveness", value: `${kpis.controlEffectivenessPct}%` },
+                  { label: "Passed Tests", value: `${data?.practicalKpis?.passedTests ?? 0}/${data?.practicalKpis?.completedTests ?? 0}` },
+                  { label: "Coverage", value: `${data?.catalogSummary?.approvedCoveragePct ?? 0}%` },
+                ]
+              )
+            }
+          >
+            <span className="dash-kpi-icon green">
+              <CheckCircle2 size={18} />
+            </span>
+            <small>Control Effectiveness</small>
+            <strong className="tabular-nums">
+              {loading ? "—" : <AnimatedCounter value={kpis.controlEffectivenessPct} suffix="%" />}
+            </strong>
+          </motion.button>
 
-        <button
-          type="button"
-          className="dash-kpi-card kpi-indigo"
-          onClick={() =>
-            openKpiDrilldown(
-              "Compliance Gaps",
-              "Regulatory obligations and NBE directive requirements needing remediation",
-              "#4f46e5",
-              "NBE Audit Checklist",
-              [
-                { label: "Open Gaps", value: String(kpis.complianceGaps) },
-                { label: "Obligations Met", value: `${data?.practicalKpis?.obligationsMetPct ?? 0}%` },
-                { label: "Unmapped", value: String(data?.catalogSummary?.unmappedControls ?? 0) },
-              ]
-            )
-          }
-        >
-          <span className="dash-kpi-icon indigo">
-            <ClipboardCheck size={18} />
-          </span>
-          <small>Compliance Gaps</small>
-          <strong className="tabular-nums">{loading ? "—" : kpis.complianceGaps}</strong>
-        </button>
+          <motion.button
+            type="button"
+            className="dash-kpi-card dash-kpi-motion kpi-indigo"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 26, delay: 0.18 }}
+            whileHover={{ y: -4, scale: 1.028, transition: { type: "spring", stiffness: 440, damping: 22 } }}
+            whileTap={{ y: -1, scale: 0.985, transition: { type: "spring", stiffness: 520, damping: 28 } }}
+            onClick={() =>
+              openKpiDrilldown(
+                "Compliance Gaps",
+                "Regulatory obligations and NBE directive requirements needing remediation",
+                "#4f46e5",
+                "NBE Audit Checklist",
+                [
+                  { label: "Open Gaps", value: String(kpis.complianceGaps) },
+                  { label: "Obligations Met", value: `${data?.practicalKpis?.obligationsMetPct ?? 0}%` },
+                  { label: "Unmapped", value: String(data?.catalogSummary?.unmappedControls ?? 0) },
+                ]
+              )
+            }
+          >
+            <span className="dash-kpi-icon indigo">
+              <ClipboardCheck size={18} />
+            </span>
+            <small>Compliance Gaps</small>
+            <strong className="tabular-nums">
+              {loading ? "—" : <AnimatedCounter value={kpis.complianceGaps} />}
+            </strong>
+          </motion.button>
 
-        <button
-          type="button"
-          className="dash-kpi-card kpi-rose"
-          onClick={() =>
-            openKpiDrilldown(
-              "Overdue Remediation Actions",
-              "SLA-breached actions and follow-up commitments escalated for closure",
-              "#e11d48",
-              "NBE Follow-up Tracker",
-              [
-                { label: "Overdue", value: String(kpis.overdueActions) },
-                { label: "On-Time", value: `${data?.practicalKpis?.onTimeClosurePct ?? 0}%` },
-                { label: "Actions Due", value: String(data?.practicalKpis?.actionsDue ?? 0) },
-              ]
-            )
-          }
-        >
-          <span className="dash-kpi-icon rose">
-            <CalendarClock size={18} />
-          </span>
-          <small>Overdue Actions</small>
-          <strong className="tabular-nums">{loading ? "—" : kpis.overdueActions}</strong>
-        </button>
-      </div>
+          <motion.button
+            type="button"
+            className="dash-kpi-card dash-kpi-motion kpi-rose"
+            initial={{ opacity: 0, y: 12, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: "spring", stiffness: 360, damping: 26, delay: 0.22 }}
+            whileHover={{ y: -4, scale: 1.028, transition: { type: "spring", stiffness: 440, damping: 22 } }}
+            whileTap={{ y: -1, scale: 0.985, transition: { type: "spring", stiffness: 520, damping: 28 } }}
+            onClick={() =>
+              openKpiDrilldown(
+                "Overdue Remediation Actions",
+                "SLA-breached actions and follow-up commitments escalated for closure",
+                "#e11d48",
+                "NBE Follow-up Tracker",
+                [
+                  { label: "Overdue", value: String(kpis.overdueActions) },
+                  { label: "On-Time", value: `${data?.practicalKpis?.onTimeClosurePct ?? 0}%` },
+                  { label: "Actions Due", value: String(data?.practicalKpis?.actionsDue ?? 0) },
+                ]
+              )
+            }
+          >
+            <span className="dash-kpi-icon rose">
+              <CalendarClock size={18} />
+            </span>
+            <small>Overdue Actions</small>
+            <strong className="tabular-nums">
+              {loading ? "—" : <AnimatedCounter value={kpis.overdueActions} />}
+            </strong>
+          </motion.button>
+        </div>
+      </MotionConfig>
 
       {/* Middle 3-Chart Row: Risk by Status, Risk by Category, Compliance by Department */}
       <div className="dash-mid-grid">

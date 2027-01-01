@@ -8,6 +8,7 @@ import {
 import {
   ALLOWED_WEBHOOK_AUTH_HEADERS,
   buildDigestBreachEmail,
+  dispatchChatWebhooksForBreach,
   dispatchKpiAlertEmail,
   ensureAlertConfigShape,
   getAlertProviderStatus,
@@ -77,12 +78,16 @@ export async function PATCH(req: NextRequest) {
   }
 
   const wantsTransportChange =
-    body.preferredChannel !== undefined || body.smtp !== undefined || body.webhook !== undefined;
+    body.preferredChannel !== undefined ||
+    body.smtp !== undefined ||
+    body.webhook !== undefined ||
+    body.slack !== undefined ||
+    body.teams !== undefined;
   if (wantsTransportChange && session.role !== "GRC_ADMIN") {
     return NextResponse.json(
       {
         error: "forbidden",
-        message: "Only GRC Administrators can modify SMTP relay or webhook transport settings.",
+        message: "Only GRC Administrators can modify SMTP, Slack, MS Teams, or webhook transport settings.",
       },
       { status: 403 }
     );
@@ -94,6 +99,16 @@ export async function PATCH(req: NextRequest) {
     ...current,
     smtp: { ...current.smtp },
     webhook: { ...current.webhook },
+    slack: {
+      ...current.slack,
+      severities: [...current.slack.severities],
+      indicatorTypes: [...current.slack.indicatorTypes],
+    },
+    teams: {
+      ...current.teams,
+      severities: [...current.teams.severities],
+      indicatorTypes: [...current.teams.indicatorTypes],
+    },
     automation: {
       ...current.automation,
       ccEscalationRecipients: [...current.automation.ccEscalationRecipients],
@@ -258,6 +273,71 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  for (const key of ["slack", "teams"] as const) {
+    const raw = body[key];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const ch = raw as Record<string, unknown>;
+    const target = next[key];
+    const label = key === "slack" ? "Slack" : "MS Teams";
+
+    if (typeof ch.enabled === "boolean") {
+      target.enabled = ch.enabled;
+    }
+    if (ch.webhookUrl !== undefined) {
+      const check = validateSafeWebhookUrl(String(ch.webhookUrl || ""));
+      if (!check.ok) {
+        return NextResponse.json(
+          { error: "bad_request", message: `${label}: ${check.reason || "Invalid webhook URL."}` },
+          { status: 400 }
+        );
+      }
+      target.webhookUrl = check.value;
+    }
+    if (ch.channelLabel !== undefined) {
+      target.channelLabel = String(ch.channelLabel || "")
+        .replace(/[\r\n]/g, "")
+        .trim()
+        .slice(0, 80);
+    }
+    if (Array.isArray(ch.severities)) {
+      const filtered = ch.severities
+        .map((s) => String(s || "").trim().toUpperCase())
+        .filter((s): s is AlertSeverity => ALLOWED_SEVERITIES.includes(s as AlertSeverity));
+      if (filtered.length === 0) {
+        return NextResponse.json(
+          { error: "bad_request", message: `${label}: Select at least one severity (AMBER or RED).` },
+          { status: 400 }
+        );
+      }
+      target.severities = Array.from(new Set(filtered));
+    }
+    if (Array.isArray(ch.indicatorTypes)) {
+      const filtered = ch.indicatorTypes
+        .map((t) => String(t || "").trim().toUpperCase())
+        .filter((t): t is AlertIndicatorType => ALLOWED_TYPES.includes(t as AlertIndicatorType));
+      if (filtered.length === 0) {
+        return NextResponse.json(
+          { error: "bad_request", message: `${label}: Select at least one indicator type (KPI, KRI, or KCI).` },
+          { status: 400 }
+        );
+      }
+      target.indicatorTypes = Array.from(new Set(filtered));
+    }
+    const envConfigured =
+      key === "slack"
+        ? Boolean(process.env.SLACK_WEBHOOK_URL?.trim())
+        : Boolean(process.env.TEAMS_WEBHOOK_URL?.trim());
+    if (target.enabled && !target.webhookUrl && !envConfigured) {
+      return NextResponse.json(
+        {
+          error: "bad_request",
+          message: `Provide a valid HTTPS ${label} webhook URL before enabling ${label} notifications.`,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
   if (body.automation && typeof body.automation === "object" && !Array.isArray(body.automation)) {
     const auto = body.automation as Record<string, unknown>;
     if (typeof auto.autoSendOnRedBreach === "boolean") {
@@ -384,9 +464,29 @@ export async function POST(req: NextRequest) {
     state.logs.length = 200;
   }
 
+  const chatAlerts = await dispatchChatWebhooksForBreach({
+    state,
+    severity: highestSeverity,
+    indicatorType: entry.indicatorType,
+    indicatorCode: entry.indicatorCode,
+    indicatorName: entry.indicatorName,
+    previousStatus: "DIGEST",
+    subject: email.subject,
+    body: email.body,
+    fields: [
+      { label: "Flagged Indicators", value: String(matched.length) },
+      { label: "RED Breached", value: String(matched.filter((i) => i.breach_status === "RED").length) },
+      { label: "AMBER Warning", value: String(matched.filter((i) => i.breach_status === "AMBER").length) },
+      { label: "Triggered By", value: session.username },
+    ],
+    triggeredBy: session.username,
+    triggerMode: "MANUAL_DIGEST",
+  });
+
   return NextResponse.json(
     {
       alert: entry,
+      chatAlerts,
       provider: getAlertProviderStatus(config),
     },
     { status: 201 }

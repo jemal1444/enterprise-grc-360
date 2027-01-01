@@ -17,7 +17,7 @@ import {
 type AlertSeverity = "RED" | "AMBER";
 type AlertIndicatorType = "KPI" | "KRI" | "KCI";
 type AlertDeliveryStatus = "DISPATCHED" | "LOGGED_NO_PROVIDER" | "FAILED";
-type AlertProviderMode = "RESEND" | "WEBHOOK" | "SMTP" | "IN_APP_LOG_ONLY";
+type AlertProviderMode = "RESEND" | "WEBHOOK" | "SMTP" | "SLACK" | "TEAMS" | "IN_APP_LOG_ONLY";
 
 interface AlertConfig {
   enabled: boolean;
@@ -560,7 +560,11 @@ export default function KpiEmailAlertsPanel({ apiBase, token, onNotify }: Props)
                     ? "Resend API"
                     : data.provider.providerMode === "SMTP"
                       ? "SMTP Relay"
-                      : "Webhook"
+                      : data.provider.providerMode === "SLACK"
+                        ? "Slack Webhook"
+                        : data.provider.providerMode === "TEAMS"
+                          ? "MS Teams Webhook"
+                          : "Webhook"
                 }`
               : "In-app log only (no provider)"}
           </span>

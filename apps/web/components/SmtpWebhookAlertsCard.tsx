@@ -4,11 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Hash,
   Mail,
+  MessageSquare,
   RefreshCw,
   Save,
   Send,
   ShieldCheck,
+  Users,
   Webhook,
 } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
@@ -16,7 +19,13 @@ import { MotionConfig, motion } from "motion/react";
 type AlertSeverity = "RED" | "AMBER";
 type AlertIndicatorType = "KPI" | "KRI" | "KCI";
 type AlertTransportChannel = "AUTO" | "SMTP" | "WEBHOOK" | "RESEND" | "LOG_ONLY";
-type AlertProviderMode = "RESEND" | "WEBHOOK" | "SMTP" | "IN_APP_LOG_ONLY";
+type AlertProviderMode =
+  | "RESEND"
+  | "WEBHOOK"
+  | "SMTP"
+  | "SLACK"
+  | "TEAMS"
+  | "IN_APP_LOG_ONLY";
 type AlertDeliveryStatus = "DISPATCHED" | "LOGGED_NO_PROVIDER" | "FAILED";
 type WebhookAuthHeaderName =
   | "Authorization"
@@ -40,6 +49,14 @@ interface AlertWebhookSettings {
   includeBreachDetails: boolean;
 }
 
+interface ChatWebhookChannelConfig {
+  enabled: boolean;
+  webhookUrl: string;
+  channelLabel: string;
+  severities: AlertSeverity[];
+  indicatorTypes: AlertIndicatorType[];
+}
+
 interface KpiAlertAutomation {
   autoSendOnRedBreach: boolean;
   autoSendOnAmberWarning: boolean;
@@ -58,6 +75,8 @@ interface AlertConfigPayload {
   preferredChannel: AlertTransportChannel;
   smtp: AlertSmtpSettings;
   webhook: AlertWebhookSettings;
+  slack: ChatWebhookChannelConfig;
+  teams: ChatWebhookChannelConfig;
   automation: KpiAlertAutomation;
   updatedBy: string;
   updatedAt: string;
@@ -72,6 +91,8 @@ interface ProviderStatus {
   smtpPassConfigured: boolean;
   envWebhookConfigured: boolean;
   envSmtpHostConfigured: boolean;
+  envSlackConfigured: boolean;
+  envTeamsConfigured: boolean;
 }
 
 interface AlertLogPreview {
@@ -129,7 +150,7 @@ function formatTime(iso: string): string {
 export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Props) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [testing, setTesting] = useState(false);
+  const [testingChannel, setTestingChannel] = useState<"EMAIL" | "SLACK" | "TEAMS" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [provider, setProvider] = useState<ProviderStatus | null>(null);
@@ -137,7 +158,7 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
   const [canEditTransport, setCanEditTransport] = useState(false);
   const [updatedMeta, setUpdatedMeta] = useState<{ by: string; at: string } | null>(null);
 
-  // Form state (never stores plaintext SMTP password or webhook secret token)
+  // Email / trigger rules state
   const [enabled, setEnabled] = useState(true);
   const [recipientsText, setRecipientsText] = useState("");
   const [ccText, setCcText] = useState("");
@@ -152,6 +173,7 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
   const [dailyDigestTimeUtc, setDailyDigestTimeUtc] = useState("07:00");
   const [escalateAfterMinutes, setEscalateAfterMinutes] = useState("240");
 
+  // SMTP metadata (password stays strictly in server SMTP_PASS env)
   const [smtpHost, setSmtpHost] = useState("");
   const [smtpPort, setSmtpPort] = useState("587");
   const [smtpSecure, setSmtpSecure] = useState(false);
@@ -159,10 +181,25 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
   const [smtpFromEmail, setSmtpFromEmail] = useState("");
   const [smtpFromName, setSmtpFromName] = useState("Hijra Bank GRC Alerts");
 
+  // Generic HTTPS webhook
   const [webhookEnabled, setWebhookEnabled] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookHeader, setWebhookHeader] = useState<WebhookAuthHeaderName>("Authorization");
   const [webhookDetails, setWebhookDetails] = useState(true);
+
+  // Slack automated KRI breach webhook
+  const [slackEnabled, setSlackEnabled] = useState(false);
+  const [slackUrl, setSlackUrl] = useState("");
+  const [slackLabel, setSlackLabel] = useState("#grc-risk-alerts");
+  const [slackSeverities, setSlackSeverities] = useState<AlertSeverity[]>(["AMBER", "RED"]);
+  const [slackTypes, setSlackTypes] = useState<AlertIndicatorType[]>(["KRI"]);
+
+  // MS Teams automated KRI breach webhook
+  const [teamsEnabled, setTeamsEnabled] = useState(false);
+  const [teamsUrl, setTeamsUrl] = useState("");
+  const [teamsLabel, setTeamsLabel] = useState("Risk Operations Channel");
+  const [teamsSeverities, setTeamsSeverities] = useState<AlertSeverity[]>(["AMBER", "RED"]);
+  const [teamsTypes, setTeamsTypes] = useState<AlertIndicatorType[]>(["KRI"]);
 
   const hydrateFromPayload = useCallback((json: AlertsResponse) => {
     const cfg = json.config;
@@ -192,8 +229,20 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
     setWebhookHeader(cfg.webhook?.authHeaderName ?? "Authorization");
     setWebhookDetails(cfg.webhook?.includeBreachDetails !== false);
 
+    setSlackEnabled(Boolean(cfg.slack?.enabled));
+    setSlackUrl(cfg.slack?.webhookUrl ?? "");
+    setSlackLabel(cfg.slack?.channelLabel ?? "#grc-risk-alerts");
+    setSlackSeverities(cfg.slack?.severities ?? ["AMBER", "RED"]);
+    setSlackTypes(cfg.slack?.indicatorTypes ?? ["KRI"]);
+
+    setTeamsEnabled(Boolean(cfg.teams?.enabled));
+    setTeamsUrl(cfg.teams?.webhookUrl ?? "");
+    setTeamsLabel(cfg.teams?.channelLabel ?? "Risk Operations Channel");
+    setTeamsSeverities(cfg.teams?.severities ?? ["AMBER", "RED"]);
+    setTeamsTypes(cfg.teams?.indicatorTypes ?? ["KRI"]);
+
     setProvider(json.provider);
-    setLogs((json.logs || []).slice(0, 5));
+    setLogs((json.logs || []).slice(0, 6));
     setCanEditTransport(Boolean(json.permissions?.canConfigureTransport));
     setUpdatedMeta({ by: cfg.updatedBy, at: cfg.updatedAt });
   }, []);
@@ -223,16 +272,12 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
     void loadConfig();
   }, [loadConfig]);
 
-  function toggleSeverity(sev: AlertSeverity) {
-    setSeverities((prev) =>
-      prev.includes(sev) ? prev.filter((item) => item !== sev) : [...prev, sev]
-    );
-  }
-
-  function toggleType(type: AlertIndicatorType) {
-    setIndicatorTypes((prev) =>
-      prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type]
-    );
+  function toggleInList<T extends string>(
+    list: T[],
+    value: T,
+    setter: (next: T[]) => void
+  ) {
+    setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   }
 
   async function handleSave(e: React.FormEvent) {
@@ -241,11 +286,11 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
     setNotice("");
 
     if (severities.length === 0) {
-      setError("Select at least one trigger severity (RED or AMBER).");
+      setError("Select at least one email trigger severity (RED or AMBER).");
       return;
     }
     if (indicatorTypes.length === 0) {
-      setError("Select at least one indicator type (KPI, KRI, or KCI).");
+      setError("Select at least one email indicator type (KPI, KRI, or KCI).");
       return;
     }
     const cd = Number(cooldownMinutes);
@@ -264,7 +309,23 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
       return;
     }
     if (webhookEnabled && !webhookUrl.trim().startsWith("https://")) {
-      setError("Webhook endpoint must begin with https:// before enabling.");
+      setError("Generic webhook endpoint must begin with https:// before enabling.");
+      return;
+    }
+    if (slackEnabled && !slackUrl.trim().startsWith("https://") && !provider?.envSlackConfigured) {
+      setError("Enter a valid https:// Slack incoming webhook URL before enabling.");
+      return;
+    }
+    if (slackSeverities.length === 0 || slackTypes.length === 0) {
+      setError("Slack requires at least one severity and one indicator type.");
+      return;
+    }
+    if (teamsEnabled && !teamsUrl.trim().startsWith("https://") && !provider?.envTeamsConfigured) {
+      setError("Enter a valid https:// MS Teams incoming webhook URL before enabling.");
+      return;
+    }
+    if (teamsSeverities.length === 0 || teamsTypes.length === 0) {
+      setError("MS Teams requires at least one severity and one indicator type.");
       return;
     }
 
@@ -302,6 +363,20 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
           authHeaderName: webhookHeader,
           includeBreachDetails: webhookDetails,
         };
+        payload.slack = {
+          enabled: slackEnabled,
+          webhookUrl: slackUrl.trim(),
+          channelLabel: slackLabel.trim() || "#grc-risk-alerts",
+          severities: slackSeverities,
+          indicatorTypes: slackTypes,
+        };
+        payload.teams = {
+          enabled: teamsEnabled,
+          webhookUrl: teamsUrl.trim(),
+          channelLabel: teamsLabel.trim() || "Risk Operations Channel",
+          severities: teamsSeverities,
+          indicatorTypes: teamsTypes,
+        };
       }
 
       const res = await fetch(`${apiBase}/indicators/alerts`, {
@@ -322,7 +397,7 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
       }
       if (json.provider) setProvider(json.provider);
       if (json.config) setUpdatedMeta({ by: json.config.updatedBy, at: json.config.updatedAt });
-      const msg = "KRI breach alert, SMTP, and webhook settings saved.";
+      const msg = "Alert routing, SMTP, Slack, MS Teams, and webhook settings saved.";
       setNotice(msg);
       onNotify(msg);
       await loadConfig();
@@ -333,14 +408,18 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
     }
   }
 
-  async function handleTestAlert() {
+  async function handleTestChannel(channel: "EMAIL" | "SLACK" | "TEAMS") {
     setError("");
     setNotice("");
-    setTesting(true);
+    setTestingChannel(channel);
     try {
       const res = await fetch(`${apiBase}/admin/alerts/test`, {
         method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ channel }),
       });
       const json = (await res.json().catch(() => ({}))) as {
         message?: string;
@@ -353,26 +432,27 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
       setNotice(note);
       onNotify(
         json.alert?.deliveryStatus === "DISPATCHED"
-          ? "Test KRI breach alert dispatched successfully."
+          ? `Test ${channel} notification dispatched successfully.`
           : note
       );
       await loadConfig();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to send test alert.");
     } finally {
-      setTesting(false);
+      setTestingChannel(null);
     }
   }
 
   const recipientCount = countEmails(recipientsText);
   const ccCount = countEmails(ccText);
+  const isBusy = loading || saving || testingChannel !== null;
 
   return (
     <MotionConfig reducedMotion="user">
       <motion.form
         className="panel ia-form-card swa-card"
         onSubmit={handleSave}
-        aria-label="SMTP and webhook KRI alert configuration"
+        aria-label="SMTP, Slack, MS Teams, and webhook KRI alert configuration"
         initial={{ opacity: 0, y: 12, scale: 0.99 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.36, ease: EASE_OUT_QUART }}
@@ -383,10 +463,10 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
               <Mail size={16} />
             </span>
             <div>
-              <h3>SMTP &amp; Webhook KRI Breach Alert Configuration</h3>
+              <h3>SMTP, Slack, MS Teams &amp; Webhook KRI Breach Alerts</h3>
               <p>
-                Customize breach recipients, automated escalation triggers, outbound SMTP relay
-                metadata, and HTTPS webhook delivery for Technology GRC alerts.
+                Configure breach recipients, automated AMBER/RED triggers, Slack &amp; Microsoft
+                Teams channels, outbound SMTP metadata, and HTTPS webhook delivery.
               </p>
             </div>
           </div>
@@ -396,7 +476,7 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
               type="button"
               className="secondary"
               onClick={() => void loadConfig()}
-              disabled={loading || saving || testing}
+              disabled={isBusy}
             >
               <RefreshCw size={13} /> Refresh
             </button>
@@ -404,27 +484,53 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
               <button
                 type="button"
                 className="secondary"
-                onClick={() => void handleTestAlert()}
-                disabled={loading || saving || testing}
-                title="Send a labeled verification event through the active alert channel"
+                onClick={() => void handleTestChannel("EMAIL")}
+                disabled={isBusy}
+                title="Send a labeled verification event through the active email/webhook channel"
               >
-                <Send size={13} /> {testing ? "Sending..." : "Send Test Alert"}
+                <Send size={13} /> {testingChannel === "EMAIL" ? "Sending..." : "Test Email/Hook"}
               </button>
             )}
-            <button type="submit" className="primary" disabled={loading || saving || testing}>
+            <button type="submit" className="primary" disabled={isBusy}>
               <Save size={13} /> {saving ? "Saving..." : "Save Alert Settings"}
             </button>
           </div>
         </div>
 
-        {/* Status & secret readiness bar */}
-        <div className="swa-status-strip">
+        {/* Status & readiness bar */}
+        <div className="swa-status-strip swa-status-strip-6">
           <div className={`swa-status-item${provider?.providerConfigured ? " ready" : ""}`}>
             <ShieldCheck size={14} />
             <div>
-              <small>Active Channel</small>
+              <small>Email / Hook</small>
               <strong>
                 {provider ? provider.providerMode.replaceAll("_", " ") : "Loading..."}
+              </strong>
+            </div>
+          </div>
+          <div className={`swa-status-item${slackEnabled && (slackUrl || provider?.envSlackConfigured) ? " ready" : ""}`}>
+            <Hash size={14} />
+            <div>
+              <small>Slack Alerts</small>
+              <strong>
+                {slackEnabled
+                  ? slackSeverities.join("/")
+                  : provider?.envSlackConfigured
+                    ? "Env Ready"
+                    : "Off"}
+              </strong>
+            </div>
+          </div>
+          <div className={`swa-status-item${teamsEnabled && (teamsUrl || provider?.envTeamsConfigured) ? " ready" : ""}`}>
+            <Users size={14} />
+            <div>
+              <small>MS Teams Alerts</small>
+              <strong>
+                {teamsEnabled
+                  ? teamsSeverities.join("/")
+                  : provider?.envTeamsConfigured
+                    ? "Env Ready"
+                    : "Off"}
               </strong>
             </div>
           </div>
@@ -438,8 +544,8 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
           <div className={`swa-status-item${provider?.webhookTokenConfigured ? " ready" : ""}`}>
             <Webhook size={14} />
             <div>
-              <small>ALERT_WEBHOOK_TOKEN</small>
-              <strong>{provider?.webhookTokenConfigured ? "Configured" : "Optional / Not Set"}</strong>
+              <small>Webhook Token</small>
+              <strong>{provider?.webhookTokenConfigured ? "Configured" : "Optional"}</strong>
             </div>
           </div>
           <div className={`swa-status-item${provider?.resendConfigured ? " ready" : ""}`}>
@@ -455,8 +561,9 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
           <div className="swa-callout">
             <strong>Delivery status:</strong> {provider.providerLabel}. Passwords and API tokens
             stay exclusively in server environment variables (<code>SMTP_PASS</code>,{" "}
-            <code>ALERT_WEBHOOK_TOKEN</code>, <code>RESEND_API_KEY</code>) and are never stored in
-            browser forms.
+            <code>ALERT_WEBHOOK_TOKEN</code>, <code>RESEND_API_KEY</code>,{" "}
+            <code>SLACK_WEBHOOK_URL</code>, <code>TEAMS_WEBHOOK_URL</code>) and outbound webhook
+            URLs are strictly restricted to public HTTPS endpoints.
           </div>
         )}
 
@@ -474,17 +581,212 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
           </div>
         )}
 
-        {/* Section 1: Recipients & Automated Triggers */}
+        {/* Section 1: Slack & MS Teams Automated KRI Breach Notifications */}
         <div className="swa-section">
           <div className="swa-section-head">
-            <h4>Breach Recipients &amp; Automated Email Triggers</h4>
+            <h4>Slack &amp; Microsoft Teams Automated KRI Breach Notifications</h4>
+            <small className="swa-meta">
+              Fires automatically whenever a matching KRI, KPI, or KCI crosses an AMBER or RED
+              threshold
+            </small>
+          </div>
+
+          <div className="swa-two-col">
+            {/* Slack card */}
+            <div className="swa-subcard swa-chat-slack">
+              <div className="swa-subcard-head swa-chat-head">
+                <div className="swa-chat-title">
+                  <Hash size={14} />
+                  <strong>Slack Incoming Webhook</strong>
+                </div>
+                {canEditTransport && (
+                  <button
+                    type="button"
+                    className="secondary swa-mini-btn"
+                    onClick={() => void handleTestChannel("SLACK")}
+                    disabled={isBusy || (!slackUrl.trim() && !provider?.envSlackConfigured)}
+                  >
+                    <Send size={12} /> {testingChannel === "SLACK" ? "Testing..." : "Test Slack"}
+                  </button>
+                )}
+              </div>
+
+              <label className="report-check">
+                <input
+                  type="checkbox"
+                  checked={slackEnabled}
+                  disabled={!canEditTransport}
+                  onChange={(e) => setSlackEnabled(e.target.checked)}
+                />
+                Enable automated Slack notifications on threshold breach
+              </label>
+
+              <div className="ia-form-grid swa-subgrid">
+                <label className="swa-span-2">
+                  Slack Incoming Webhook URL (HTTPS)
+                  <input
+                    type="url"
+                    value={slackUrl}
+                    disabled={!canEditTransport}
+                    onChange={(e) => setSlackUrl(e.target.value)}
+                    placeholder={
+                      provider?.envSlackConfigured
+                        ? "Using SLACK_WEBHOOK_URL from server env (optional override)"
+                        : "https://hooks.slack.com/services/T000/B000/XXXXXX"
+                    }
+                  />
+                </label>
+                <label className="swa-span-2">
+                  Channel Label
+                  <input
+                    value={slackLabel}
+                    disabled={!canEditTransport}
+                    onChange={(e) => setSlackLabel(e.target.value)}
+                    placeholder="#grc-risk-alerts"
+                  />
+                </label>
+              </div>
+
+              <div className="swa-chat-filters">
+                <div>
+                  <span className="ia-field-lbl">Severities</span>
+                  <div className="swa-inline-checks">
+                    {(["AMBER", "RED"] as AlertSeverity[]).map((sev) => (
+                      <label key={sev} className="report-check">
+                        <input
+                          type="checkbox"
+                          checked={slackSeverities.includes(sev)}
+                          disabled={!canEditTransport}
+                          onChange={() => toggleInList(slackSeverities, sev, setSlackSeverities)}
+                        />
+                        {sev === "AMBER" ? "AMBER (Warning)" : "RED (Breach)"}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <span className="ia-field-lbl">Types</span>
+                  <div className="swa-inline-checks">
+                    {(["KRI", "KPI", "KCI"] as AlertIndicatorType[]).map((t) => (
+                      <label key={t} className="report-check">
+                        <input
+                          type="checkbox"
+                          checked={slackTypes.includes(t)}
+                          disabled={!canEditTransport}
+                          onChange={() => toggleInList(slackTypes, t, setSlackTypes)}
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* MS Teams card */}
+            <div className="swa-subcard swa-chat-teams">
+              <div className="swa-subcard-head swa-chat-head">
+                <div className="swa-chat-title">
+                  <MessageSquare size={14} />
+                  <strong>Microsoft Teams Incoming Webhook</strong>
+                </div>
+                {canEditTransport && (
+                  <button
+                    type="button"
+                    className="secondary swa-mini-btn"
+                    onClick={() => void handleTestChannel("TEAMS")}
+                    disabled={isBusy || (!teamsUrl.trim() && !provider?.envTeamsConfigured)}
+                  >
+                    <Send size={12} /> {testingChannel === "TEAMS" ? "Testing..." : "Test Teams"}
+                  </button>
+                )}
+              </div>
+
+              <label className="report-check">
+                <input
+                  type="checkbox"
+                  checked={teamsEnabled}
+                  disabled={!canEditTransport}
+                  onChange={(e) => setTeamsEnabled(e.target.checked)}
+                />
+                Enable automated MS Teams notifications on threshold breach
+              </label>
+
+              <div className="ia-form-grid swa-subgrid">
+                <label className="swa-span-2">
+                  MS Teams Webhook / Workflow URL (HTTPS)
+                  <input
+                    type="url"
+                    value={teamsUrl}
+                    disabled={!canEditTransport}
+                    onChange={(e) => setTeamsUrl(e.target.value)}
+                    placeholder={
+                      provider?.envTeamsConfigured
+                        ? "Using TEAMS_WEBHOOK_URL from server env (optional override)"
+                        : "https://hijrabank.webhook.office.com/webhookb2/..."
+                    }
+                  />
+                </label>
+                <label className="swa-span-2">
+                  Team / Channel Label
+                  <input
+                    value={teamsLabel}
+                    disabled={!canEditTransport}
+                    onChange={(e) => setTeamsLabel(e.target.value)}
+                    placeholder="Risk Operations Channel"
+                  />
+                </label>
+              </div>
+
+              <div className="swa-chat-filters">
+                <div>
+                  <span className="ia-field-lbl">Severities</span>
+                  <div className="swa-inline-checks">
+                    {(["AMBER", "RED"] as AlertSeverity[]).map((sev) => (
+                      <label key={sev} className="report-check">
+                        <input
+                          type="checkbox"
+                          checked={teamsSeverities.includes(sev)}
+                          disabled={!canEditTransport}
+                          onChange={() => toggleInList(teamsSeverities, sev, setTeamsSeverities)}
+                        />
+                        {sev === "AMBER" ? "AMBER (Warning)" : "RED (Breach)"}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <span className="ia-field-lbl">Types</span>
+                  <div className="swa-inline-checks">
+                    {(["KRI", "KPI", "KCI"] as AlertIndicatorType[]).map((t) => (
+                      <label key={t} className="report-check">
+                        <input
+                          type="checkbox"
+                          checked={teamsTypes.includes(t)}
+                          disabled={!canEditTransport}
+                          onChange={() => toggleInList(teamsTypes, t, setTeamsTypes)}
+                        />
+                        {t}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Section 2: Email Recipients & Automated Triggers */}
+        <div className="swa-section">
+          <div className="swa-section-head">
+            <h4>Email Breach Recipients &amp; Automated Triggers</h4>
             <label className="report-check">
               <input
                 type="checkbox"
                 checked={enabled}
                 onChange={(e) => setEnabled(e.target.checked)}
               />
-              Enable Automatic KRI Breach Alerting
+              Enable Automatic Email KRI Breach Alerting
             </label>
           </div>
 
@@ -518,7 +820,7 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
                   <input
                     type="checkbox"
                     checked={severities.includes("RED")}
-                    onChange={() => toggleSeverity("RED")}
+                    onChange={() => toggleInList(severities, "RED", setSeverities)}
                   />
                   RED (Breached)
                 </label>
@@ -526,7 +828,7 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
                   <input
                     type="checkbox"
                     checked={severities.includes("AMBER")}
-                    onChange={() => toggleSeverity("AMBER")}
+                    onChange={() => toggleInList(severities, "AMBER", setSeverities)}
                   />
                   AMBER (Warning)
                 </label>
@@ -541,7 +843,7 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
                     <input
                       type="checkbox"
                       checked={indicatorTypes.includes(t)}
-                      onChange={() => toggleType(t)}
+                      onChange={() => toggleInList(indicatorTypes, t, setIndicatorTypes)}
                     />
                     {t}
                   </label>
@@ -613,10 +915,10 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
           </div>
         </div>
 
-        {/* Section 2: Delivery Channel Selection */}
+        {/* Section 3: SMTP & Generic Webhook */}
         <div className="swa-section">
           <div className="swa-section-head">
-            <h4>Outbound Transport Selection</h4>
+            <h4>Email Transport: SMTP Relay &amp; Custom Webhook</h4>
             <label className="swa-channel-select">
               <span>Preferred Channel</span>
               <select
@@ -633,7 +935,6 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
             </label>
           </div>
 
-          {/* SMTP & Webhook side-by-side */}
           <div className="swa-two-col">
             <div className="swa-subcard">
               <div className="swa-subcard-head">
@@ -709,7 +1010,7 @@ export default function SmtpWebhookAlertsCard({ apiBase, token, onNotify }: Prop
             <div className="swa-subcard">
               <div className="swa-subcard-head">
                 <Webhook size={14} />
-                <strong>HTTPS Webhook Endpoint</strong>
+                <strong>Custom HTTPS Webhook Endpoint</strong>
               </div>
               <label className="report-check" style={{ marginBottom: 8 }}>
                 <input

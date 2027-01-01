@@ -3,8 +3,22 @@ import type { IndicatorRecord } from "./grc-store";
 export type AlertSeverity = "RED" | "AMBER";
 export type AlertIndicatorType = "KPI" | "KRI" | "KCI";
 export type AlertDeliveryStatus = "DISPATCHED" | "LOGGED_NO_PROVIDER" | "FAILED";
-export type AlertProviderMode = "RESEND" | "WEBHOOK" | "SMTP" | "IN_APP_LOG_ONLY";
+export type AlertProviderMode =
+  | "RESEND"
+  | "WEBHOOK"
+  | "SMTP"
+  | "SLACK"
+  | "TEAMS"
+  | "IN_APP_LOG_ONLY";
 export type AlertTransportChannel = "AUTO" | "SMTP" | "WEBHOOK" | "RESEND" | "LOG_ONLY";
+
+export interface ChatWebhookChannelConfig {
+  enabled: boolean;
+  webhookUrl: string;
+  channelLabel: string;
+  severities: AlertSeverity[];
+  indicatorTypes: AlertIndicatorType[];
+}
 
 export const ALLOWED_WEBHOOK_AUTH_HEADERS = [
   "Authorization",
@@ -49,6 +63,8 @@ export interface KpiAlertConfig {
   preferredChannel: AlertTransportChannel;
   smtp: AlertSmtpSettings;
   webhook: AlertWebhookSettings;
+  slack: ChatWebhookChannelConfig;
+  teams: ChatWebhookChannelConfig;
   automation: KpiAlertAutomation;
   updatedBy: string;
   updatedAt: string;
@@ -63,6 +79,8 @@ export interface AlertProviderStatus {
   smtpPassConfigured: boolean;
   envWebhookConfigured: boolean;
   envSmtpHostConfigured: boolean;
+  envSlackConfigured: boolean;
+  envTeamsConfigured: boolean;
 }
 
 export interface KpiAlertLogEntry {
@@ -115,6 +133,20 @@ export function createInitialKpiAlertState(): KpiAlertsStoreState {
         authHeaderName: "Authorization",
         includeBreachDetails: true,
       },
+      slack: {
+        enabled: false,
+        webhookUrl: "",
+        channelLabel: "#grc-risk-alerts",
+        severities: ["AMBER", "RED"],
+        indicatorTypes: ["KRI"],
+      },
+      teams: {
+        enabled: false,
+        webhookUrl: "",
+        channelLabel: "Risk Operations Channel",
+        severities: ["AMBER", "RED"],
+        indicatorTypes: ["KRI"],
+      },
       automation: {
         autoSendOnRedBreach: true,
         autoSendOnAmberWarning: false,
@@ -153,6 +185,30 @@ export function ensureAlertConfigShape(config: Partial<KpiAlertConfig>): KpiAler
     webhook: {
       ...defaults.webhook,
       ...(config.webhook || {}),
+    },
+    slack: {
+      ...defaults.slack,
+      ...(config.slack || {}),
+      severities:
+        Array.isArray(config.slack?.severities) && config.slack.severities.length > 0
+          ? config.slack.severities
+          : defaults.slack.severities,
+      indicatorTypes:
+        Array.isArray(config.slack?.indicatorTypes) && config.slack.indicatorTypes.length > 0
+          ? config.slack.indicatorTypes
+          : defaults.slack.indicatorTypes,
+    },
+    teams: {
+      ...defaults.teams,
+      ...(config.teams || {}),
+      severities:
+        Array.isArray(config.teams?.severities) && config.teams.severities.length > 0
+          ? config.teams.severities
+          : defaults.teams.severities,
+      indicatorTypes:
+        Array.isArray(config.teams?.indicatorTypes) && config.teams.indicatorTypes.length > 0
+          ? config.teams.indicatorTypes
+          : defaults.teams.indicatorTypes,
     },
     automation: {
       ...defaults.automation,
@@ -312,6 +368,11 @@ export function getAlertProviderStatus(configInput?: Partial<KpiAlertConfig>): A
   const envWebhookCheck = envWebhookRaw ? validateSafeWebhookUrl(envWebhookRaw) : { ok: false, value: "" };
   const envWebhookConfigured = Boolean(envWebhookRaw && envWebhookCheck.ok);
 
+  const envSlackRaw = process.env.SLACK_WEBHOOK_URL?.trim() || "";
+  const envSlackConfigured = Boolean(envSlackRaw && validateSafeWebhookUrl(envSlackRaw).ok);
+  const envTeamsRaw = process.env.TEAMS_WEBHOOK_URL?.trim() || "";
+  const envTeamsConfigured = Boolean(envTeamsRaw && validateSafeWebhookUrl(envTeamsRaw).ok);
+
   const customWebhookCheck =
     cfg?.webhook.enabled && cfg.webhook.url ? validateSafeWebhookUrl(cfg.webhook.url) : { ok: false, value: "" };
   const customWebhookReady = Boolean(cfg?.webhook.enabled && cfg.webhook.url && customWebhookCheck.ok);
@@ -323,6 +384,8 @@ export function getAlertProviderStatus(configInput?: Partial<KpiAlertConfig>): A
     smtpPassConfigured,
     envWebhookConfigured,
     envSmtpHostConfigured,
+    envSlackConfigured,
+    envTeamsConfigured,
   };
 
   const preferred = cfg?.preferredChannel ?? "AUTO";
@@ -614,6 +677,222 @@ export async function dispatchKpiAlertEmail(params: {
   }
 }
 
+export interface ChatNotificationDetails {
+  title: string;
+  severity: AlertSeverity;
+  summary: string;
+  fields: Array<{ label: string; value: string }>;
+  channelLabel?: string;
+}
+
+export function buildSlackBreachPayload(details: ChatNotificationDetails): Record<string, unknown> {
+  const color = details.severity === "RED" ? "#dc2626" : "#d97706";
+  const badge = details.severity === "RED" ? "RED BREACH" : "AMBER WARNING";
+  return {
+    text: `[Hijra Bank GRC · ${badge}] ${details.title}`,
+    attachments: [
+      {
+        color,
+        blocks: [
+          {
+            type: "header",
+            text: {
+              type: "plain_text",
+              text: `${badge}: ${details.title}`.slice(0, 150),
+              emoji: false,
+            },
+          },
+          {
+            type: "section",
+            text: {
+              type: "mrkdwn",
+              text: details.summary,
+            },
+          },
+          {
+            type: "section",
+            fields: details.fields.slice(0, 10).map((f) => ({
+              type: "mrkdwn",
+              text: `*${f.label}*\n${f.value}`,
+            })),
+          },
+          {
+            type: "context",
+            elements: [
+              {
+                type: "mrkdwn",
+                text: `Hijra Bank Technology GRC · ${details.channelLabel || "Automated Alert"} · ${new Date().toISOString()}`,
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export function buildTeamsBreachPayload(details: ChatNotificationDetails): Record<string, unknown> {
+  const themeColor = details.severity === "RED" ? "DC2626" : "D97706";
+  const badge = details.severity === "RED" ? "RED BREACH" : "AMBER WARNING";
+  return {
+    "@type": "MessageCard",
+    "@context": "http://schema.org/extensions",
+    themeColor,
+    summary: `[Hijra Bank GRC · ${badge}] ${details.title}`,
+    title: `${badge}: ${details.title}`,
+    sections: [
+      {
+        activityTitle: "Hijra Bank Technology GRC Notification",
+        activitySubtitle: `${details.channelLabel || "Automated KRI Alert"} · ${new Date().toISOString()}`,
+        text: details.summary,
+        facts: details.fields.slice(0, 10).map((f) => ({
+          name: f.label,
+          value: f.value,
+        })),
+        markdown: true,
+      },
+    ],
+  };
+}
+
+export async function dispatchChatWebhookNotification(params: {
+  platform: "SLACK" | "TEAMS";
+  channel: ChatWebhookChannelConfig;
+  details: ChatNotificationDetails;
+}): Promise<{
+  deliveryStatus: AlertDeliveryStatus;
+  providerMode: "SLACK" | "TEAMS";
+  providerNote: string;
+}> {
+  const envUrl =
+    params.platform === "SLACK"
+      ? process.env.SLACK_WEBHOOK_URL?.trim() || ""
+      : process.env.TEAMS_WEBHOOK_URL?.trim() || "";
+  const rawUrl = params.channel.webhookUrl.trim() || envUrl;
+  const label = params.platform === "SLACK" ? "Slack" : "MS Teams";
+
+  if (!rawUrl) {
+    return {
+      deliveryStatus: "LOGGED_NO_PROVIDER",
+      providerMode: params.platform,
+      providerNote: `${label} webhook URL is not configured (set it in Alert Settings or ${params.platform}_WEBHOOK_URL env).`,
+    };
+  }
+
+  const check = validateSafeWebhookUrl(rawUrl);
+  if (!check.ok || !check.value) {
+    return {
+      deliveryStatus: "FAILED",
+      providerMode: params.platform,
+      providerNote: `${label} webhook rejected: ${check.reason || "Invalid HTTPS URL."}`,
+    };
+  }
+
+  const body =
+    params.platform === "SLACK"
+      ? buildSlackBreachPayload({ ...params.details, channelLabel: params.channel.channelLabel })
+      : buildTeamsBreachPayload({ ...params.details, channelLabel: params.channel.channelLabel });
+
+  try {
+    const res = await fetch(check.value, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) {
+      return {
+        deliveryStatus: "FAILED",
+        providerMode: params.platform,
+        providerNote: `${label} webhook returned HTTP ${res.status}.`,
+      };
+    }
+    return {
+      deliveryStatus: "DISPATCHED",
+      providerMode: params.platform,
+      providerNote: `Delivered ${params.details.severity} alert to ${label}${params.channel.channelLabel ? ` (${params.channel.channelLabel})` : ""}.`,
+    };
+  } catch (err) {
+    return {
+      deliveryStatus: "FAILED",
+      providerMode: params.platform,
+      providerNote:
+        err instanceof Error ? `${label} delivery error: ${err.message}` : `${label} delivery failed.`,
+    };
+  }
+}
+
+export async function dispatchChatWebhooksForBreach(params: {
+  state: KpiAlertsStoreState;
+  severity: AlertSeverity;
+  indicatorType: string;
+  indicatorCode: string;
+  indicatorName: string;
+  previousStatus: "GREEN" | "AMBER" | "RED" | "NEW" | "DIGEST";
+  subject: string;
+  body: string;
+  fields: Array<{ label: string; value: string }>;
+  triggeredBy: string;
+  triggerMode: "AUTO_BREACH" | "MANUAL_DIGEST";
+}): Promise<KpiAlertLogEntry[]> {
+  const { state, severity, indicatorType } = params;
+  const config = ensureAlertConfigShape(state.config);
+  const created: KpiAlertLogEntry[] = [];
+
+  for (const platform of ["SLACK", "TEAMS"] as const) {
+    const ch = platform === "SLACK" ? config.slack : config.teams;
+    if (!ch.enabled) continue;
+    if (!ch.severities.includes(severity)) continue;
+    if (
+      params.triggerMode === "AUTO_BREACH" &&
+      !ch.indicatorTypes.includes(indicatorType as AlertIndicatorType)
+    ) {
+      continue;
+    }
+
+    const res = await dispatchChatWebhookNotification({
+      platform,
+      channel: ch,
+      details: {
+        title: `${indicatorType} ${params.indicatorCode}: ${params.indicatorName}`,
+        severity,
+        summary: `Threshold status transitioned from *${params.previousStatus}* to *${severity}*.`,
+        fields: params.fields,
+      },
+    });
+
+    const logEntry: KpiAlertLogEntry = {
+      id: state.nextAlertId++,
+      timestamp: new Date().toISOString(),
+      triggerMode: params.triggerMode,
+      indicatorCode: params.indicatorCode,
+      indicatorName: params.indicatorName,
+      indicatorType,
+      previousBreachStatus: params.previousStatus,
+      newBreachStatus: severity,
+      currentValue: null,
+      threshold: null,
+      unit: null,
+      recipients: [ch.channelLabel || platform],
+      subject: params.subject,
+      body: params.body,
+      deliveryStatus: res.deliveryStatus,
+      providerMode: res.providerMode,
+      providerNote: res.providerNote,
+      triggeredBy: params.triggeredBy,
+    };
+
+    state.logs.unshift(logEntry);
+    if (state.logs.length > 200) {
+      state.logs.length = 200;
+    }
+    created.push(logEntry);
+  }
+
+  return created;
+}
+
 export async function evaluateAndRecordBreachAlert(params: {
   state: KpiAlertsStoreState;
   indicator: IndicatorRecord;
@@ -624,34 +903,85 @@ export async function evaluateAndRecordBreachAlert(params: {
   const config = ensureAlertConfigShape(state.config);
   state.config = config;
 
-  if (!config.enabled) return null;
   if (indicator.breach_status === "GREEN") return null;
 
   const severity = indicator.breach_status as AlertSeverity;
-  if (!config.triggerSeverities.includes(severity)) return null;
-  if (!config.indicatorTypes.includes(indicator.indicator_type as AlertIndicatorType)) return null;
-
-  if (severity === "RED" && !config.automation.autoSendOnRedBreach) return null;
-  if (severity === "AMBER" && !config.automation.autoSendOnAmberWarning) return null;
-
   const isEscalation =
     previousStatus === "NEW" ||
     previousStatus === "GREEN" ||
     (previousStatus === "AMBER" && severity === "RED");
+
+  const { subject, body } = buildSingleBreachEmail(indicator, previousStatus);
+
+  // Trigger automated Slack / MS Teams webhooks independently when enabled and matched
+  const chatMatches =
+    (config.slack.enabled &&
+      config.slack.severities.includes(severity) &&
+      config.slack.indicatorTypes.includes(indicator.indicator_type as AlertIndicatorType)) ||
+    (config.teams.enabled &&
+      config.teams.severities.includes(severity) &&
+      config.teams.indicatorTypes.includes(indicator.indicator_type as AlertIndicatorType));
+
+  let firstChatEntry: KpiAlertLogEntry | null = null;
+  if (chatMatches) {
+    const withinCooldown =
+      !isEscalation &&
+      config.cooldownMinutes > 0 &&
+      state.logs.some(
+        (log) =>
+          log.triggerMode === "AUTO_BREACH" &&
+          (log.providerMode === "SLACK" || log.providerMode === "TEAMS") &&
+          log.indicatorCode === indicator.code &&
+          log.newBreachStatus === severity &&
+          new Date(log.timestamp).getTime() >= Date.now() - config.cooldownMinutes * 60_000
+      );
+
+    if (!withinCooldown) {
+      const chatLogs = await dispatchChatWebhooksForBreach({
+        state,
+        severity,
+        indicatorType: indicator.indicator_type,
+        indicatorCode: indicator.code,
+        indicatorName: indicator.name,
+        previousStatus,
+        subject,
+        body,
+        fields: [
+          { label: "Severity", value: severity },
+          { label: "Domain", value: indicator.domain },
+          { label: "Current Value", value: fmtMetric(indicator.current_value, indicator.unit) },
+          { label: "Threshold", value: fmtMetric(indicator.threshold, indicator.unit) },
+          { label: "Target", value: fmtMetric(indicator.target_value, indicator.unit) },
+          { label: "Owner", value: indicator.owner || "Unassigned" },
+        ],
+        triggeredBy,
+        triggerMode: "AUTO_BREACH",
+      });
+      firstChatEntry = chatLogs[0] || null;
+    }
+  }
+
+  if (!config.enabled) return firstChatEntry;
+  if (!config.triggerSeverities.includes(severity)) return firstChatEntry;
+  if (!config.indicatorTypes.includes(indicator.indicator_type as AlertIndicatorType)) return firstChatEntry;
+
+  if (severity === "RED" && !config.automation.autoSendOnRedBreach) return firstChatEntry;
+  if (severity === "AMBER" && !config.automation.autoSendOnAmberWarning) return firstChatEntry;
 
   if (!isEscalation && config.cooldownMinutes > 0) {
     const cutoff = Date.now() - config.cooldownMinutes * 60_000;
     const recentSame = state.logs.find(
       (log) =>
         log.triggerMode === "AUTO_BREACH" &&
+        log.providerMode !== "SLACK" &&
+        log.providerMode !== "TEAMS" &&
         log.indicatorCode === indicator.code &&
         log.newBreachStatus === severity &&
         new Date(log.timestamp).getTime() >= cutoff
     );
-    if (recentSame) return null;
+    if (recentSame) return firstChatEntry;
   }
 
-  const { subject, body } = buildSingleBreachEmail(indicator, previousStatus);
   const ccRecipients =
     severity === "RED" ? config.automation.ccEscalationRecipients : [];
   const dispatch = await dispatchKpiAlertEmail({
